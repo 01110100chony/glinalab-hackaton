@@ -146,3 +146,242 @@ test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
 ```
 
 A1 reproduziu as sete fixtures e o retorno 1 da extração Windows histórica. O próximo candidato de entrega usará pilhas de fontes do sistema sem distribuir os WOFF2 de U10. A decisão segue o requisito do edital sobre reciprocidade obrigatória e a condição 5 da OFL, que exige manter a licença ao distribuir os próprios arquivos de fonte. A4 recebe o corte de tipografia depois da consulta I10. Preserve a procedência dos assets já auditados. O gate exige verificar a ausência física dos WOFF2 no novo candidato antes do aceite. [Texto oficial da SIL OFL 1.1](https://openfontlicense.org/open-font-license-official-text/)
+
+## Resultado do vínculo no snapshot Windows
+
+O check atual emite `reviewedAttributions` somente quando identidade, caminho, conjunto físico de arquivos, hashes fixados do conteúdo e avisos, arquivos de referência do build e respectivos registros de inventário conferem. O inventário bruto do empacotador continua sendo reconciliado, inclusive a lista de pendências como foi emitida. O snapshot Windows x64 com Node 24.14.1, Next 16.4.6 e build `IMvgb9-2rmlyxrUKjXjv8` teve seis vínculos reconhecidos, 65 manifests e 77 avisos. O SHA-256 de conteúdo permaneceu `2aeb257d09b9fe1d970b0199292dd0d851d6da5741f346b3d609bf8683c4c2f5` e o do inventário, `bc36848c1569aabda60661daa7f33a29d81b8d1714d4ee76d35c7616280e566d`. Usei o checkout de referência observado em `555d34e7959b28335e8ed4eed1171fd77fda07f6`, que preserva os bytes do relatório `SOURCES.md` daquele pacote. [Proveniência e caminhos auditados](q10-notice-sources.md#vínculo-com-os-componentes-físicos)
+
+| Resultado emitido pelo check | Quantidade | Observação |
+|---|---:|---|
+| `reviewedAttributions` | 6 | `@next/env@16.4.6`, cookies 6.0.0, ponyfill 4.0.0, primitives 6.0.0, busboy 1.6.0 com streamsearch 1.1.0 e string-hash 1.1.3. |
+| `client-only-awaiting-review` e `package-license-text-missing` | 1 cada | Ambos em `client-only`. A resolução de `styled-jsx` conferiu com o marcador vazio. |
+| `font-awaiting-ofl-review` | 18 | WOFF2 históricos de U10. A próxima extração precisa demonstrar sua ausência física após o corte de A4. |
+| `unknown-component` | 2 | `image-detector` e `next-server` têm origem de build identificada e atribuição completa pendente. |
+| `excluded-component` | 0 | Opcionais sharp/libvips da árvore do lockfile seguem sob revisão. O gate do lockfile permanece bloqueante. |
+
+O check físico retornou 1. O teste focal, `node --test --test-isolation=none infra/q10/check-runtime.test.mjs`, passou 10/10 e cobre recusas por caminho, identidade, bytes, versão do Next e avisos divergentes. O lint focal e o lint do repositório passaram com ESLint 9.39.4 e a configuração do checkout A1. O plugin React usou a versão padrão de lint porque este worktree não tem a dependência instalada. Nenhuma extração Linux nova ou smoke foi executado nesta rodada. O candidato Linux final continua pendente.
+
+Em uma cópia descartável desse snapshot, alterei separadamente o bundle de busboy, o manifest de busboy e o aviso de streamsearch. Também movi o diretório inteiro para um caminho vizinho. Cada alteração bloqueou o vínculo de busboy e deixou cinco vínculos reconhecidos. A restauração dos quatro casos voltou a reconhecer os seis e reproduziu o SHA-256 de conteúdo. O gate `npm run licenses:check` retornou 1 com 14 entradas opcionais.
+
+## Tentativa de candidato Linux da base `b7c45a1`
+
+A base `b7c45a1aebb9c520e5118b7b78e902129318e347` inclui os seis vínculos. Nesta sessão, a primeira sondagem `wsl.exe -d kali -- sh -c 'uname -m; command -v node; command -v npm; exit 0'` retornou `Wsl/Service/E_ACCESSDENIED`. A segunda sondagem, fora do sandbox do comando e incluindo a verificação de ferramentas e escrita em `/var/tmp`, retornou `Wsl/Service/E_UNEXPECTED` antes de iniciar o shell. A sondagem anterior de A1 havia obtido `x86_64`. A barreira desta execução ocorreu antes de obter ou executar Node Linux.
+
+O `git archive --format=tar` da base foi preservado localmente em `q10-linux-b7c45a1/source.tar`, na área de scratch da sessão. O cabeçalho PAX registra o SHA acima. O tar tem 9.820.160 bytes e SHA-256 `cd824d9c3dcc11b5ded8836084be8eb18b3970941963a8b3a6e48047a674020d`. A listagem de 373 entradas exclui `debug.log`, diretórios de dependências e de build e arquivos locais de ambiente. O `.npmrc` versionado contém apenas `engine-strict` e `save-exact`. O SHA-256 do lockfile extraído é `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`.
+
+| Etapa | Resultado na base exata |
+|---|---|
+| Extração das fontes para verificação local | `tar -xf` passou no Windows. |
+| Fixtures do check físico | `node --test --test-isolation=none infra/q10/check-runtime.test.mjs` passou 10/10 no Windows, Node 24.14.1. Log `fixtures-windows.log`. |
+| Gate do lockfile | `npm run licenses:check` retornou 1 no Windows, npm 11.11.0, com 14 entradas opcionais. Log `lockfile-windows.log`. |
+| Toolchain Linux, `npm ci`, build, staging e digest do candidato | Não executados. |
+| Check físico, smoke Linux com SQLite descartável e uso sob limite de 512 MiB | Não executados. |
+
+Os resultados Linux anteriores identificam outro SHA. Para esta base, os bloqueios conhecidos de `client-only`, da atribuição dos bundles e das fontes WOFF2 ainda precisam ser verificados no pacote extraído. O gate do lockfile permaneceu bloqueante também nesta rodada.
+
+Na integração, A1 confirmou o digest do archive de A5 e criou um archive separado de `17d3f71`, limitado aos arquivos de build, runtime e auditoria. O ambiente Kali chegou a reportar x86_64, glibc 2.42 e as ferramentas de extração. As tentativas de converter o caminho e iniciar o shell de build retornaram `Wsl/Service/CreateInstance/E_UNEXPECTED` e `Wsl/Service/E_UNEXPECTED`. O build e o smoke Linux deste candidato seguem pendentes. Evidência local em `.local/coordination/q10-linux-17d3f71/`.
+
+### Reprodução em Linux x64 de CI
+
+A publicação oficial do Node.js 24.14.1 lista npm 11.11.0 e o SHA-256 `84d38715d449447117d05c3e71acd78daa49d5b1bfa8aacf610303920c3322be` para `node-v24.14.1-linux-x64.tar.xz`. O procedimento abaixo verifica o tarball e a plataforma reportada pelo binário antes da instalação do projeto. A ferramenta, as fontes, o cache npm, os logs e o runtime ficam em um diretório temporário isolado. Se houver uma cópia autorizada do tarball, aponte `Q10_NODE_TARBALL` para ela antes de executar. [Publicação oficial e SHASUMS](https://nodejs.org/en/blog/release/v24.14.1#shasums)
+
+```sh
+set -eu
+sha=b7c45a1aebb9c520e5118b7b78e902129318e347
+run="$(mktemp -d /var/tmp/lapllace-q10-b7c45a1.XXXXXX)"
+printf 'Evidências em %s\n' "$run"
+mkdir "$run/src" "$run/home" "$run/tmp"
+git archive --format=tar --output="$run/source.tar" "$sha"
+test "$(git get-tar-commit-id < "$run/source.tar")" = "$sha"
+tar -xf "$run/source.tar" -C "$run/src"
+if [ -n "${Q10_NODE_TARBALL:-}" ]; then
+  cp "$Q10_NODE_TARBALL" "$run/node-v24.14.1-linux-x64.tar.xz"
+fi
+
+env -i HOME="$run/home" TMPDIR="$run/tmp" PATH=/usr/bin:/bin \
+  /bin/sh -eu -s -- "$run" <<'SH'
+run=$1
+test "$(uname -m)" = x86_64
+toolchain=node-v24.14.1-linux-x64
+tarball="$toolchain.tar.xz"
+cd "$run"
+if [ ! -f "$tarball" ]; then
+  curl -q --fail --silent --show-error --location --output "$tarball" \
+    "https://nodejs.org/dist/v24.14.1/$tarball"
+fi
+printf '%s  %s\n' 84d38715d449447117d05c3e71acd78daa49d5b1bfa8aacf610303920c3322be "$tarball" | sha256sum -c -
+tar -xf "$tarball"
+export PATH="$run/$toolchain/bin:$PATH"
+export npm_config_cache="$run/npm-cache"
+export npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null
+test "$(node -p 'process.platform + "/" + process.arch + " " + process.version')" = 'linux/x64 v24.14.1'
+test "$(npm --version)" = '11.11.0'
+{
+  node -p 'process.platform + "/" + process.arch + " " + process.version'
+  npm --version
+  sha256sum "$run/source.tar" "$run/src/package-lock.json"
+} > "$run/versions-and-sources.log"
+
+cd "$run/src"
+npm ci --no-audit --no-fund > "$run/npm-ci.log" 2>&1
+NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build > "$run/build.log" 2>&1
+node scripts/stage-web-runtime.mjs "$run/runtime" > "$run/stage.log" 2>&1
+tar -cf "$run/runtime.tar" -C "$run" runtime
+sha256sum "$run/runtime.tar" "$run/runtime/runtime-inventory.json" > "$run/runtime.sha256"
+
+physical=0 smoke=0 lockfile=0
+node infra/q10/check-runtime.mjs "$run/runtime" "$PWD" \
+  > "$run/runtime-check.json" 2> "$run/runtime-check.stderr" || physical=$?
+node scripts/smoke-web-runtime.mjs "$run/runtime" > "$run/smoke.log" 2>&1 || smoke=$?
+npm run licenses:check > "$run/licenses.log" 2>&1 || lockfile=$?
+printf 'physical=%s\nsmoke=%s\nlockfile=%s\n' "$physical" "$smoke" "$lockfile" > "$run/status.log"
+test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
+SH
+```
+
+Para medir a memória, rode o smoke em um cgroup dedicado já disponível no executor, com limite confirmado de 536.870.912 bytes. Registre `memory.max` e `memory.peak` desse cgroup. Se o executor não oferecer esse isolamento, registre apenas o smoke funcional e mantenha a medição pendente.
+
+## Atribuição de `image-detector` no snapshot histórico
+
+Na base `cea2dffa33a5cf670a53f3590180eae1d606cce6`, a revisão atribuiu o `detector.js` publicado no Next 16.4.6 a `image-size@1.2.1` e ao bootstrap emitido pelo ncc/webpack. A extração Linux histórica, o snapshot Windows anterior e a tag oficial têm o mesmo SHA-256 para esse arquivo. A reprodução com a ferramenta fixada e o mapa de fontes gerado em scratch conciliou todo o arquivo após a normalização exclusiva dos IDs numéricos internos. O check exige os bytes originais e os três avisos MIT. [Fontes, hashes e inventário de módulos](q10-notice-sources.md#atribuição-de-image-detector)
+
+O ensaio de integração usou uma cópia descartável do snapshot Windows x64 com U10, build ID `IMvgb9-2rmlyxrUKjXjv8`, Node 24.14.1. Atualizei somente a árvore de avisos e o índice de avisos na cópia, com a mesma estrutura do empacotador. O inventário teve SHA-256 `586de7e55fb6bb2bbf1c440b1e224a6856dd878e0c0ae3d94c7a7c660c513597` e o conteúdo, `ea25a46588e4bdf321cd90d2dc1feece52f066483e30922ac764cbcdbbea605a`. O check reconheceu sete atribuições, 65 manifests e 80 arquivos de aviso. Acrescentar um newline a `detector.js` invalidou seu SHA-256. Remover o aviso do Webpack e recalcular o índice também invalidou o vínculo. Cada mutação reduziu o total de atribuições reconhecidas a seis. Os originais foram preservados.
+
+O check físico continuou bloqueado por 21 achados, dos quais 18 são WOFF2 históricos, dois se referem a `client-only` e um a `next-server`. O gate `npm run licenses:check` retornou 1 com 14 opcionais. As 11 fixtures do check e o lint focal passaram. Esta rodada verificou os bytes da extração Linux histórica e executou a auditoria de integração na cópia Windows. Build e smoke Linux do candidato de entrega continuam pendentes.
+
+## Proveniência dos quatro bundles `next-server`
+
+Na base `9e68a401298267a01e12c25ca7173e5eda8b7d1b`, a inspeção fixou os quatro JS do Next 16.4.6 e seus mapas de instalação por SHA-256. As extrações históricas Linux e Windows produziram o mesmo inventário, com 70 fontes distintas além dos caminhos agrupados como código Next. Três fontes incorporadas coincidem com vínculos Q10 anteriores. Os avisos de outras dependências embutidas, quatro adaptações em `src/` e cinco trechos de bootstrap permanecem em revisão. A varredura também encontrou `critters` como chamada condicional externa sem arquivo no snapshot, e um import configurável nos quatro bundles. [Inventário, hashes e pendências por origem](q10-notice-sources.md#inventário-dos-quatro-bundles-next-server)
+
+`node infra/q10/inspect-next-server.mjs <node_modules/next-instalado> <runtime-histórico>` retornou o inventário anexado nas duas extrações. A tentativa com bytes alterados em um JS do snapshot foi rejeitada. O check físico ainda retornou 1 com `unknown-component` para `next-server` na cópia Windows já auditada para `image-detector`. As 11 fixtures e o lint focal passaram. `npm run licenses:check` retornou 1 por 14 opcionais. O candidato Linux pós-corte de fontes e o smoke de entrega seguem pendentes.
+
+## Q10 na base `c22ec92`
+
+A revisão dos quatro bundles `next-server` confirmou as seis reproduções ncc, os quatro módulos transitivos de p-queue e strip-ansi, os 52 arquivos dos canais React e os cinco templates Rspack. Os 16 avisos recuperados foram preservados em bytes de origem. O [manifesto de evidência](q10/next-server-attribution-evidence.json) tem SHA-256 `866902c7aad71dc711b3203486765d83482705917fc00b1dfc792ff2f80a47e9`. [Método e pendências](q10-notice-sources.md#revisão-dos-avisos-de-next-server)
+
+Em cópia do snapshot Windows x64 `IMvgb9-2rmlyxrUKjXjv8`, atualizei a árvore e o índice de avisos com o formato do empacotador. O check reconferiu os 16 hashes, totalizou 96 avisos e manteve as sete atribuições já reconhecidas. SHA-256 do inventário `800b7906b25575237a793e04d02be569de890e2d4db8cb844abba4b5f3515afc` e do conteúdo `e37b1c691cbb8a6b2e6d7f9b9a3c7e3494b4eeb66e9c739eafdbf8c07e63dd50`. Os 21 achados continuam separados em 18 WOFF2 históricos, dois de `client-only` e um de `next-server`. O gate `npm run licenses:check` retornou 1 com 14 opcionais. Não houve nova tentativa de WSL, build Linux ou teste do candidato de entrega.
+
+No próximo candidato Linux x64, rode o [procedimento de reprodução](#reprodução-em-linux-x64-de-ci) no executor autorizado, ajustando o SHA para o commit integrado com as fontes do sistema e estes avisos. Guarde o SHA-256 do tar e do inventário, o JSON do check físico, o smoke com SQLite temporário e o log separado do lockfile. Confirme a ausência física de WOFF2 e preserve a resolução padrão do marcador pelo Styled JSX. Reaplique `inspect-next-server.mjs` com os mapas da instalação se os quatro hashes pinados conferirem. Se o candidato mudar os bytes ou o conjunto dos bundles, gere um inventário novo antes de atribuir avisos. Revalide o destino do import configurável e a condição de `critters` no ambiente escolhido. Registre o limite e o pico do cgroup de 512 MiB quando esse limite estiver disponível. O smoke funcional e os dois gates produzem resultados independentes.
+
+## Validação local independente de Q11 e Q12
+
+| ID | Resultado focal nesta base | Evidência ainda exigida |
+|---|---|---|
+| Q11 | `node --test --test-isolation=none tests/unit/q11-concurrent-refresh.test.ts` passou. O teste usa dois leases com carteiras e contratos distintos em SQLite temporário. Exercita a mesma chave de idempotência em ambos, isola a leitura por hash, trava apenas o envio de Alice, verifica refresh durante envio e reconciliação lentos, reabre o handler e confirma `UNKNOWN` sem novo envio após timeout e nonce avançado sem recibo. Os 17 testes B11 de execução, HTTP e recibo reaproveitados passaram. As fixtures aplicam limites de envelope e fazem somente chamadas injetadas. | Repetir em dois contextos independentes do navegador no fluxo real de I10/I20. Registrar janela de leases, RPC lento, refresh e reabertura com o estado persistido. Conferir que os limites de gás e de exposição em wei do deployment correspondem ao envelope antes de assinar e registrar gas usado e preço efetivo do recibo onde houver envio. Nenhuma estimativa de Sepolia é inferida dos limites da fixture. |
+| Q12 | `forge test --root contracts --offline --match-contract '^(AtomicityTest\|TransferRoutesTest)$'` passou 16/16 em Solc 0.8.39. C12 verifica identidade e allowance separadamente, fronteiras de validade e carência, concentração agregada de duas carteiras e saldo/allowance em reverts. C22 verifica revogação e restauração, disputa de allowance, saldo e tesouraria agregados, prazos e rollback após as três transferências. Os números de gás do runner incluem a montagem do teste. | I20 precisa ligar estado pré e pós, recibo ou revert, epochs e snapshots canônicos do mesmo cenário aos três fluxos on-chain e à interface. Registrar oferta/proposta, saldos e allowances sem mudança no caso revogado, uma liquidação no caso permitido e ausência de dupla liquidação. Rodar a suíte integral de contratos na integração. Sequências fuzz e autorização de ativação exigem a evidência própria dos gates seguintes. |
+
+A reabertura local demonstra persistência do diário SQLite entre handlers. Persistência do volume após reinício do host permanece no checklist de S02. I10 e I20 exigem a execução real do backlog. Os cenários locais permanecem evidência de fixture e de Foundry. [Matriz de validação](../LapLlace_Execucao_v2/06_VALIDACAO_E_PONTUACAO.md) · [Critérios I10/I20](../LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md)
+
+## Pré-release Linux em uma execução
+
+O [workflow Q10](../.github/workflows/q10-prerelease.yml) é manual e recebe um SHA completo aprovado por A1. O executor Linux x64 usa Node 24.14.1, npm 11.11.0, Python 3.12 ou superior e Docker com cgroup v2. O checkout do workflow fornece o verificador. Um checkout separado do candidato fornece apenas o SHA solicitado via `git archive`. O script confere HEAD, cabeçalho PAX e versões antes de usar as fontes. Nenhum pacote, log bruto ou banco é publicado pelo workflow. [Sintaxe de workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) · [Limites de contêiner](https://docs.docker.com/engine/containers/resource_constraints/)
+
+No executor já autorizado, com a revisão que contém este verificador e um checkout distinto da revisão aprovada:
+
+```sh
+candidate_sha=<SHA-completo-aprovado>
+python3 -B infra/q10/prerelease.py "$candidate_sha" /var/tmp/q10-release-run /caminho/do/checkout-candidato
+```
+
+Use um diretório de saída novo e fora do checkout candidato. `release-report.json` registra estados, digests, contagem de achados, códigos HTTP e métricas de memória. Os logs detalhados ficam em `private-logs/` no executor. Preserve esses logs localmente conforme o runbook e compartilhe apenas a síntese sanitizada. O lockfile é verificado antes da instalação. O script ainda executa o check físico e o smoke se o lockfile falhar e a construção puder continuar. O check físico roda na extração do tar, verifica o inventário e mantém achados independentes. O tar rejeita caminhos sensíveis, escapes, membros duplicados, hardlinks e links para fora da árvore.
+
+O smoke usa a imagem Node já fixada no histórico Q10, com rede desabilitada, runtime montado somente para leitura e SQLite descartável em `/tmp`. Exige os cinco resultados do smoke canônico, incluindo 503 de pool ocupado após reiniciar o servidor sobre o mesmo banco. Exige `memory.max=536870912`, swap zero, pico não superior ao limite e zero OOM kills no cgroup do contêiner. Essa persistência é do smoke local. O volume do host ainda precisa da verificação S02. `eligible` só é verdadeiro se todas as etapas passarem. [Métricas cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory)
+
+### Evidência e decisões abertas
+
+Os seis registros novos no check são cópias físicas completas de bytes, cookie, nanoid, p-queue, path-to-regexp e strip-ansi. Cada registro fixa os três arquivos do componente, a identidade do manifest Next e os hashes dos avisos principais, transitivos e do bootstrap ncc/Webpack já comprovados. O conjunto `next-server` não entrou nos registros aprovados. A resolução do import configurável, a condição Critters e a cobertura integral de atribuição exigem evidência no alvo. [Registro exato](q10/reviewed-components.json) · [Proveniência](q10-notice-sources.md#revisão-dos-avisos-de-next-server)
+
+| Pendência | Condição objetiva para A1 |
+|---|---|
+| `next-server` | Conferir os quatro hashes do candidato, os avisos por trecho, a configuração que determina os imports e a presença ou exclusão justificada de Critters. Só então avaliar regra por conjunto exato de arquivos e avisos. |
+| `client-only` | Preservar o SHA do marcador exigido pelo Styled JSX. Só rever o bloqueio com upstream identificável e atribuição suficiente para a versão distribuída, ou com alternativa autorizada e novo smoke do consumidor. |
+| WOFF2 | Aguardar integração das fontes do sistema e checar a ausência física no tar Linux. |
+| Lockfile | Manter bloqueado enquanto as 14 opcionais estiverem sem decisão de A1 para o gate de dependências. A ausência física ou versão do snapshot não resolve este gate. |
+| Memória, persistência e smoke | Aceitar somente medições e respostas do tar construído para o SHA aprovado. Conservar a verificação separada do volume do host. |
+
+O tar de ensaio offline foi gerado com o snapshot histórico **Windows**, SHA-256 `5b8cd547afaa1dde1e5a1de46a5282c82223bac60b830333df758a3ac4a9b867`. A extração preservou o digest de conteúdo `e37b1c691cbb8a6b2e6d7f9b9a3c7e3494b4eeb66e9c739eafdbf8c07e63dd50`, o do inventário `800b7906b25575237a793e04d02be569de890e2d4db8cb844abba4b5f3515afc` e 65 manifests. O checker retornou 1 com 13 vínculos e os mesmos 21 achados. As 12 fixtures do checker, sete testes da pré-release e a validação YAML local passaram. O workflow e o smoke de 512 MiB seguem sem execução Linux nesta rodada. O lockfile retornou 1 com 14 opcionais.
+
+### GitHub Actions · execução 46491275474
+
+O job `verify` (`142104233749`) de 30/11/2026 terminou com `failure`, saída 1. Os dois checkouts conferiram `8055b4e2e673a2dca663d5eae99631f4943d08c6` no runner Ubuntu 24.04.5, imagem `20261122.23.1`. O setup de Node 24.14.1 x64 e npm 11.11.0 passou. A etapa do verificador registrou `source: failed` e `eligible: false`. `lockfile`, `install`, `build`, `stage`, `archive`, `physical`, `smoke` e `memory` ficaram `skipped`. A etapa de resumo passou. A consulta de artefatos retornou lista vazia. Esse run não gerou inventário de runtime, resposta HTTP, validação de persistência ou medição sob 512 MiB. [Run GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46491275474/job/142104233749)
+
+O resumo antigo não indicava qual subetapa de `source` falhou. O código passava `/dev/null` para `npm_config_userconfig` e `npm_config_globalconfig`. Em reprodução local com npm 11.11.0, dois papéis no mesmo arquivo vazio retornaram `double-loading config` e saída 1. Com dois arquivos vazios distintos, `npm --version` retornou `11.11.0` e saída 0. O verificador agora cria dois arquivos privados no diretório descartável e registra `sourceStep` com um valor fixo em falhas de plataforma, checkout, Node, npm ou archive. O stderr permanece em `private-logs/`. A fixação do npm no workflow é a mesma integrada por A1.
+
+| Verificação local | Resultado |
+|---|---|
+| `git archive --format=tar` da base, leitura PAX com `tarfile` | SHA de commit confirmado. SHA-256 do tar de fontes `e6121a8ed224db1bfb1bc2dd8eab362e50a34517e537d7244916a8074246d234`. SHA-256 do lockfile extraído `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`. |
+| `python -B -m unittest discover -s infra/q10 -p prerelease_test.py -v` | 8/8. Exercita arquivos de configuração distintos, `sourceStep` sanitizado e independência do lockfile, check físico e smoke em fixture. |
+| `node --test --test-isolation=none infra/q10/check-runtime.test.mjs` | 12/12. |
+| `npm run licenses:check` | Saída 1, 14 entradas opcionais com licença sob revisão. O gate continua bloqueante. |
+| `node infra/q10/check-runtime.mjs <extração-Windows-histórica> <referência-correspondente>` | Saída 1. O snapshot original repetiu 65 manifests, 96 avisos verificados, zero nativos, 13 vínculos e 21 achados. Os hashes do inventário e do conteúdo são os do ensaio offline acima. |
+| Replay do aviso do DataLoader em cópia do mesmo snapshot Windows | O checker encontrou 97 avisos, incluindo todos os 17 do conjunto `next-server` com seus hashes. A cópia conservou 65 manifests, 13 vínculos e 21 achados. SHA-256 do inventário `236479802642dbd77b5c072711b0d1c3c727ed5efc8eaa150920a907d463502a` e do conteúdo `f6a45cbd69d1a9ee191436c66084a430eaccdeb130a36f473f909bac9d411b9b`. [Atribuição e aviso](q10-notice-sources.md#atribuição-adicional-do-agendador) |
+
+Os 21 achados do snapshot Windows correspondem a 18 WOFF2, dois achados de `client-only` e um de `next-server`. O aviso acrescentado atribui somente a adaptação comprovada do agendador. A cobertura integral e os imports do conjunto `next-server`, a origem de `client-only` e a verificação do tar Linux continuam pendentes. Para a próxima execução autorizada, use o [comando do verificador](#pré-release-linux-em-uma-execução) com o SHA candidato e registre os três resultados separadamente, incluindo os cinco códigos HTTP, o limite, o pico e os OOM kills quando medidos. O run `46491275474` permanece vermelho.
+
+### Linux x64 confirmado no run 46494132317
+
+Para o SHA `c7f183a6d1500f8cd407db75740b022db11c0517`, o job `142114329498` concluiu fonte, instalação, build, stage e extração. O check físico e o lockfile falharam separadamente, com `eligible: false` e saída 1. O inventário registrou 65 pacotes, 97 avisos, 18 fontes, zero nativos e 13 atribuições reconhecidas. A síntese contou 21 achados, distribuídos em 18 fontes sob revisão OFL, um marcador `client-only`, um texto de licença adjacente ausente e um componente desconhecido. O tar e as listagens por caminho ficaram no executor. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+| Evidência hospedada | SHA-256 |
+|---|---|
+| Archive de fontes | `6f699a9fad3107396963e3e7d3ba4d9a3fd2c94ecafe3b2cf53af522e137a9d9` |
+| Lockfile | `b937aaf87610a502c3e01865b5af110bbc988918f37d67bc3c215da285a590f5` |
+| Tar do runtime | `459ed422421947c9a891685777661ec55ff62f7fca1914c73eac683d178b59eb` |
+| Inventário | `0dabe4a243131241a0b647ccdcfd34ef2014add245edba2f3c678ffb429c8b04` |
+| Conteúdo da extração | `e1f3933f3b71dbf0ed7f98776c886dd5bce9b81ff4cebcfe7f876ef0e5c67219` |
+
+O smoke sem rede registrou 200 em health, 200 na raiz, 200 no chunk, 201 na primeira concessão e 503 após reiniciar sobre o mesmo SQLite descartável. O limite foi 536.870.912 bytes, com pico de 89.071.616 bytes (84,95 MiB) e zero OOM kills. Persistência de volume Railway exige sua própria evidência. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+A consulta de artefatos retornou lista vazia. A prova posterior de atribuição usa a extração histórica e os mapas fixados. A verificação do lockfile reproduziu as 14 ocorrências e a única entrada externa na família de sharp. [Marcador e bundles](q10-notice-sources.md#decisão-pendente-sobre-os-bytes-do-marcador) · [Proposta para os opcionais](q10-optional-decision.md)
+
+O replay local em cópia Windows confirmou 99 avisos no inventário, incluindo os 19 de `next-server`, com 13 vínculos e 21 achados preservados. SHA-256 do inventário `899daca09efd72cd6c375a3664039e22c7ea0153fc82a22dc04ffeb89ef2a308` e do conteúdo `db671d3941abfe11f2d9899fbc170a43ba81828ffba87941af1d0c8b2054c899`. Os 19 hashes foram verificados, e acrescentar um byte a qualquer aviso divergiu do digest fixado. As 12 fixtures do checker passaram. O replay é evidência somente dos avisos e do comportamento do check sobre a cópia histórica.
+
+### Correspondências físicas no run 46496850481
+
+O job `142123943227` processou `d8ff3a75935e5d0f4b4e3a54c3bb93c9209dd053` em Linux x64. Comparei o conjunto exato de 26 caminhos do resumo com os pinos. Conferiram os quatro bundles, os 19 avisos e os dois arquivos regulares de `client-only`. `error.js` veio como `null` no relatório de arquivo regular. A configuração serializada indicou `customCacheHandlers=false` e `optimizeCss=false`. As correspondências dos bytes observados ficam confirmadas. A atribuição integral de `next-server` e o aviso autêntico de `client-only` seguem sob revisão. [Pinos dos bundles](q10/next-server-map-inventory.json) · [Pinos dos avisos](q10/next-server-attribution-evidence.json) · [Resumo hospedado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46496850481/job/142123943227)
+
+O tar `dc48175f8ad5db265acecd2ec79b1cf7d166ad9532db3a07eced972face4962e` gerou inventário `8933baa8d760305b43db6e67faf2064f36f6e561078c3f0a4711615957cda363` e digest de conteúdo `b06ba622b5e40f6e8eeae13b11f7a5327b8bb7f1c894c4433925a75c9797377d`. Foram 65 pacotes, 99 avisos, 18 fontes, zero nativos e 21 achados. O smoke, incluindo SQLite após reinício, passou sob 512 MiB com pico de 89.923.584 bytes e zero OOM kills. Os gates físico e do lockfile falharam. Esse run comprova o tar da instalação padrão. O [experimento de build sem sharp/libvips](q10-build-without-sharp.md) cobre separadamente a árvore usada para compilar.
+
+## Receita de pré-release e decisão por componente · 961d26f
+
+O [run de integração 46510729472](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472) verificou `961d26f67e8edc615720f7840c0cc4cc23f4950b`. O job `offline` passou build, 16 testes Playwright, 77 testes Foundry e os dois passos dedicados de Anvil. O job `licenses` falhou independentemente. Esse workflow de integração não produziu o tar da pré-release. O candidato Linux mais recente com inventário, smoke e medição **é d8ff3a7**, descrito acima. [Job offline](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472/job/142173008013) · [Job licenses](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472/job/142173008115)
+
+Use a mesma revisão para o controle de pré-release e para as fontes do candidato, em dois checkouts Linux x64, com Node 24.14.1, npm 11.11.0, Python 3.12+ e Docker cgroup v2 autorizado. Rode o comando abaixo uma vez por SHA depois de A1 fixar o candidato e confirmar o executor. O primeiro SHA abaixo é a base desta revisão. Troque-o pelo SHA congelado de entrega. A imagem do smoke está fixada em `prerelease.py`. O comando pode baixar a imagem fixada e resolver dependências do npm no executor. O smoke usa rede desabilitada e SQLite descartável.
+
+```sh
+set -eu
+sha=961d26f67e8edc615720f7840c0cc4cc23f4950b
+control=/caminho/do/checkout-controle
+candidate=/caminho/do/checkout-candidato
+test "$(git -C "$control" rev-parse HEAD)" = "$sha"
+test "$(git -C "$candidate" rev-parse HEAD)" = "$sha"
+test -z "$(git -C "$control" status --porcelain --untracked-files=no)"
+out=$(mktemp -d)
+printf 'Evidência Q10 em %s/result\n' "$out"
+python3 -B "$control/infra/q10/prerelease.py" "$sha" "$out/result" "$candidate"
+```
+
+Conserve `release-report.json` como síntese compartilhável e as evidências completas no executor. Se a etapa falhar, retenha o relatório e o código de saída original. A publicação exige `eligible: true` com todos os gates em `passed`. Checks `skipped` indicam ausência de prova.
+
+| Gate | Evidência do mesmo SHA |
+|---|---|
+| `source` | SHA em HEAD e no PAX do archive, digest de fonte, digest do lockfile, plataforma e versões. |
+| `lockfile` | `private-logs/lockfile.log` e `private-logs/lockfile.stderr` registram o inventário npm e os achados. `src/package-lock.json`, no archive fixado, registra as arestas Next → sharp → variantes, versões, SRI e licenças. O resultado é independente da extração. |
+| `install`, `build`, `stage` | Logs privados de cada etapa. Build standalone e empacotador fixados pelo checkout, incluindo notices originais. |
+| `archive`, `physical` | `runtime.tar`, `extracted/runtime/runtime-inventory.json`, `private-logs/physical.log` com o conjunto por caminho e pinos publicados em `attributionEvidence`. Confirme digests do tar, conteúdo e inventário. O tar rejeita caminhos sensíveis e escapes. |
+| `smoke`, `memory` | Health, raiz, chunk estático, lease e segunda concessão após reinício com o mesmo SQLite. Requer `200/200/200/201/503`, 536.870.912 bytes, swap zero, pico abaixo ou igual ao limite e zero OOM kills. O volume real tem evidência própria. |
+
+### Decisões para integração
+
+| Componente | Decisão verificável e responsável |
+|---|---|
+| WOFF2 | A base ainda tem 18 arquivos e `next/font/local` referencia os 18 em `apps/web/src/app/layout.tsx`. A4 deve substituir as três famílias por pilhas do sistema e retirar os imports/referências e os 18 assets do candidato com A1. Preserve os créditos auditados e as licenças aplicáveis a qualquer byte que ainda acompanhe a entrega. A5 verifica zero WOFF2, inclusive por assinatura, na extração do tar, e que o smoke alcança a página e o chunk. A publicação de fontes OFL exigiria decisão expressa sobre o edital. [Origem e termos OFL](q10-notice-sources.md) |
+| `client-only@0.0.1` | Mantenha os dois achados até obter aviso de origem aplicável ou revisão expressa da distribuição dos dois arquivos idênticos ao tarball. A proposta alternativa de A1 é avaliar uma publicação upstream com o aviso completo ou um ajuste revisável no consumidor Styled JSX e nos aliases de ambiente. Qualquer troca exige preservar resolução padrão e recusa sob a condição de servidor, os testes de carga com e sem o marcador e novo tar. [Bytes e autoria publicada](q10-notice-sources.md#decisão-pendente-sobre-os-bytes-do-marcador) |
+| `next-server` | O Linux `d8ff3a7` confirmou quatro hashes de bundles e 19 avisos, com handlers customizados e otimização Critters desativados. A1 deve exigir a revisão dos trechos remanescentes classificados como `src/` ou um inventário upstream de atribuições que cubra os mesmos quatro digests. Só depois registrar caminho e conjunto exato de avisos no verificador e testar recusa de bundle, aviso ou configuração divergente. [Evidência por arquivo](#correspondências-físicas-no-run-46496850481) |
+| Opcionais e lockfile | A1 manteve as 14 ocorrências bloqueantes. Para um gate verde sob a política atual, avaliar uma distribuição Next com o edge opcional removido no manifesto upstream, com pacote fixado, regeneração pelo npm e diff de grafo revisável por A1. A1 deve monitorar manutenção e avisos desse pacote. Exigir instalação limpa, verificação do lockfile, zero componentes físicos vedados e smoke do novo SHA. A variante com omissão conserva a resolução e é só evidência de filesystem. [Arestas e decisão A1](q10-optional-decision.md) |
+
+### Experimento Linux sem instalação de sharp
+
+O [run 46498984756](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46498984756/job/142131471101) já executou o experimento para `e83e357435198b1f2fa22e20474dab5b1e1ceb63`. Terminou em `build-and-audit-passed` com 837, 838 e 899 manifests nas três inspeções. O resultado preserva a resolução de sharp no lockfile. O SHA-256 do entrypoint standalone foi `62f624b91dd84069cde439a1716febb37b341b9358a54811ad12fb18de3ce872`. Essa variante carece de tar, check físico completo e smoke/memória. A base e o artefato do run de integração permanecem evidências separadas. [Experimento e insumos fixados](q10-build-without-sharp.md)
+
+A reprodução local no Windows parou em `sourceStep: platform`, saída 1, com as demais fases `skipped`. O archive local da base tem SHA-256 `725d416b05da9402e74373621455768ef82b12d40c9869fbdccf530bd6a6896b`. Passaram 13 fixtures Python da pré-release e do experimento e 12 fixtures do checker físico. `npm run licenses:check` repetiu a saída 1 com 14 ocorrências. A pré-release integral da base depende do executor Linux. Nenhum workflow adicional foi disparado nesta rodada.

@@ -5,9 +5,9 @@ import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
 import { resolveActiveLease } from "../session/leases.ts";
 import { validateRealPoolCatalog } from "../session/real-pool.ts";
+import { leaseToken, matchesReservation } from "./lease-http.ts";
 
 type Deployment = Parameters<typeof createTransferPreflight>[2];
-type Lease = NonNullable<ReturnType<typeof resolveActiveLease>>;
 type Observed = Extract<Awaited<ReturnType<ReturnType<typeof createTransferPreflight>>>, { ok: true }>;
 type Verification = {
   chainId: typeof SEPOLIA_CHAIN_ID;
@@ -22,6 +22,7 @@ type VerifiedConfig = Readonly<{
   transport: Parameters<typeof createTransferPreflight>[0];
   privateCatalog: unknown;
   verifiedManifest: Verification;
+  assertStorage?: () => void;
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -44,14 +45,6 @@ const errors = {
   snapshot: [503, "SNAPSHOT_UNAVAILABLE", "Estado da demonstração indisponível.", true],
   rpc: [503, "RPC_UNAVAILABLE", "Consulta à rede indisponível.", true],
 } as const satisfies Record<string, readonly [number, ApiError["code"], string, boolean]>;
-
-function leaseToken(request: Request) {
-  const matches = (request.headers.get("cookie") ?? "").split(";")
-    .map((part) => part.trim()).filter((part) => part.startsWith("lapllace_demo="));
-  if (matches.length !== 1) return null;
-  const token = matches[0].slice("lapllace_demo=".length);
-  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
-}
 
 function configure(config: VerifiedConfig) {
   const { transport } = config;
@@ -93,12 +86,7 @@ function configure(config: VerifiedConfig) {
   return bindings;
 }
 
-function matchesReservation(lease: Lease, expected: readonly string[]) {
-  return lease.kind === "real" && lease.addresses.length === expected.length &&
-    lease.addresses.every((address, index) => address === expected[index]);
-}
-
-function responseData(result: Observed) {
+export function transferObservation(result: Observed) {
   const { materialResult, execution } = result;
   const mask = BigInt(materialResult.failureMask);
   const reasons = materialReasons.filter(([key]) => (mask & BigInt(RULE_FAILURE[key])) !== 0n).map(([, code]) => code);
@@ -152,6 +140,7 @@ export function createPreflightPost(config?: VerifiedConfig) {
     if (!databasePath || !bindings) return failure("snapshot");
 
     try {
+      config?.assertStorage?.();
       const lease = resolveActiveLease(databasePath, token);
       if (!lease) return failure("missing");
       if (lease.kind !== "real") return failure("forbidden");
@@ -164,7 +153,7 @@ export function createPreflightPost(config?: VerifiedConfig) {
           result.recipient.groupId.toLowerCase() !== binding.recipientGroups[input.args.recipientRole].groupId) {
         return failure("snapshot");
       }
-      const data = responseData(result);
+      const data = transferObservation(result);
       return data ? Response.json({ ...data, requestId }, { headers: noStore }) : failure("snapshot");
     } catch {
       return failure("snapshot");

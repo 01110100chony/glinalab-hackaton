@@ -1,0 +1,764 @@
+{
+  "nextVersion": "16.4.6",
+  "mapInventorySha256": "00bf73fb1dda19e40e6dbca51b96d4ba7981e4554c0ad6922a738b52090f1f2c",
+  "nccVersion": "0.38.4",
+  "packages": {
+    "p-queue": {
+      "equal": true,
+      "method": "numeric-module-ids",
+      "normalizedSha256": "f4dd962192ca0e279d9bff2b7cc340154738f3e03fd345c30a608bbb07e208d6",
+      "actualSha256": "04f9cf1b9a11d26f0b944e090e6bf56de765d69db73a7a0201af0e46d3bfc7d9",
+      "reproducedSha256": "de6f9954103012e1d898990ad6968223c205d81a9ec9bd575b1a6febfa39c2aa",
+      "additionalAssets": [],
+      "mapSources": [
+        "../node_modules/eventemitter3/index.js",
+        "../node_modules/p-finally/index.js",
+        "../node_modules/p-queue/dist/lower-bound.js",
+        "../node_modules/p-queue/dist/priority-queue.js",
+        "../node_modules/p-timeout/index.js",
+        "../webpack/bootstrap",
+        "../webpack/runtime/compat",
+        "../node_modules/p-queue/dist/index.js"
+      ],
+      "sourceMatches": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        null,
+        null,
+        true
+      ]
+    },
+    "strip-ansi": {
+      "equal": true,
+      "method": "numeric-module-ids",
+      "normalizedSha256": "2b88f1f37518b51a0deed9ea54d5e9caf5b4567536b70d5b0bb9d09130377b15",
+      "actualSha256": "c1df80d046f468fa59fa6465db680fd03d9338b2365ac23e56a48b96e591076d",
+      "reproducedSha256": "b633adf75d47460d54cc89b59a832f9312cb7b713ec2a3a8096a7da5ca323111",
+      "additionalAssets": [],
+      "mapSources": [
+        "../node_modules/ansi-regex/index.js",
+        "../node_modules/strip-ansi/index.js",
+        "../webpack/bootstrap",
+        "../webpack/runtime/compat",
+        "../webpack/startup"
+      ],
+      "sourceMatches": [
+        true,
+        true,
+        null,
+        null,
+        null
+      ]
+    },
+    "bytes": {
+      "equal": true,
+      "method": "numeric-module-ids",
+      "normalizedSha256": "da9ead77844cfa9385e0f6c5e3650cf0eccf9508b7d99eafb79e2dc336315f51",
+      "actualSha256": "158614bd5c930d17c40f37db8a1df4ce6b0fe4da246540f70e270f9443c8b604",
+      "reproducedSha256": "4073723cd2ede5d21e1522490a949373519df1eafe58a82954728ba25c7fc4ce",
+      "additionalAssets": [],
+      "mapSources": [
+        "../node_modules/bytes/index.js",
+        "../webpack/bootstrap",
+        "../webpack/runtime/compat",
+        "../webpack/startup"
+      ],
+      "sourceMatches": [
+        true,
+        null,
+        null,
+        null
+      ]
+    },
+    "cookie": {
+      "equal": true,
+      "method": "exact",
+      "normalizedSha256": null,
+      "actualSha256": "928fee7843a634a6aceabbfa4e15767a5a4d2dd10ec3e2e4484e99ec1b32171e",
+      "reproducedSha256": "928fee7843a634a6aceabbfa4e15767a5a4d2dd10ec3e2e4484e99ec1b32171e",
+      "additionalAssets": [],
+      "mapSources": [
+        "../webpack/runtime/compat",
+        "../node_modules/cookie/index.js"
+      ],
+      "sourceMatches": [
+        null,
+        true
+      ]
+    },
+    "nanoid": {
+      "equal": true,
+      "method": "numeric-module-ids",
+      "normalizedSha256": "09a51324f69a9b142206f3acf2805892abb9125a127a1436cc5e154d319b558b",
+      "actualSha256": "ce0fb513497a77f593620a317411cdc5fbf3578e06b374313fccb72d02cbde1b",
+      "reproducedSha256": "bfa973415764b1e4b1586e378d9a372719bb461df8b8de010326b835adf180b3",
+      "additionalAssets": [],
+      "mapSources": [
+        "../external node-commonjs \"crypto\"",
+        "../node_modules/nanoid/index.cjs",
+        "../node_modules/nanoid/url-alphabet/index.cjs",
+        "../webpack/bootstrap",
+        "../webpack/runtime/compat",
+        "../webpack/startup"
+      ],
+      "sourceMatches": [
+        null,
+        true,
+        true,
+        null,
+        null,
+        null
+      ]
+    },
+    "path-to-regexp": {
+      "equal": true,
+      "method": "exact",
+      "normalizedSha256": null,
+      "actualSha256": "2ec41abbe53eda0f9e0f224ea91e457214c22f8cb56693c8c4880c76ab5e7ced",
+      "reproducedSha256": "2ec41abbe53eda0f9e0f224ea91e457214c22f8cb56693c8c4880c76ab5e7ced",
+      "additionalAssets": [],
+      "mapSources": [
+        "../webpack/runtime/compat",
+        "../node_modules/path-to-regexp/dist/index.js"
+      ],
+      "sourceMatches": [
+        null,
+        true
+      ]
+    }
+  },
+  "react": {
+    "canary": "19.3.0-canary-278794d7-20261002",
+    "experimental": "0.0.0-experimental-278794d7-20261002",
+    "revision": "278794d7",
+    "files": [
+      {
+        "family": "react-dom-experimental",
+        "path": "cjs/react-dom-server.node.production.js",
+        "originalHash": "48ad7e212cb7a33edc5ac5de4d4825f55d4f0b04b2cf846c99763fdc2b0d71c4",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom-experimental",
+        "path": "cjs/react-dom.production.js",
+        "originalHash": "130c534c7ab84295e69f5ccf17de25d2364b3bc4e74cfe3e89e1d4c7013a9ad6",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom-experimental",
+        "path": "cjs/react-dom.react-server.production.js",
+        "originalHash": "30ecb92c59f75af96e738107943bb94094cf7209e38ce03e419ceda9b2a48193",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom-experimental",
+        "path": "index.js",
+        "originalHash": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-dom-experimental",
+        "path": "react-dom.react-server.js",
+        "originalHash": "cdd8a1f284daf7eff271da65863c2e504bda04fd33c3cb89ad17ed952488d811",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-dom-experimental",
+        "path": "static.node.js",
+        "originalHash": "39e134ed6dc903d8972b3ae5e2aa21a8772c6a53fed34457f4dc07f6b315727b",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-dom",
+        "path": "cjs/react-dom-server.node.production.js",
+        "originalHash": "97995486e0a848d71b3bfa14f533a02928353c321176624a2fb9903ad85b8cf9",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom",
+        "path": "cjs/react-dom.production.js",
+        "originalHash": "880dd3feb185553ad8dbc470d89182fe68c81ed38e75b81303b191b4b00984c6",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom",
+        "path": "cjs/react-dom.react-server.production.js",
+        "originalHash": "cc3928abe38717207749de6e07abd9e3a53d9f2d08af6a00dca19297abb1ba2e",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-dom",
+        "path": "index.js",
+        "originalHash": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-dom",
+        "path": "react-dom.react-server.js",
+        "originalHash": "cdd8a1f284daf7eff271da65863c2e504bda04fd33c3cb89ad17ed952488d811",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-dom",
+        "path": "static.node.js",
+        "originalHash": "39e134ed6dc903d8972b3ae5e2aa21a8772c6a53fed34457f4dc07f6b315727b",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react-compiler-runtime.production.js",
+        "originalHash": "f7d518f5c043cd008514b4fd8c665a9d2fa5686bd36c6e7d44d78187c0438700",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react-jsx-dev-runtime.production.js",
+        "originalHash": "ba9b367119971ed746925a600256d342eb4cc3f2389de013f61e36ff1f3594a5",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react-jsx-dev-runtime.react-server.production.js",
+        "originalHash": "fd6bdcffa1801ac2be2fda6176f56554c19bdefd532dcd12fba17a88a79ba72c",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react-jsx-runtime.production.js",
+        "originalHash": "fedbee0374137a1a4bcd0de409b873026a433bfd83c90dacbb669c5f3f6921fb",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react-jsx-runtime.react-server.production.js",
+        "originalHash": "8c3805a7715776fc0986d08036753c5bb56f8fc84b11c5591039c23f1ae94088",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react.production.js",
+        "originalHash": "53bf8c7ea1c2cbaf0973179d36ab4a2d09b70d4e204168793e072b4aadb23702",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "cjs/react.react-server.production.js",
+        "originalHash": "1511954a69e9b314b696342002e59903599a3e5f9e245d8144f138626e4f548e",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "compiler-runtime.js",
+        "originalHash": "5c00456a0180b7b6b2366348f7218b0ea2c3a85c7fefe24c18533ed54126f601",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "index.js",
+        "originalHash": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "jsx-dev-runtime.js",
+        "originalHash": "486589120a962721c8281b5acec2f6d49e60ce5f9d908cc814ddfe71c6163ace",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "jsx-dev-runtime.react-server.js",
+        "originalHash": "29cbe21640848ed3e8aebfdc47af7ff24eddcaea57b29f98958dc2c3e8fd279d",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "jsx-runtime.js",
+        "originalHash": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "jsx-runtime.react-server.js",
+        "originalHash": "47346212fa0ec5c7f3a9ab36c658cdce7bb02d4f66f00aa5e11cadc0ee258853",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-experimental",
+        "path": "react.react-server.js",
+        "originalHash": "ced6f228807a193b8a0ec436304b96ca44492bae8899c3e84c2a88162843dc14",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-is",
+        "path": "cjs/react-is.production.js",
+        "originalHash": "9a073bb4a71d6180250b70db22e9120993071cfddd473b1b8d2727182253c79e",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-is",
+        "path": "index.js",
+        "originalHash": "793ea73dcc6ee7f02834b146f14fba1efd34834e86fbefe9cc095cda9add492d",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack-experimental",
+        "path": "cjs/react-server-dom-turbopack-client.node.production.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack-experimental",
+        "path": "cjs/react-server-dom-turbopack-server.node.production.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack-experimental",
+        "path": "client.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack-experimental",
+        "path": "server.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack-experimental",
+        "path": "static.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack",
+        "path": "cjs/react-server-dom-turbopack-client.node.production.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack",
+        "path": "cjs/react-server-dom-turbopack-server.node.production.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack",
+        "path": "client.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack",
+        "path": "server.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react-server-dom-turbopack",
+        "path": "static.node.js",
+        "originalHash": null,
+        "exact": false,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react-compiler-runtime.production.js",
+        "originalHash": "f7d518f5c043cd008514b4fd8c665a9d2fa5686bd36c6e7d44d78187c0438700",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react-jsx-dev-runtime.production.js",
+        "originalHash": "ba9b367119971ed746925a600256d342eb4cc3f2389de013f61e36ff1f3594a5",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react-jsx-dev-runtime.react-server.production.js",
+        "originalHash": "c56f744270c8cd4d733575757eaf48de91edfa04d0f5e01ef5043bf9848263b3",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react-jsx-runtime.production.js",
+        "originalHash": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react-jsx-runtime.react-server.production.js",
+        "originalHash": "44bdd0dbbf51d5d49ac46ece12e919151c7f27b7f5b174790c4ca6aef0b6a1eb",
+        "exact": false,
+        "installedMatches": true,
+        "rewriteMatched": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react.production.js",
+        "originalHash": "dbffee51e4b1dce16f20b1b964325cec696cf8897c7cd16fff174dc9e3e94139",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "cjs/react.react-server.production.js",
+        "originalHash": "d7ec4256ecb34ef2a29bc6062ff612520bcd8e7d787b6cef049960dcd4a7e9fa",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "compiler-runtime.js",
+        "originalHash": "5c00456a0180b7b6b2366348f7218b0ea2c3a85c7fefe24c18533ed54126f601",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "index.js",
+        "originalHash": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "jsx-dev-runtime.js",
+        "originalHash": "486589120a962721c8281b5acec2f6d49e60ce5f9d908cc814ddfe71c6163ace",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "jsx-dev-runtime.react-server.js",
+        "originalHash": "29cbe21640848ed3e8aebfdc47af7ff24eddcaea57b29f98958dc2c3e8fd279d",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "jsx-runtime.js",
+        "originalHash": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "jsx-runtime.react-server.js",
+        "originalHash": "47346212fa0ec5c7f3a9ab36c658cdce7bb02d4f66f00aa5e11cadc0ee258853",
+        "exact": true,
+        "installedMatches": true
+      },
+      {
+        "family": "react",
+        "path": "react.react-server.js",
+        "originalHash": "ced6f228807a193b8a0ec436304b96ca44492bae8899c3e84c2a88162843dc14",
+        "exact": true,
+        "installedMatches": true
+      }
+    ]
+  },
+  "tarballs": [
+    {
+      "file": "ansi-regex-5.0.1.tgz",
+      "sha256": "0e0eadcdaada805db5d85b53ad5cdca0760b996ee199ec9658e7b34aa6c8e0d9",
+      "upstreamIntegrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="
+    },
+    {
+      "file": "bytes-3.1.1.tgz",
+      "sha256": "c102b4cc428564c9662240370438cf0d1fb054bf36c87c40de587aa79955abdc",
+      "upstreamIntegrity": "sha512-dWe4nWO/ruEOY7HkUJ5gFt1DCFV9zPRoJr8pV0/ASQermOZjtq8jMjOprC0Kd10GLN+l7xaUPvxzJFWtxGu8Fg=="
+    },
+    {
+      "file": "cookie-0.4.1.tgz",
+      "sha256": "8cc8b350f634da29d707a7d75102392c7ab81a0eefb45266798ec031877dcd14",
+      "upstreamIntegrity": "sha512-ZwrFkGJxUR3EIoXtO+yVE69Eb7KlixbaeAWfBQB9vVsNn/o+Yw69gBWSSDK825hQNdN+wF8zELf3dFNl/kxkUA=="
+    },
+    {
+      "file": "eventemitter3-4.0.7.tgz",
+      "sha256": "703cdecfa6951d9ad258f615ab96895750add3cb2d95e3727837b78709975de8",
+      "upstreamIntegrity": "sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw=="
+    },
+    {
+      "file": "nanoid-3.1.32.tgz",
+      "sha256": "dc18e05996015a48d3cffb42973f7c99a3f8979b4c141fd4a0d210ff7dd7e257",
+      "upstreamIntegrity": "sha512-F8mf7R3iT9bvThBoW4tGXhXFHCctyCiUUPrWF8WaTqa3h96d9QybkSeba43XVOOE3oiLfkVDe4bT8MeGmkrTxw=="
+    },
+    {
+      "file": "p-finally-1.0.0.tgz",
+      "sha256": "effd84e09e1330542a84a243f1f4da21a700d459b83761eaca16070eb1fb8841",
+      "upstreamIntegrity": "sha512-LICb2p9CB7FS+0eR1oqWnHhp0FljGLZCWBE9aix0Uye9W8LTQPwMTYVGWQWIw9RdQiDg4+epXQODwIYJtSJaow=="
+    },
+    {
+      "file": "p-queue-6.6.2.tgz",
+      "sha256": "4d94fe81f32ce77f88f6d7b676fdff3a844a1ac445da522b2a1d9467b86a405d",
+      "upstreamIntegrity": "sha512-RwFpb72c/BhQLEXIZ5K2e+AhgNVmIejGlTgiB9MzZ0e93GRvqZ7uSi0dvRF7/XIXDeNkra2fNHBxTyPDGySpjQ=="
+    },
+    {
+      "file": "p-timeout-3.2.0.tgz",
+      "sha256": "226b0886e0a837928501e3f5f96c5ec2f4c97aa2e287719b50d5341678da1c67",
+      "upstreamIntegrity": "sha512-rhIwUycgwwKcP9yTOOFK/AKsAopjjCakVqLHePO3CC6Mir1Z99xT+R63jZxAT5lFZLa2inS5h+ZS2GvR99/FBg=="
+    },
+    {
+      "file": "path-to-regexp-6.3.0.tgz",
+      "sha256": "da302284390341278d3dad1014f2043cf844f6a2163aa8dc5686d321d82742e6",
+      "upstreamIntegrity": "sha512-Yhpw4T9C6hPpgPeA28us07OJeqZ5EzQTkbfwuhsUg0c237RomFoETJgmp2sa3F/41gfLE6G5cqcYwznmeEeOlQ=="
+    },
+    {
+      "file": "react-0.0.0-experimental-278794d7-20261002.tgz",
+      "sha256": "7eccb3c88e676099a2ff1dcbfa7b8de4dee2b0d209f7c33393cfd04bb20fbdfe",
+      "upstreamIntegrity": "sha512-CeaqHa0+1lDvq4Y3mHACR+849PQG/1Pa2hIVydl9THBLHyDnLy16/mDv2hogNArcx50d9q8Ymd3kg4ZNOx7FoA=="
+    },
+    {
+      "file": "react-19.3.0-canary-278794d7-20261002.tgz",
+      "sha256": "faa07dedf1abd8ad362e0cb6ffe3c3f8b2ab21c1327e80bc8474144557b634c1",
+      "upstreamIntegrity": "sha512-3plr8C5upFhS8X0yGz/TJlprrik7oJamdZ53MFkf85a7cKv0gdeYOlUOjXnC5ygBjJ341ScsWrtUAYV2X+stKg=="
+    },
+    {
+      "file": "react-dom-0.0.0-experimental-278794d7-20261002.tgz",
+      "sha256": "c2698092ad279fc57e36de035df082eedd3f856062a65e3438573dc8ef2d0a28",
+      "upstreamIntegrity": "sha512-7fTt5jCpWU26GW/knh1O94KI88jPWF/AWMvjtUTgC/tIII1vv1QymCvKUWCJVAytRLRBrV1pF4SJ4LU49ORRjA=="
+    },
+    {
+      "file": "react-dom-19.3.0-canary-278794d7-20261002.tgz",
+      "sha256": "30dd4c56047150c08125bae388646f9f544acee0dc357d20995dd6f74084d80d",
+      "upstreamIntegrity": "sha512-AEZ2bDkAERNQS/JEDY2rxcWzZ6npBGgfDA2d66urqLxIkcYTK1UZheB1W75505/QKsDYbvqDcckICKla1hzcug=="
+    },
+    {
+      "file": "react-is-19.3.0-canary-278794d7-20261002.tgz",
+      "sha256": "f3e378e35b88b986c1fc8aee61de908aa2b445880bea606611428528b25584e3",
+      "upstreamIntegrity": "sha512-q3d9/OtBM+BUv0Ag/Z5kdBIiD0jiS9iLD43kvL/VLRLRKSjg9pD0Ueb/m61oLbkTwLwj9oavGZD4qjqntAO8vg=="
+    },
+    {
+      "file": "strip-ansi-6.0.0.tgz",
+      "sha256": "26bc5904a8e6afdf4d2d05d69fa91fec48879917582aa892029695506a0b5653",
+      "upstreamIntegrity": "sha512-AuvKTrTfQNYNIctbR1K/YGTR1756GycPsg7b9bdV9Duqur4gv6aKqHXah67Z8ImS7WEz5QVcOtlfW2rZEugt6w=="
+    }
+  ],
+  "rspack": {
+    "version": "1.6.7",
+    "templates": [
+      {
+        "file": "compat_get_default_export.ejs",
+        "sha256": "baa9574b482135fb0e1d0bdd70eaa4a55adba40cfad060da2a1adfbedd049cf1"
+      },
+      {
+        "file": "create_fake_namespace_object.ejs",
+        "sha256": "5c7c7472b84ecc5a8e8fa9d4f816362d24da213eedf0dc5eaa45a0d5b0b0a097"
+      },
+      {
+        "file": "define_property_getters.ejs",
+        "sha256": "367cb0d4eba43a943bcf1b4d96e963222fdfa014f50ec968363abd3139c5185d"
+      },
+      {
+        "file": "has_own_property.ejs",
+        "sha256": "a429d3364940888b4f03dc630223f0d0794e50996be158bfe0d2af326af479a9"
+      },
+      {
+        "file": "make_namespace_object.ejs",
+        "sha256": "9932e3c837ab1e36aa4f905e8072395cc24bbd51ab854f61e90e8090191c6a1b"
+      }
+    ],
+    "matchedMappedSources": 5
+  },
+  "adaptations": [
+    {
+      "file": "format-url.ts",
+      "sha256": "f98b3101273ea952a39c360b256342f358db18229a286af0a3e89a5c944d7952"
+    },
+    {
+      "file": "htmlescape.ts",
+      "sha256": "968c7462d445662bed0f8707fe76fc9c6dcc7b069b2e267c7c69e223f6c7142e"
+    },
+    {
+      "file": "javascript-url.ts",
+      "sha256": "a3c8829bb9094e6970b47639b76ac05fd0497f713ff1586bce827d45e94d14df"
+    },
+    {
+      "file": "picocolors.ts",
+      "sha256": "2316e8b3b87e014561b8f65ce30b0109183d561b25407a315be19d286cea9cdc"
+    }
+  ],
+  "notices": [
+    {
+      "path": "adaptations/dataloader@d336bd1/LICENSE",
+      "sha256": "35a11da7e877009ddc57405844209908cfc567adda0ec1daf410368c9f5b0d01"
+    },
+    {
+      "path": "adaptations/escape-string-regexp/LICENSE",
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "path": "adaptations/htmlescape@0527ca7/LICENSE",
+      "sha256": "cdc92407a341221453152235dcdc0a9e102db9d535ef0cec9e3ca23a8143f90f"
+    },
+    {
+      "path": "adaptations/lodash@2da024c/LICENSE",
+      "sha256": "cb206fb0f0cecb7482b4977b713d1b9b21d322b5676ee3d0b55f42d8376f2bbe"
+    },
+    {
+      "path": "adaptations/next-format-url/NOTICE",
+      "sha256": "a372c3110bf960975568e18bdb00e3ad93b3cfb668808a51b2d84af95abe147f"
+    },
+    {
+      "path": "adaptations/picocolors@b626148/NOTICE",
+      "sha256": "7fd14004008cb7aeb741bf8b1e0e0ecff4c5f30d68d1271d7223458cd75f40f4"
+    },
+    {
+      "path": "npm/ansi-regex@5.0.1/LICENSE",
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "path": "npm/bytes@3.1.1/LICENSE",
+      "sha256": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85"
+    },
+    {
+      "path": "npm/cookie@0.4.1/LICENSE",
+      "sha256": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858"
+    },
+    {
+      "path": "npm/eventemitter3@4.0.7/LICENSE",
+      "sha256": "3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf"
+    },
+    {
+      "path": "npm/nanoid@3.1.32/LICENSE",
+      "sha256": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987"
+    },
+    {
+      "path": "npm/p-finally@1.0.0/LICENSE",
+      "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+    },
+    {
+      "path": "npm/p-queue@6.6.2/LICENSE",
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "path": "npm/p-timeout@3.2.0/LICENSE",
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "path": "npm/path-to-regexp@6.3.0/LICENSE",
+      "sha256": "4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25"
+    },
+    {
+      "path": "npm/strip-ansi@6.0.0/LICENSE",
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "path": "react@278794d7/LICENSE",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    {
+      "path": "rspack@1.6.7/LICENSE",
+      "sha256": "028c1a9c1fba0083da4728762412b7a41e100a0fad6ff94c895aa3ede94f2c63"
+    },
+    {
+      "path": "rspack@1.6.7/THIRD-PARTY-LICENSE",
+      "sha256": "7b38d6ebd7a6e0e6cb3f461b1d58911bd6557c7bcc13514c3d213522b37464ea"
+    }
+  ],
+  "scheduler": {
+    "nextSource": "packages/next/src/lib/scheduler.ts",
+    "nextSourceSha256": "d87e87b354c1b86247ce28807f64dc7d82e55943b43c1f75cd3f4e31be9fc26a",
+    "sourceMapMatches": 4,
+    "referencedCommit": "d336bd15282664e0be4b4a657cb796f09bafbc6b",
+    "referencedFile": "src/index.js",
+    "referencedFileSha256": "ec1053e3a3152d6820cace768772c5e5f454fca314a67a52fdd5b3ed5c115113",
+    "relationship": "attributed adaptation of the post-Promise scheduling pattern"
+  },
+  "additionalMappedAdaptations": [
+    {
+      "nextSource": "packages/next/src/server/lib/dedupe-fetch.ts",
+      "nextSourceSha256": "c74643948cb77295c95ec9a2dbf9324acf028dc7201f0576f75e94d3f3039567",
+      "bundles": ["app-route-turbo.runtime.prod.js"],
+      "references": [
+        {
+          "source": "https://github.com/facebook/react/blob/d4e78c42a94be027b4dc7ed2659a5fddfbf9bd4e/packages/react/src/ReactFetch.js",
+          "sha256": "a696ebc2d57ee27fe233c916dadc9f4273e890671f23bf27e3ea789ff7b86964",
+          "notice": "react@278794d7/LICENSE",
+          "relationship": "cited upstream for request normalization and cache-key construction; MIT notice bytes match the cited revision"
+        }
+      ]
+    },
+    {
+      "nextSource": "packages/next/src/shared/lib/escape-regexp.ts",
+      "nextSourceSha256": "d0ba1bef0d75706f36071d6fc2244656af569f2a4f43e24723a2245b2490d3e9",
+      "bundles": [
+        "app-page-turbo-experimental.runtime.prod.js",
+        "app-page-turbo.runtime.prod.js",
+        "app-route-turbo.runtime.prod.js",
+        "pages-turbo.runtime.prod.js"
+      ],
+      "references": [
+        {
+          "source": "https://github.com/sindresorhus/escape-string-regexp/blob/v2.0.0/index.js",
+          "sha256": "48b8be4119e6f09b8942c490397fc047da012e0cc223d75a76363856af68fce4",
+          "notice": "adaptations/escape-string-regexp/LICENSE",
+          "relationship": "cited project with equal regexp and replacement; compared tag is not a proven ancestral version"
+        },
+        {
+          "source": "https://github.com/lodash/lodash/blob/2da024c3b4f9947a48517639de7560457cd4ec6c/escapeRegExp.js",
+          "sha256": "6cf68ee43cff331e878a31095e794276e612dbd73a1397e390e1d28afb34092f",
+          "notice": "adaptations/lodash@2da024c/LICENSE",
+          "relationship": "cited implementation of the regexp test before replacing; character class differs"
+        }
+      ]
+    }
+  ],
+  "reviewStatus": "attributions-confirmed-for-listed-sources; next-server-gate-blocked"
+}

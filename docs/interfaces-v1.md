@@ -3,7 +3,7 @@
 A [especificação de interfaces](../LapLace_Execucao_v2/execucao/INTERFACES.md) define seletores, campos HTTP, hash de política e economia. A [arquitetura](../LapLlace_Execucao_v2/04_ARQUITETURA_E_ESPECIFICACAO.md) define ciclos de vida e critérios de revalidação. A [ADR 0001](adr/0001-bootstrap.md) fixa as escolhas de integração do bootstrap.
 
 - `@lapllace/contracts-api` publica os tipos v1, erros, origens de evidência, estados e unidades. O subpath `/validation` expõe validação de política, sessão, ações públicas e assistência. Os [schemas](../packages/contracts-api/schemas/) podem ser consumidos separadamente.
-- [PolicyTypes.sol](../contracts/src/interfaces/PolicyTypes.sol) publica os tipos Solidity compartilhados. O [encoder de viem](../packages/chain/src/policy-hash.ts) serializa o domínio, rede, endereço do Registry e configuração por `abi.encode`. As [ABIs de transferência](../packages/chain/src/abi/transfer.ts) de C10/C11 são geradas por `forge build --root contracts` seguido de `node scripts/generate-transfer-abis.mjs`.
+- [PolicyTypes.sol](../contracts/src/interfaces/PolicyTypes.sol) publica os tipos Solidity compartilhados. O [encoder de viem](../packages/chain/src/policy-hash.ts) serializa o domínio, rede, endereço do Registry e configuração por `abi.encode`. Gere as [ABIs de transferência](../packages/chain/src/abi/transfer.ts) e a [ABI do Market](../packages/chain/src/abi/market.ts) com `forge build --root contracts` e `node scripts/generate-transfer-abis.mjs`. O modo `--check` confere os arquivos versionados com o build Foundry.
 - [Fixtures v1](../fixtures/) são exemplos sintéticos de política, preço, concentração e requisições da UI. As quantidades JSON em atoms são strings decimais. Casos de aprovação e simulação dependem da implantação real.
 - `DecisionProvider.assess(request, signal)` usa a entrada e a proveniência de [CONTRATOS_APIS.md](../LapLlace_Execucao_v2/execucao/providers/CONTRATOS_APIS.md). O gerador `suggestCases` usa contrato separado em AI10/AI11. O bootstrap congela o schema da sugestão; a chamada do provedor depende do spike.
 
@@ -11,7 +11,11 @@ Mudanças em formato, domínio, seletor, unidade ou contrato HTTP passam por A1 
 
 ## Sessão de demonstração
 
-`POST /api/demo-sessions` recebe `{scenario: "transfer"}` no G1. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. `expiresAt` é uma string decimal em segundos UTC. O valor atual de `source` é `"synthetic"`. A emissão de lease G1 verificado usará `"real"` com o mesmo envelope. A autorização sempre é conferida no servidor.
+A página inicial abre em leitura. `GET /api/public/transfer?asset=EURf&recipientRole=approved` simula 30 unidades na instância de referência aprovada pelo operador. Aceita as duas moedas e os quatro papéis de destinatário. Com manifesto e RPC verificados, retorna `mode: "public-read"`, `origin: "eth_call"`, snapshot, política, saldos, decisão material e resultado da simulação. Consultas iguais podem compartilhar o snapshot por 15 segundos. A resposta independe do cookie e não concede autorização para envio. Sem referência verificada, o HTTP é 503. Os recibos publicados de implantação permanecem acessíveis.
+
+Somente no clique para iniciar a experiência, o navegador faz `GET /api/demo-sessions`. HTTP 204 prepara um cookie de admissão opaco, sem reservar instância. Em seguida, envia `POST /api/demo-sessions` na mesma origem, com `Content-Type: application/json`, `X-Lapllace-Intent: start-transaction` e `{scenario: "transfer"}`. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. O fluxo real exige `source: "real"` e descarta o resultado de exploração ao mudar de contexto. Consulte novamente `POST /api/preflight` no lease antes de oferecer a confirmação. A preparação do envelope no servidor repete as verificações da própria instância.
+
+`expiresAt` é expresso em segundos UTC. Repetir a aquisição com a mesma admissão ativa recupera a reserva original e a mesma expiração. Admissão inválida recebe 403, admissão consumida recebe 409, limite por janela recebe 429 e esgotamento do pool ou indisponibilidade recebe 503. Todas as respostas de admissão usam `no-store`. O modo offline explícito preserva a resposta de teste `source: "synthetic"`.
 
 ## Preflight HTTP de transferência
 
@@ -28,4 +32,44 @@ Uma decisão consultada retorna HTTP 200 com `Cache-Control: no-store` e os segu
 | `asset`, `recipientRole`, `amountAtoms` | Ação enumerada avaliada. |
 | `sender`, `recipient`, `supplyAtoms` | Cada participante tem `{groupId, balanceAtoms, groupBalanceAtoms}` para o ativo consultado. `supplyAtoms` é a oferta fixa. Valores são strings decimais. |
 
-HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução. O endpoint de sessão ainda retorna apenas leases sintéticos nesta etapa de integração.
+HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução.
+
+## Manifesto de implantação G1
+
+O manifesto v1 contém `schemaVersion: "1"`, `chainId: "11155111"`, `blockNumber` em string decimal, `blockHash` e `instances`. Cada instância contém um `instanceId` único de transferência no catálogo privado e `targets` com os quatro papéis `EURf`, `USDf`, `eligibilityRegistry` e `policyRegistry`. Cada alvo tem `address` e `codeHash` em hexadecimal. `codeHash` é o Keccak-256 do runtime completo observado no bloco de seed, incluindo imutáveis e metadados.
+
+S02 verifica os recibos de deploy, os saldos e o seed antes de o operador fixar o SHA-256 dos bytes UTF-8 exatos do manifesto na configuração confiável. O contrato usa esse digest com prefixo `0x` como `manifestHash`. O manifesto descreve dados públicos da implantação. A configuração privada mantém catálogo, referências de chave e transporte. O verificador B10 só retorna `verifiedManifest` após autenticar os bytes e confirmar o vínculo do catálogo no bloco canônico, com confirmação adicional.
+
+## Envio e recibo HTTP de transferência
+
+`POST /api/demo-actions` aceita o mesmo payload `TRANSFER` do preflight, cookie do lease real e cabeçalho `Idempotency-Key`. Repita a mesma chave apenas com o mesmo payload. O sucesso devolve `{requestId,status,txHash?}`. HTTP 202 indica `CREATED`, `SIGNED` ou `BROADCAST`. HTTP 200 pode devolver replay terminal já persistido. O hash só aparece depois de `SIGNED`. Em envio ambíguo, HTTP 202 usa `ApiError` com código `TX_STATUS_UNKNOWN`, `requestId` da ação e detalhes com `status: "UNKNOWN"` e `txHash`, quando conhecido. Acompanhe pelo hash. Se a resposta do envio se perder, faça `GET /api/demo-actions` com o cookie e o mesmo `Idempotency-Key`. A consulta devolve o estado persistido no lease, inclusive o hash quando disponível. HTTP 404 mantém a tentativa indeterminada no cliente.
+
+HTTP 422 indica negativa de preflight e traz código da regra ou de saldo, origem `eth_call`, bloco, manifesto, política, máscara, motivo principal, `availableAt` e `maxIncomingAtoms`. HTTP 409 retorna `IDEMPOTENCY_CONFLICT` se a mesma chave receber outro payload, ou `TX_STATUS_UNKNOWN` para outra ação bloqueada por uma pendência da instância. Entradas inválidas recebem 400, sessão ausente ou expirada 401, sessão fora da instância 403 e falha de configuração, estado ou RPC 503.
+
+`GET /api/transactions/:hash` exige o mesmo lease ativo. HTTP 200 devolve `{requestId,status,txHash,receipt}`. O recibo terminal tem `{origin: "receipt", status: "success" | "reverted", blockNumber, blockHash}`. Para estados não terminais, `receipt` é nulo. Hash alheio ou ausente recebe 404. A rota lê a confirmação persistida pelo reconciliador. Todas as respostas usam `Cache-Control: no-store`. A ativação real depende do bootstrap autorizado, do manifesto e do signer dedicado.
+
+## Mercado G2
+
+O corte local usa a ABI Foundry do C21, Anvil 31337 e uma instância com capacidades distintas para `seller` e `buyer`, emitidas pelo servidor e vinculadas ao conjunto de contratos. A tesouraria recebe as taxas. Quem compra emite e retira propostas e concede allowance de USDf. Quem vende abre e cancela ofertas, rejeita e aceita propostas e concede allowance de EURf. O backend resolve ator, endereços, spender e alvo a partir da instância reservada. O cliente envia apenas a ação e os argumentos enumerados de `DemoAction`. A interface pública de sessão de transferência e o cenário `transfer` continuam válidos. A emissão de leases de mercado em Sepolia exige configuração própria de papéis, manifesto verificado e signers autorizados.
+
+`GET /api/offers` usa o lease da instância e aceita somente um `cursor` opaco opcional ligado à mesma instância e ao snapshot canônico. Uma página devolve `{schemaVersion, origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor}`. `schemaVersion` vale `"1"` e `origin` vale `"eth_call"` para os dados de estado. O cursor ausente lê o snapshot corrente. `nextCursor` é nulo quando a página esgota o histórico. Em reorg ou perda do snapshot, devolva `SNAPSHOT_UNAVAILABLE`. A paginação deve preservar a ordem dos logs e os limites de consulta, inclusive quando houver mais de um evento por bloco.
+
+| Campo | Projeção |
+|---|---|
+| `policyRef` | Política ativa do `PolicyRegistry` vinculado, lida no mesmo bloco. |
+| `offers` | `{id, state, data}` por oferta observada. `data` contém os campos nomeados de `Market.getOffer`. |
+| `proposals` | `{id, offerId, state, data}` por proposta observada. `data` contém os campos nomeados de `Market.getProposal`, incluindo `terms` com bruto, spread, penalidade, líquido, total e `termsHash`. |
+| `balances` | `seller` e `buyer`, cada um com EURf e USDf em `{balanceAtoms, allowanceAtoms}` para spender Market. |
+| `history` | `{event, details, blockNumber, blockHash, txHash, logIndex}` de logs canônicos do Market, em ordem crescente de bloco e índice. |
+
+Inteiros de estado, valores econômicos e timestamps seguem as strings decimais de v1. Preserve os estados de oferta e proposta da ABI e a memória de preço da proposta. O corte atual retorna até 20 eventos por página e consulta até 32 blocos. Continue enquanto `nextCursor` estiver preenchido, inclusive quando a página vier vazia. Um cursor de outro lease recebe 400.
+
+`POST /api/preflight` consulta a ação enumerada para o ator autorizado. HTTP 200 devolve `{schemaVersion,requestId,action,origin,chainId,snapshot,policyRef,administrativeResult}`. Em `administrativeResult`, `code` é nulo quando `allowed` é verdadeiro. `POST /api/demo-actions` e `GET /api/transactions/:hash` usam os envelopes de estado, idempotência e recibo da transferência, com o nome da ação de mercado em erros. HTTP 422 de uma ação indica negativa observada e preserva bloco, manifesto, política e código da chamada. Use `Cache-Control: no-store`. Hash persistido e recibo canônico governam a reconciliação. `UNKNOWN` mantém a pendência reservada e segue sem reenvio.
+
+No harness Anvil, o controlador entrega `lapllace_market` como cookie `HttpOnly` por ator, em contextos distintos. A composição padrão do Next retorna indisponibilidade para o livro até provisionamento explícito. [Percurso G2 reproduzido em Anvil](evidence/i20-anvil.md)
+
+## Comparação local de políticas P10
+
+O consumidor usa a ABI Foundry de `MarketLens`, em `packages/chain/src/abi/lens.ts`. Use `compareTrade(candidateConfig, offerId, proposalId)` para o par ativo/candidato ou `previewTrade` para a decisão individual. Fixe o bloco e confira seu hash canônico pelo RPC; se a leitura histórica falhar, devolva indisponibilidade do snapshot. Cada avaliação aplica as três pernas em sequência sobre sua própria cópia dos mesmos saldos, agregados e allowances.
+
+O resultado identifica configHash, PolicyRef ativa, bloco e timestamp. `materialAllowed` resume as pernas financeiras. `failedStep` usa índices 0–2 e vale 255 em sucesso. Exiba código administrativo e `requiresReconsent` separadamente. O aceite executável exige simulação da chamada do Market com o ator correto. A prova diferencial atual é local.

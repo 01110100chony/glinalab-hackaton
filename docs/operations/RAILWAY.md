@@ -22,6 +22,7 @@ O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os aviso
 | Health check | `/api/health` |
 | Réplicas | 1 durante o ensaio com SQLite |
 | Banco | `LAPLACE_SQLITE_PATH=/data/lapllace.sqlite` |
+| G1 | `LAPLACE_G1_MODE=offline` até a ativação aprovada |
 | IA | `AI_ENABLED=false` até os gates próprios |
 | Telemetria | `NEXT_TELEMETRY_DISABLED=1` |
 
@@ -34,3 +35,39 @@ Verifique o inventário, as atribuições e o smoke da extração Linux antes de
 3. Verifique `/api/health`, página e assets, fluxo de sessão e consumo de memória no limite de 512 MB. O teste de transferência real em I10 ainda depende do manifesto on-chain e da API integrada. Use um único deploy por candidato verificado para preservar os créditos.
 
 O volume está disponível no runtime do serviço. Execute a verificação de disco no contêiner em execução. [Volumes do Railway](https://docs.railway.com/volumes)
+
+## Ativação de G1
+
+Após o aceite de S02, publique a configuração somente no runtime aprovado. Fixe o SHA-256 dos bytes do manifesto G1 verificado e o catálogo privado com as instâncias, endereços e referências opacas de chaves. Provisione o SQLite como arquivo regular diretamente em `/data` e grave o identificador de volume em `/data/.lapllace-g1-volume`. Preserve o identificador e o banco nos reinícios. Inicialize um arquivo vazio somente ao provisionar um volume novo aprovado. A composição real verifica a identidade do volume e mantém o serviço bloqueado quando o arquivo desaparece ou é substituído.
+
+| Variável | Valor no runtime provisionado |
+|---|---|
+| `LAPLACE_G1_MODE` | `real` após aprovação da configuração e do signer |
+| `LAPLACE_G1_CONFIG_PATH` | Caminho absoluto do JSON privado do operador |
+| `LAPLACE_G1_SIGNERS_PATH` | Caminho absoluto do arquivo privado montado somente no runtime. Em Linux use 0400 ou 0600. |
+| `LAPLACE_G1_RPC_URL` | Endpoint HTTPS de Sepolia no cofre da plataforma, sem credenciais na autoridade da URL nem redirecionamentos |
+| `LAPLACE_SQLITE_PATH` | Caminho absoluto do arquivo existente, filho direto de `/data` |
+
+O JSON privado tem `schemaVersion: "1"`, `catalogPath`, `manifestPath`, `manifestSha256`, `volumeId` e `limits`. Os paths são absolutos, o digest SHA-256 tem 64 dígitos hexadecimais e `volumeId` tem 16 a 80 caracteres base64url. Em `limits`, use strings decimais para `maxGas`, `maxFeePerGas`, `maxPriorityFeePerGas`, `maxCostWei` e `maxAmountAtoms`. `maxActions` e `windowMs` são inteiros positivos seguros. Use somente os tetos aprovados para a instância. [Manifesto G1](../interfaces-v1.md#manifesto-de-implantação-g1)
+
+O host verifica o arquivo privado com schemaVersion `"1"` e mapa `signers` indexado pela referência opaca do catálogo. Cada valor é uma chave de demonstração Sepolia no formato hexadecimal de 32 bytes. Provisione apenas o remetente dedicado. Restrinja o arquivo regular ao usuário do processo, preservando o segredo fora do Git, imagem e logs. O bootstrap valida endereço e saldo disponível antes de liberar o lease. O transporte de envio tem timeout e uma tentativa. [Provider G1](../../packages/server/src/session/g1-signer-provider.ts)
+
+A instrumentação do Next em Node inicia o reconciliador em modo real. Uma réplica e um único processo Node mantêm uma página de até cinco pendências por ciclo com 15 segundos entre ciclos. O bloqueio de bootstrap suspende o agendamento até reiniciar. O SQLite preserva as pendências; `CREATED` exige investigação e `SIGNED` ou `UNKNOWN` aguardam prova canônica. Confira a identidade do volume e o progresso após reinício antes de I10. O ensaio em Anvil fez um envio e um segundo processo reconciliou o recibo a partir do mesmo banco. [Scheduler](../../packages/server/src/session/g1-scheduler.ts)
+
+## Solicitação única ao proprietário para o ensaio G1
+
+1. O lote S02 já está confirmado. Preserve os intentos e recibos e use um RPC Sepolia com leituras EIP-1898 por hash no host, incluindo o snapshot 12.245.993. O manifesto e o catálogo de revisão foram verificados localmente. [Funding e manifesto](../evidence/s02-g1.md#funding-confirmado-e-manifesto-g1)
+2. Concluído o acesso SSH e o teste write/restart/verify do marcador em production, com o mesmo volume de 500 MB e health aprovado. [Evidência S02](../../infra/s02-sepolia.md#persistência-confirmada-no-railway)
+3. Provisione no cofre do runtime somente o signer de demonstração `0x9C0b98B39c731717041f87EDdFC43bd1ebCE4864` com a referência privada acordada com A3. Disponibilize o RPC Sepolia e o volume identificável. O administrador dos registries permanece no keystore local. A1 monta catálogo e digest após os recibos; A3 fornece a ligação do provider e o agendamento. Uma réplica e um reconciliador por vez. A1 verificará a reabertura do mesmo SQLite e a retomada sem reenvio antes de iniciar I10.
+4. **Proposta separada de operação I10, ainda sem autorização de gasto.** Para um ensaio acompanhado, proponho um lease e até um envio de 30 EURf ao destinatário aprovado. A UI mostra a negativa pela consulta e bloqueia o envio. O recibo de reversão exigido pela revisão independente terá um ensaio operacional separado, com envelope e teto próprios. Limites propostos para o envio permitido de 30.000.000 atoms, uma ação por janela de 300.000 ms, até 149.805 gas, max fee de 1 gwei, prioridade máxima de 0,1 gwei e custo de até **0,000149805 SepETH**. O limite inclui 25% de margem sobre os 119.844 gas estimados na Sepolia e cabe no funding confirmado. A1 confirmará nonce, alvo do manifesto, prioridade e estimativa reais antes de habilitar o envio. [Matriz de aceite](../../infra/q10-matriz-i10-i20.md)
+5. Encaminhe o [handoff atualizado de A4](../handoff/A4-I10.md) pelo Antigravity oficial. A4 publica o checkpoint do redesign e entrega consulta, envio e recibo no corte funcional; U11 usa o harness local imediatamente depois.
+
+A capacidade pública confirmada é zero. O lote confirmou o seed de uma única instância, com lease previsto de cinco minutos. A aquisição consome definitivamente a instância e seus recursos no SQLite, mesmo sem transferência. O funding de 0,000296976 SepETH comporta um envio no teto proposto e deixa 0,000147171 SepETH no pior caso. O custo da prova de reversão precisa de estimativa própria. Um ensaio I10 consome a única instância, mesmo que sobre gas. Para um ensaio e dois acessos independentes da banca são necessárias pelo menos três instâncias isoladas com carteiras, contratos, seeds e orçamento próprios. Consultar a aplicação preserva todas as vagas. Cada visitante que confirmar a reserva pode consumir uma vaga da partição publicada, inclusive se abandonar a sessão. Preserve capacidade exclusiva para o horário da banca.
+
+### Exploração e admissão por janela
+
+A navegação pública exibe as evidências de implantação sem cookie de lease. Para habilitar a consulta on-chain, indique em `LAPLACE_G1_PUBLIC_REFERENCE` um ID do catálogo e manifesto verificados, com `LAPLACE_G1_CONFIG_PATH` e RPC HTTPS compatível com EIP-1898. A exploração funciona sem provider de assinatura. Em falha, a página identifica a consulta indisponível.
+
+No modo real, configure `LAPLACE_G1_PUBLIC_ORIGIN` (origem HTTPS exata), `LAPLACE_G1_ADMISSION_KEY` (32 bytes aleatórios em base64url no cofre do host), `LAPLACE_G1_PUBLIC_INSTANCE_IDS` (IDs separados por vírgulas), `LAPLACE_G1_MAX_ACQUISITIONS` e `LAPLACE_G1_ACQUISITION_WINDOW_MS` (inteiros positivos). Gere o segredo uma vez pelo operador e mantenha-o estável nos reinícios. A quota é global ao SQLite e se aplica também a navegadores que apagam cookies. Ela limita a velocidade de consumo; um visitante persistente ainda pode esgotar as vagas públicas ao longo de várias janelas.
+
+Reserve QA, ensaio e banca no inventário global antes de planejar o deploy. Escolha os IDs da janela ao verificar o perfil. Monte somente catálogo, manifesto, digest e signers participantes correspondentes no runtime. Um visitante não escolhe o perfil. Antes de trocar um perfil com tráfego, suspenda novas admissões e preserve o runtime anterior até expirarem os leases ativos e o reconciliador resolver todas as tentativas CREATED, SIGNED, BROADCAST ou UNKNOWN. Se o estado estiver indeterminado, adie a troca. Mantenha o mesmo SQLite e volume. O acesso da banca usa o mesmo botão anônimo. [Planejador S02 e custos](../../infra/s02/pool-planner.md)

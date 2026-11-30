@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import reviewed from "./reviewed-components.json" with { type: "json" };
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const publishedNotices = "THIRD-PARTY-NOTICES";
@@ -16,6 +17,7 @@ const excluded = /(?:^|\/)node_modules\/(?:sharp|@img\/sharp[^/]*)(?:\/|$)|libvi
 const declarations = new Set(["Apache-2.0", "BlueOak-1.0.0", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT"]);
 const stagedReport = publishedNotices + "/SOURCES.md";
 const stagedNotices = publishedNotices + "/q10/notices";
+const reviewedNames = new Set(Object.values(reviewed.packages).map(({ name }) => name));
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const portable = (path) => path.split(sep).join("/");
@@ -48,6 +50,32 @@ function componentRoot(path) {
   const start = vendored ? root + 3 : root;
   const end = start + (segments[start]?.startsWith("@") ? 2 : 1);
   return segments.slice(0, end).join("/");
+}
+
+export function attributionFindings(directory, info, record, hashes, notices, nextManifestSha256) {
+  const issues = reviewedContentFindings("reviewed-package", directory, record, hashes, notices, nextManifestSha256);
+  if (info.name !== record.name || info.version !== record.manifestVersion || info.declaredLicense !== record.declaredLicense) {
+    issues.push({ code: "reviewed-package-identity-mismatch", path: directory + packageManifest });
+  }
+  return issues;
+}
+
+function reviewedContentFindings(code, directory, record, hashes, notices, nextManifestSha256) {
+  const issues = [];
+  if (nextManifestSha256 !== reviewed.nextManifestSha256) {
+    issues.push({ code: code + "-next-mismatch", path: directory });
+  }
+  for (const [path, digest] of Object.entries(record.files)) {
+    if (hashes.get(path) !== digest) issues.push({ code: code + "-file-mismatch", path: directory + "/" + path });
+  }
+  for (const path of hashes.keys()) {
+    if (!Object.hasOwn(record.files, path)) issues.push({ code: code + "-file-unexpected", path: directory + "/" + path });
+  }
+  for (const [path, digest] of Object.entries(record.notices)) {
+    const staged = stagedNotices + "/" + path;
+    if (notices.get(staged) !== digest) issues.push({ code: code + "-notice-mismatch", path: staged });
+  }
+  return issues;
 }
 
 export async function auditRuntime(directory, references = repo) {
@@ -125,8 +153,6 @@ export async function auditRuntime(directory, references = repo) {
     while (parent.length >= boundary.length && !physicalPackages.has(parent)) parent = dirname(parent);
     if (!physicalPackages.has(parent) || parent.length < boundary.length) unknown.add(boundary);
   }
-  for (const path of unknown) block("unknown-component", path);
-
   const packageNotices = new Map();
   for (const [path, { sha256 }] of files) {
     if (componentRoot(path) && (noticeName.test(path.split("/").at(-1)) || /\.legal\.[^/]+$/iu.test(path))) {
@@ -135,6 +161,7 @@ export async function auditRuntime(directory, references = repo) {
   }
 
   const packages = new Map();
+  const unconfirmed = new Set();
   const pending = [];
   for (const path of packagePaths) {
     const dir = dirname(path);
@@ -151,15 +178,12 @@ export async function auditRuntime(directory, references = repo) {
     });
     if (!info.name || !source || !isDeepStrictEqual(describePackage(source), info)) {
       block("unknown-package-identity", path);
+      unconfirmed.add(path);
     }
     if (info.name && excluded.test("node_modules/" + info.name) && !excluded.test(path)) {
       block("excluded-component", path);
     }
-    if (!declarations.has(info.declaredLicense)) block("license-awaiting-review", path);
     if (!info.declaredLicense || !notices.length) pending.push(path);
-    if (!notices.some((notice) => /^(?:licen[cs]e|copying)(?:[._-]|$)/iu.test(notice))) {
-      block("package-license-text-missing", path);
-    }
     if (info.name === "client-only" || /(?:^|\/)client-only\/package\.json$/u.test(path)) {
       block("client-only-awaiting-review", path);
     }
@@ -184,9 +208,10 @@ export async function auditRuntime(directory, references = repo) {
   }
 
   function matchIndex(code, rows, actual, rowValue) {
+    const matches = new Set();
     if (!Array.isArray(rows)) {
       block(code, manifestName);
-      return;
+      return matches;
     }
     const seen = new Set();
     for (const row of rows) {
@@ -194,16 +219,18 @@ export async function auditRuntime(directory, references = repo) {
       if (typeof path !== "string") block(code, manifestName);
       else if (seen.has(path) || !actual.has(path) || !isDeepStrictEqual(rowValue(row), actual.get(path))) {
         block(code, path);
-      }
+        matches.delete(path);
+      } else matches.add(path);
       seen.add(path);
     }
     for (const path of actual.keys()) {
       if (!seen.has(path)) block(code, path);
     }
+    return matches;
   }
 
-  matchIndex("package-inventory-mismatch", inventory.packages, packages, (row) => row);
-  matchIndex("notice-inventory-mismatch", inventory.auditedNoticeFiles, bundled, (row) => row.sha256);
+  const indexedPackages = matchIndex("package-inventory-mismatch", inventory.packages, packages, (row) => row);
+  const indexedNotices = matchIndex("notice-inventory-mismatch", inventory.auditedNoticeFiles, bundled, (row) => row.sha256);
   if (!Array.isArray(inventory.pendingReview) || !isDeepStrictEqual([...inventory.pendingReview].sort(), pending.sort())) {
     block("pending-inventory-mismatch", manifestName);
   }
@@ -220,6 +247,8 @@ export async function auditRuntime(directory, references = repo) {
   for (const path of bundled.keys()) {
     if (!noticeRefs.has(path)) block("bundled-notice-unreferenced", path);
   }
+  const verifiedNotices = new Map();
+  const invalidNotices = new Set();
   for (const [path, source] of [...noticeRefs, ...[...packageNotices].map(([path]) => [path, path])]) {
     if (!need(path)) continue;
     const reference = join(referenceRoot, source);
@@ -227,8 +256,66 @@ export async function auditRuntime(directory, references = repo) {
       if (error.code === "ENOENT") return null;
       throw error;
     });
-    if (!metadata?.isFile()) block("notice-reference-missing", path);
-    else if (sha256(await readFile(reference)) !== files.get(path).sha256) block("notice-digest-mismatch", path);
+    const digest = files.get(path).sha256;
+    if (!metadata?.isFile()) {
+      block("notice-reference-missing", path);
+      invalidNotices.add(path);
+    } else if (sha256(await readFile(reference)) !== digest) {
+      block("notice-digest-mismatch", path);
+      invalidNotices.add(path);
+    } else if (indexedNotices.has(path)) verifiedNotices.set(path, digest);
+  }
+
+  const reviewedAttributions = [];
+  const nextManifestSha256 = files.get("node_modules/next/package.json")?.sha256;
+  const componentHashes = (directory) => {
+    const prefix = directory + "/";
+    return new Map(entries.filter(([name]) => name.startsWith(prefix))
+      .map(([name]) => [name.slice(prefix.length), files.get(name)?.sha256]));
+  };
+  for (const [directory, record] of Object.entries(reviewed.bundles)) {
+    const hashes = componentHashes(directory);
+    if (!hashes.size) continue;
+    const issues = reviewedContentFindings("reviewed-bundle", directory, record, hashes, verifiedNotices, nextManifestSha256);
+    findings.push(...issues);
+    if (issues.length) continue;
+    unknown.delete(directory);
+    reviewedAttributions.push({
+      path: directory,
+      name: record.name,
+      version: record.sourceVersion,
+      license: record.license,
+      vendored: record.vendored,
+      notices: Object.keys(record.notices).map((name) => stagedNotices + "/" + name),
+    });
+  }
+  for (const path of unknown) block("unknown-component", path);
+
+  for (const [path, info] of packages) {
+    const directory = dirname(path);
+    const record = reviewed.packages[directory];
+    if (record) {
+      const prefix = directory + "/";
+      const issues = attributionFindings(directory, info, record, componentHashes(directory), verifiedNotices, nextManifestSha256);
+      findings.push(...issues);
+      const localNoticesMatch = info.notices.every((notice) => !invalidNotices.has(prefix + notice));
+      if (!issues.length && localNoticesMatch && !unconfirmed.has(path) && indexedPackages.has(path)) {
+        reviewedAttributions.push({
+          path,
+          name: info.name,
+          version: record.sourceVersion,
+          license: record.license,
+          vendored: record.vendored,
+          notices: Object.keys(record.notices).map((name) => stagedNotices + "/" + name),
+        });
+        continue;
+      }
+    } else if (reviewedNames.has(info.name)) block("reviewed-package-path-mismatch", path);
+
+    if (!declarations.has(info.declaredLicense)) block("license-awaiting-review", path);
+    if (!info.notices.some((notice) => /^(?:licen[cs]e|copying)(?:[._-]|$)/iu.test(notice))) {
+      block("package-license-text-missing", path);
+    }
   }
 
   return {
@@ -241,6 +328,7 @@ export async function auditRuntime(directory, references = repo) {
     native,
     fonts,
     notices: [...bundled, ...packageNotices].map(([path, sha256]) => ({ path, sha256 })),
+    reviewedAttributions,
     findings,
   };
 }

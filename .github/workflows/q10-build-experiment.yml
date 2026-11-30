@@ -1,0 +1,21 @@
+name: Q10 isolated Linux build experiment
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and inspect the exact checkout
+        shell: bash
+        run: |
+          set -eu
+          image=$(PYTHONPATH=infra/q10 python3 -B -c 'from prerelease import NODE_IMAGE; print(NODE_IMAGE)')
+          docker pull --platform linux/amd64 "$image"
+          docker run --rm --pull=never --network none "$image" sh -ec 'node --version; npm --version'
+          curl --fail --silent --show-error 'https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.6.tgz' --output "$RUNNER_TEMP/swc.tgz"
+          python3 -B infra/q10/build_without_sharp.py "$GITHUB_SHA" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/q10-isolated" "$RUNNER_TEMP/swc.tgz"
