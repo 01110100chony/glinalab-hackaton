@@ -29,8 +29,43 @@ Next.js `16.4.6` declara `sharp` como opcional. O lockfile resolve `sharp@0.35.6
 4. A partir da extração isolada na plataforma de entrega, iniciar com `npm run start --workspace @lapllace/web -- --hostname 127.0.0.1 --port 3187`. Exigir HTTP 200 em `/` e `/api/health`, com `status: "ok"` e `schemaVersion: "1"` no health do bootstrap. Na versão de entrega, repetir o smoke dos fluxos incluídos e a persistência SQLite com o volume do host.
 5. Manter `npm run licenses:check` bloqueante. O gate atual verifica o lockfile e continuará vermelho com a simples omissão física. Se A1 aprovar a estratégia e o ensaio no alvo passar, integrar o inventário dos pacotes resolvidos com uma verificação bloqueante do artefato e de seus notices. Se o pacote de fontes ou as instruções entregues também precisarem excluir a resolução ou a instalação desses componentes, A1 precisa propor uma mudança de dependência ou build sob seu ownership e atualizar o lockfile. A prova do runtime dá cobertura apenas ao artefato testado. [Edital recebido, itens 9.5 e 13.5](../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026.pdf)
 
-## Estado do ensaio local
+## Primeiro ensaio local
 
 Em Windows x64 com Node 24.14.1 e npm 11.11.0, `git archive` permitiu preparar cópias isoladas do SHA base. O ensaio fez dois ciclos de `npm ci --offline --no-audit --no-fund`, com `npm ci --omit=dev --omit=optional --offline --no-audit --no-fund` em paralelo no primeiro ciclo. As instalações foram interrompidas sem concluir. Na segunda tentativa, a instalação completa ainda estava em extração após cerca de cinco minutos, com acertos confirmados no cache local. O build novo, a inspeção de uma instalação reduzida completa e o smoke da extração ficam registrados como `skipped`. O build hospedado comprova a instalação padrão do bootstrap, e a distribuição continua sem prova de aceite.
 
 Para fechar Q10, A1 precisa identificar o artefato ou definir o empacotamento do alvo, executar a inspeção e o smoke acima e aprovar o tratamento das 14 entradas do lockfile antes de publicar. A revisão dos notices depende do inventário desse pacote final.
+
+## Candidato Windows x64 com o build integrado
+
+O segundo dispatch partiu de `45edda7fb82b6cacf3fe526427d0df333ba3f12b` em `test/reliability-core`. A1 forneceu o build web de `c1784b80cd691a563125c35e26573f3dfb20a61a`, com `BUILD_ID` `n-bfDYENoxEvk7oM-9uPr`. O lockfile do build e o da branch têm o mesmo SHA-256 registrado acima. Ambiente do ensaio `win32/x64`, Windows `10.0.19045`, Node `24.14.1` e npm `11.11.0`.
+
+Em uma extração própria, `git archive` do SHA integrado forneceu os manifests dos workspaces, lockfile, configuração e os arquivos de `apps/web`, `packages/contracts-api` e `packages/server` usados no ensaio. A cópia da `.next` forneceu 156 arquivos (5.822.213 bytes) e excluiu cache, diagnósticos, tipos gerados e traces de execução e build. O `.next` original foi usado para leitura. Fixtures, holdout, logs de instalação e os scripts do ensaio ficaram fora do candidato. As dependências do candidato foram extraídas do cache npm com `npm ci --omit=dev --omit=optional --offline --no-audit --no-fund`.
+
+A instalação terminou com código `0` em 13m46s. A contagem de arquivos em `node_modules` subiu de 4.826 para 7.811, 13.443 e 19.444 durante as amostras, apesar dos intervalos sem novas linhas no log. `npm ls --omit=dev --omit=optional --all --json` terminou com código `0`. O lockfile instalado registra 34 pacotes npm de terceiros e seis links de workspaces. Entre os pacotes físicos estão `next@16.4.6`, `react@19.3.1`, `react-dom@19.3.1`, `viem@2.58.8`, `@openzeppelin/contracts@5.7.0` e `ajv@8.20.0`. A instalação contempla os workspaces declarados na raiz.
+
+### Inventário da extração
+
+O manifesto abrange 24.370 arquivos (259.125.806 bytes) e seis links internos. Seu SHA-256 é `9da2ae4dc1e1686e8f238baa4effe2cfd39a55cfa3a05bf008228816a4e67934`. O JSON contém listas ordenadas de `[caminho relativo, bytes, SHA-256]` para arquivos e `[caminho relativo, destino relativo]` para links. O SHA-256 do lockfile permaneceu `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`. Os 156 arquivos da `.next` conferiram byte a byte com o build fornecido.
+
+O exame de nomes, manifests e assinaturas de arquivo encontrou zero pacotes `sharp` ou `@img/sharp*`, zero binários `libvips` e zero DLL, `.so`, `.node`, ELF, PE ou Mach-O. A resolução local também retornou `MODULE_NOT_FOUND` para `sharp`, `@img/sharp-win32-x64`, `@img/sharp-wasm32`, `@next/swc-win32-x64-msvc` e `typescript`. `apps/web/.next/next-server.js.nft.json` reteve 86 referências do build padrão a caminhos de `sharp` e seus opcionais. Os caminhos referenciados ficaram ausentes do candidato. Uma montagem baseada nesse trace precisa verificar a árvore que realmente será incluída.
+
+Os quatro WASMs encontrados ficam em `node_modules/next/dist/compiled/`.
+
+| Caminho relativo a `dist/compiled` | Bytes | Declaração no manifest vendorizado |
+|---|---:|---|
+| `@mswjs/interceptors/ClientRequest/llhttp/llhttp.wasm` | 61.045 | `@mswjs/interceptors`, MIT |
+| `@vercel/og/resvg.wasm` | 1.378.357 | `@vercel/og@1.0.1`, MPL-2.0 |
+| `@vercel/og/yoga.wasm` | 71.736 | `@vercel/og@1.0.1`, MPL-2.0 |
+| `source-map08/mappings.wasm` | 48.693 | `source-map08`, BSD-3-Clause |
+
+**O candidato contém `@vercel/og@1.0.1` sob MPL-2.0.** Além do manifest e dos WASMs, a árvore contém `index.node.js`, `index.edge.js` e o texto da Mozilla Public License 2.0 em `dist/compiled/@vercel/og/LICENSE`. Esse pacote vendorizado acompanha o tarball de `next@16.4.6` e não tem entrada própria no lockfile. A omissão de opcionais elimina os artefatos identificados de `sharp` e `libvips`, porém a estratégia continua insuficiente para o critério de licenças de Q10.
+
+A busca encontrou 165 arquivos com nomes de licença, copyright, atribuição ou documentação de terceiros, incluindo duas páginas de documentação do Next com `third-party` no nome. Nenhum arquivo com basename `NOTICE*` apareceu. `@next/env`, `@openzeppelin/contracts` e `client-only` declaram MIT sem arquivo de licença na raiz de cada pacote instalado. Em OpenZeppelin, `utils/math/Math.sol` traz `SPDX-License-Identifier: MIT`. Os notices finais dependem dos componentes selecionados por A1 e da confirmação de suas atribuições. O inventário discrimina os manifests de pacotes resolvidos e as cópias vendorizadas, com caminho, versão quando declarada e licença.
+
+### Smoke e aceite
+
+Foi reservada a porta local `59941`. A tentativa de executar `node <candidato>/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 59941` a partir de `apps/web`, com ambiente reduzido e sem dados reais, terminou com `spawn EPERM` (`errno -4048`). O processo Next não iniciou. Os probes HTTP de `/` e `/api/health` ficam `skipped`; o erro foi preservado e a tentativa não foi repetida fora do sandbox.
+
+Evidências locais preservadas na pasta `q10-runtime-evidence` do scratch Orca: `q10-files.json`, `q10-inventory.json`, `q10-npm-tree.json`, `q10-smoke.log` e scripts de inventário, verificação e smoke. A extração está na pasta temporária `lapllace-q10-runtime-f35877a8/runtime`.
+
+A1 precisa escolher a forma final de empacotamento, tratar a dependência vendorizada MPL-2.0, revisar os notices e repetir o inventário e o smoke no alvo autorizado. O candidato foi montado somente em Windows local e a entrega segue sem host identificado. O gate de licenças segue bloqueante, com as 14 entradas do lockfile já registradas. S02 e C11 são independentes desta entrega.
