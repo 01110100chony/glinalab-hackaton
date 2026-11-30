@@ -7,7 +7,7 @@ Revisão sobre `aa050dc88adbe9858d7ce1ee98db1eeb3af5dbe7`. O candidato auditado 
 - `runtime.tar` SHA-256 `ffae2dc85b1912860973dee919f3d0086b266b3122a6390e89d9caafd00c23bc`.
 - `runtime-inventory.json` SHA-256 `aa08c8dd4ca358220804ef4bde629cb16cecef5e7d5f45c90100fbd401c360ea`.
 - A extração contém 1.216 arquivos regulares e nenhum link. Os 65 manifests de dependências correspondem exatamente ao inventário. No total há 67 `package.json`, contando também `apps/web/package.json` e `apps/web/.next/package.json`.
-- A varredura do tar e da árvore extraída deu zero ocorrências físicas de `node_modules/sharp`, `node_modules/@img/sharp*`, `libvips` ou `@vercel/og` em qualquer profundidade. A varredura por extensão e assinatura encontrou zero arquivos nativos e zero WASM. `@img/colour` consta do inventário fora das sete pendências.
+- A varredura do tar e da árvore extraída deu zero ocorrências físicas de `node_modules/sharp`, `node_modules/@img/sharp*`, `libvips` ou `@vercel/og` em qualquer profundidade. A varredura por extensão e assinatura encontrou zero arquivos nativos e zero arquivos WASM avulsos. A análise abaixo identifica WASM codificado em JavaScript. `@img/colour` consta do inventário fora das sete pendências.
 
 ## Resultado por componente
 
@@ -44,3 +44,88 @@ Usei `Get-FileHash -Algorithm SHA256`, `tar -tf` e `tar -xf <runtime.tar> -C <di
 O check padrão de espaços no diff sinalizou o CRLF original do aviso de streamsearch e a linha vazia final original do aviso de dotenv-expand. O relatório passa com a configuração padrão. Para os textos de origem, `git -c core.whitespace=cr-at-eol,-blank-at-eof diff --cached --check -- infra/q10/notices` preserva essas formatações. Os blobs preparados foram comparados com os arquivos lidos, sem filtros de fim de linha.
 
 Seis das sete entradas ganharam fonte atribuível para o componente principal. `client-only` e o alcance das atribuições de trechos vendorizados ficam com A1. Os avisos versionados são insumos para o próximo pacote. O tar auditado permaneceu intacto. A1 precisa conferir a presença dos avisos no artefato final, resolver as ressalvas, reaplicar a varredura e repetir o smoke do candidato de entrega. O gate do lockfile continua bloqueante.
+
+## Complemento sobre o marcador e as fontes de U10
+
+Base desta rodada `ec40a350f447c78f093b6b66b38f207df11f94be`, com o mesmo `runtime.tar` auditado acima. As fontes são do commit U10 `fb2d01661be491f66ec7ea34cbfbfe328a5a1eed`, lido por Git. O runtime auditado é anterior à incorporação dos assets de U10.
+
+### `client-only@0.0.1`
+
+O `node_modules/client-only/index.js` tem **zero bytes**, inclusive sem newline, tanto no tar Linux quanto no tarball npm. O manifest físico oferece o índice para a condição padrão de resolução e aponta para `error.js` sob `react-server`. O tar Linux contém apenas o índice vazio e o manifest desse pacote. O tarball publicado também contém `error.js`.
+
+No Next v16.4.6, `createServerOnlyClientOnlyAliases` seleciona o índice vendorizado ou o módulo de erro conforme a camada Webpack. O mapa do Turbopack também tem aliases por contexto e diagnóstico de importação fora da camada client. `ncc_rsc_poison_packages` copia o pacote para `next/dist/compiled/client-only` no build do Next. Na extração standalone, a referência executável a ser resolvida em runtime é o `require('client-only')` literal em `node_modules/styled-jsx/dist/index/index.js`. Isso explica sua presença na árvore e torna a remoção insegura para qualquer entrypoint que carregue esse arquivo, mesmo que a carga bem-sucedida do marcador não tenha efeito. [Aliases Webpack](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/build/create-compiler-aliases.ts#L254) · [Configuração Webpack](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/src/build/webpack-config.ts#L1432) · [Mapa Turbopack](https://github.com/vercel/next.js/blob/v16.4.6/crates/next-core/src/next_import_map.rs) · [Taskfile Next](https://github.com/vercel/next.js/blob/v16.4.6/packages/next/taskfile.js#L1803)
+
+Extraí duas cópias descartáveis com `tar -xf` e movi apenas `node_modules/client-only` para fora da segunda. Um harness local carregou `apps/web/server.js` com Node 24.14.1, ambiente reduzido, conexões TCP limitadas a loopback no processo e um SQLite sintético separado por execução. O Docker Desktop local não conseguiu iniciar e o ensaio da variante foi feito com os bytes Linux sobre o **host Windows**.
+
+| Verificação | Cópia intacta | Cópia sem o marcador |
+|---|---|---|
+| `/api/health`, página inicial HTML, requisição RSC e chunk JS | 200 em cada | 200 em cada |
+| `POST /api/demo-sessions` | 201, `synthetic` | 201, `synthetic` |
+| Resoluções de `client-only` durante esses probes | 0 | 0 |
+| `require('client-only')` a partir de Styled JSX | Resolveu | `MODULE_NOT_FOUND` |
+| `require('styled-jsx')` a partir do servidor | Carregou | `MODULE_NOT_FOUND` em `client-only` |
+
+O smoke cobre os caminhos HTTP listados e a carga explícita em processos locais separados. O teste Linux sem marcador, outros entrypoints e o pacote integrado de U10 seguem sem verificação. A cópia exata e a licença declarada MIT já estão comprovadas acima, mas a publicação 0.0.1 segue sem texto próprio ou atribuição verificável. A1 precisa decidir entre confirmar o aviso e preservar a resolução, ou comprovar que o artefato final pode omitir o marcador sem manter um caminho de produção que o exija.
+
+### Conteúdo vendorizado carregado por Edge Runtime Primitives
+
+Na release `@edge-runtime/primitives@6.0.0`, o commit `440c123a37284d6a852ce453af810ad484ecfc01` liga `load.js` a `require('./fetch.js')`, cujo fonte importa Undici. A receita gera bundles e avisos externos. O manifest e o lockfile fixam `undici@6.21.0`, confirmado também nos caminhos de módulos dentro do `load.js` distribuído. O mesmo encadeamento liga o `url.js.text.js` carregado pelo bundle aos fontes de `url.js` e à importação de `urlpattern-polyfill@10.0.0`. Os dois tarballs tiveram `dist.integrity` verificado contra Registry e lockfile upstream. `event-target-shim@6.0.2` consta do lockfile do build, mas sua incorporação nos arquivos físicos auditados não foi confirmada. [Release](https://github.com/vercel/edge-runtime/releases/tag/@edge-runtime%2Fprimitives@6.0.0) · [Receita](https://github.com/vercel/edge-runtime/blob/440c123a37284d6a852ce453af810ad484ecfc01/packages/primitives/scripts/build.ts) · [Fonte de load.js](https://github.com/vercel/edge-runtime/blob/440c123a37284d6a852ce453af810ad484ecfc01/packages/primitives/src/primitives/load.js) · [Fonte de fetch.js](https://github.com/vercel/edge-runtime/blob/440c123a37284d6a852ce453af810ad484ecfc01/packages/primitives/src/primitives/fetch.js) · [Fonte de url.js](https://github.com/vercel/edge-runtime/blob/440c123a37284d6a852ce453af810ad484ecfc01/packages/primitives/src/primitives/url.js) · [Lockfile](https://github.com/vercel/edge-runtime/blob/440c123a37284d6a852ce453af810ad484ecfc01/pnpm-lock.yaml)
+
+O JavaScript de Undici inclui duas variantes de llhttp. Extraí as cadeias Base64 de `llhttp-wasm.js` e `llhttp_simd-wasm.js` do tarball e confirmei sua presença literal em `load.js`, o magic WASM após decodificar e os hashes abaixo. O cabeçalho usado no build de Undici indica llhttp 8.1.0. O inventário anterior de arquivos avulsos não mede esse payload incorporado. [Build WASM de Undici v6.21.0](https://github.com/nodejs/undici/blob/v6.21.0/build/wasm.js) · [Cabeçalho llhttp na tag de Undici](https://github.com/nodejs/undici/blob/v6.21.0/deps/llhttp/include/llhttp.h)
+
+| Payload incorporado em `load.js` | Bytes decodificados | SHA-256 |
+|---|---:|---|
+| llhttp WASM | 48.615 | `b96063c7ce14045f91f17489d8b30a2bf5129308bd801d7dde715579d16d0e21` |
+| llhttp SIMD WASM | 48.643 | `989f2025b23e92ae5093ceb357093df7bdf2e1e7f1f1bf383b0a4dc69a78151d` |
+
+| Texto preservado | SHA-256 | Fonte verificável |
+|---|---|---|
+| [Undici MIT](q10/notices/@edge-runtime/primitives@6.0.0/undici@6.21.0/LICENSE) | `a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27` | Matteo Collina e contribuidores. Tarball SHA-256 `3aa7df5476eeb26e7322dec54cc00f261e155ee9430018777d059d0962b6f665`. [Registro npm](https://registry.npmjs.org/undici/6.21.0) · [LICENSE na tag](https://github.com/nodejs/undici/blob/v6.21.0/LICENSE) |
+| [Undici fetch MIT](q10/notices/@edge-runtime/primitives@6.0.0/undici@6.21.0/fetch-LICENSE) | `a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88` | Ethan Arrowood, 2020. `package/lib/web/fetch/LICENSE` do mesmo tarball. [Fonte na tag](https://github.com/nodejs/undici/blob/v6.21.0/lib/web/fetch/LICENSE) |
+| [llhttp MIT](q10/notices/@edge-runtime/primitives@6.0.0/undici@6.21.0/llhttp@8.1.0-LICENSE-MIT) | `ebca854e0134cd256d673627c20499f42577eb74bacf08b9f25b626a73c91277` | Fedor Indutny, 2018. [LICENSE-MIT v8.1.0](https://github.com/nodejs/llhttp/blob/v8.1.0/LICENSE-MIT) |
+| [urlpattern-polyfill MIT](q10/notices/@edge-runtime/primitives@6.0.0/urlpattern-polyfill@10.0.0/LICENSE) | `c7b9df332d06b323d491f98324dba24ed5b325161b081fab46e538dcb89bde81` | Intel Corporation, 2020. Tarball SHA-256 `e6205cbcc861fd0f70a9ed4f346ea0dfc59f8adbdb68f1a05e8b3f70289c14d5`. [Registro npm](https://registry.npmjs.org/urlpattern-polyfill/10.0.0) |
+
+O `load.js.LEGAL.txt` preservado continua sendo a fonte publicada das atribuições por trecho para formdata-polyfill e ws. A presença das duas referências no aviso de Undici não estabelece a versão dos projetos originais nem que seus pacotes completos foram incorporados. Preserve todos os avisos verificáveis e registre essa incerteza para A1.
+
+### Fontes locais de U10
+
+O `OFL-NOTICES.txt` de U10 lista três pacotes Fontsource 5.2.5. Confirmei o SHA-512 dos tarballs contra `dist.integrity` no registro npm, inclusive a declaração `OFL-1.1` de cada manifest. Os 18 arquivos Git são byte a byte iguais aos membros `package/files/<basename>-normal.woff2` das publicações. O layout seleciona os 18 arquivos locais via `next/font/local`.
+
+| Pacote 5.2.5 | SHA-256 do tarball | Copyright no campo `nameID 0` dos seis WOFF2 |
+|---|---|---|
+| `@fontsource/space-grotesk` | `37b405d2e590dc0305ab2424372255a2cb70f19f1a0eb90fe6bd7c2e8d8e336c` | The Space Grotesk Project Authors, 2020. [Registro npm](https://registry.npmjs.org/@fontsource%2fspace-grotesk/5.2.5) |
+| `@fontsource/ibm-plex-sans` | `ebf722a9802572d3bff53a3972efd9952ea6853037de39945574165be7f37a7e` | IBM Corp., 2019. [Registro npm](https://registry.npmjs.org/@fontsource%2fibm-plex-sans/5.2.5) |
+| `@fontsource/ibm-plex-mono` | `e69afb91f6b8c769b542b53684a17c08580d1b2118d8040e4d00210dc8d3cf3b` | IBM Corp., 2017. [Registro npm](https://registry.npmjs.org/@fontsource%2fibm-plex-mono/5.2.5) |
+
+Preservei os três `package/LICENSE` intactos. Os textos têm o mesmo SHA-256 `18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3` e o cabeçalho `Google Inc.` da publicação Fontsource. Os copyrights embutidos, identificados na tabela, viajam nos próprios WOFF2. O pacote final deve manter esses metadados, distribuir os textos integrais da licença e disponibilizar a atribuição de cada família. [Space Grotesk](q10/notices/@fontsource/space-grotesk@5.2.5/LICENSE) · [IBM Plex Sans](q10/notices/@fontsource/ibm-plex-sans@5.2.5/LICENSE) · [IBM Plex Mono](q10/notices/@fontsource/ibm-plex-mono@5.2.5/LICENSE)
+
+| WOFF2 em U10 | SHA-256 do Git e do membro npm |
+|---|---|
+| `space-grotesk-latin-500.woff2` | `f674168ce1553b0657a1a6d3719f99448a6160d163628ae780708ec0c0c0e905` |
+| `space-grotesk-latin-600.woff2` | `e7c4b716fad7c6312a0f233b011c8c26eccad64c15d51b4f15590643cf53a8f7` |
+| `space-grotesk-latin-700.woff2` | `2731c236f3a1eda15fe8e5f9216e6d01a569cfe25bc32e0a83040cff62d0bdd5` |
+| `space-grotesk-latin-ext-500.woff2` | `ee4949b767abc01ebc2e1b19c3281df19abc07ced34c4e872dff30ae945611ee` |
+| `space-grotesk-latin-ext-600.woff2` | `1a9d4744033f4dc70947aa93359052684f0c57c8fa73619e8fd78b4f07e7c185` |
+| `space-grotesk-latin-ext-700.woff2` | `016d39bd0ba9b78d0a16de8085c5688dee9b695e393a8fbbfcd2c8ab12adfe3e` |
+| `ibm-plex-sans-latin-400.woff2` | `3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e` |
+| `ibm-plex-sans-latin-500.woff2` | `0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203` |
+| `ibm-plex-sans-latin-600.woff2` | `8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f` |
+| `ibm-plex-sans-latin-ext-400.woff2` | `c93d2a12aaa280f68b9ab7b726ff8dfedda67c99ef9abed047c1847a1cc6d583` |
+| `ibm-plex-sans-latin-ext-500.woff2` | `2846035d85100f84c79393f80f1442d4ee720129ab8b3ffa8969aae281db8c6c` |
+| `ibm-plex-sans-latin-ext-600.woff2` | `b25dfd4f979e442ae1e25cd0894463434cf01ba21ac1a35d39f4a82bd4cc060e` |
+| `ibm-plex-mono-latin-400.woff2` | `3c5a451f9ec27a354b0c2bcca636c6ec17a651281aabf29f8427e210a1d31e85` |
+| `ibm-plex-mono-latin-500.woff2` | `756026ff72eb76fd971ac4b7504cec55eef62109d2684c2cad8da32170b80b37` |
+| `ibm-plex-mono-latin-600.woff2` | `c4d3deb734a27e6d0dc7a6b464779f70ba1c272e26287860a14e35e85acb5b76` |
+| `ibm-plex-mono-latin-ext-400.woff2` | `91e8ae155e1cd949e9b03f82cfa0bfb04ce6bbcf149e807de9385d58c5dfc6ce` |
+| `ibm-plex-mono-latin-ext-500.woff2` | `c8bfbf1336ac25c5bc4fdc21baeae8c3e7be14b27cc53c796ccd3009bd9b2c20` |
+| `ibm-plex-mono-latin-ext-600.woff2` | `af115aa5613b8b041aa660126b6cc1979497544baa0295105965f449f25d7acc` |
+
+O FAQ da SIL trata webfonts servidas com `@font-face` como distribuição permitida. A cláusula 2 da OFL exige copyright e o texto da licença em formato acessível. A cláusula 5 exige que os arquivos de fonte, inclusive modificações, continuem sob OFL. O licenciamento do restante da aplicação permanece independente segundo a própria SIL. As condições de nomes reservados se aplicam a modificações pertinentes. Aqui houve verificação de igualdade ao WOFF2 já publicado, sem converter ou editar fontes. [OFL 1.1, cláusulas 2, 3 e 5](https://openfontlicense.org/open-font-license-official-text/) · [FAQ SIL §§1.3, 2.1 e 2.2](https://openfontlicense.org/ofl-faq/)
+
+Os itens 9.5 e 13.5 do edital exigem declarar os componentes e vedam licenças de reciprocidade obrigatória. A dúvida editorial a decidir com A1 é se essa vedação abrange a obrigação da OFL de manter **a própria fonte** sob OFL quando os WOFF2 são distribuídos com a solução. A regra da licença permite o uso web com as condições acima. O aceite do edital é decisão separada. [Edital recebido](../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026_texto_extraido.txt#L218)
+
+### Comandos e pendências desta rodada
+
+`git archive fb2d016 -- apps/web/src/app/fonts` e scripts Python em scratch verificaram SHA-512, bytes, hashes e `nameID 0`, com `fontTools` e Brotli do Node. `rg` e consultas aos arquivos públicos fixados localizaram aliases e dependências. `tar -xf` e o harness em scratch verificaram o servidor em duas extrações da evidência Linux, com e sem marcador, usando Node Windows e tráfego HTTP local. A1 precisa verificar o conjunto do pacote de entrega no Linux, aplicar a política de notices ao conteúdo servido e decidir sobre OFL e `client-only`. O gate do lockfile permanece bloqueante.
+
+O check de whitespace no diff staged sinalizou apenas o CRLF original do `LICENSE` de urlpattern-polyfill. O check focal dos avisos com `core.whitespace=cr-at-eol` preserva esses bytes. Para os sete textos novos, o blob staged foi comparado a `git hash-object --no-filters`.
