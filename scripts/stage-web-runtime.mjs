@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,15 +86,31 @@ for (const entry of entries) {
   });
 }
 
+const noticesDir = join(destination, "THIRD-PARTY-NOTICES");
+await mkdir(join(noticesDir, "q10"), { recursive: true });
+await cp(join(repo, "infra/q10/notices"), join(noticesDir, "q10/notices"), { recursive: true });
+await cp(join(repo, "infra/q10-notice-sources.md"), join(noticesDir, "SOURCES.md"));
+const noticeEntries = await readdir(noticesDir, { recursive: true, withFileTypes: true });
+const auditedNoticeFiles = [];
+for (const entry of noticeEntries) {
+  if (entry.isDirectory()) continue;
+  const path = join(entry.parentPath, entry.name);
+  const name = portable(relative(destination, path));
+  if (!entry.isFile()) throw new Error(`Aviso de licença precisa ser arquivo regular: ${name}`);
+  auditedNoticeFiles.push({ path: name, sha256: createHash("sha256").update(await readFile(path)).digest("hex") });
+}
+
 packages.sort((a, b) => a.path.localeCompare(b.path, "en"));
+auditedNoticeFiles.sort((a, b) => a.path.localeCompare(b.path, "en"));
 const inventory = {
   platform: process.platform,
   arch: process.arch,
   buildId: (await readFile(join(app, ".next/BUILD_ID"), "utf8")).trim(),
   packages,
   native: native.sort(),
+  auditedNoticeFiles,
   pendingReview: packages.filter(({ declaredLicense, notices }) => !declaredLicense || notices.length === 0)
     .map(({ path }) => path),
 };
 await writeFile(join(destination, "runtime-inventory.json"), `${JSON.stringify(inventory, null, 2)}\n`);
-console.log(`Runtime preparado: ${packages.length} manifests, ${native.length} binários/wasm, ${inventory.pendingReview.length} avisos para revisar.`);
+console.log(`Runtime preparado: ${packages.length} manifests, ${native.length} binários/WASM avulsos, ${inventory.pendingReview.length} avisos para revisar.`);
