@@ -4,10 +4,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { auditRuntime } from "./check-runtime.mjs";
+import { attributionFindings, auditRuntime } from "./check-runtime.mjs";
+import reviewed from "./reviewed-components.json" with { type: "json" };
 
 const source = "infra/q10/notices/demo@1.0.0/LICENSE";
-const bundled = "THIRD-PARTY-NOTICES/q10/notices/demo@1.0.0/LICENSE";
+const stagedNotices = "THIRD-PARTY-NOTICES/q10/notices";
+const bundled = stagedNotices + "/demo@1.0.0/LICENSE";
 const report = "THIRD-PARTY-NOTICES/SOURCES.md";
 const manifest = "node_modules/demo/package.json";
 const notice = "node_modules/demo/LICENSE";
@@ -53,7 +55,7 @@ async function fixture(t) {
     writePackage(),
     save(),
   ]);
-  return { root, info, inventory, save, writePackage, check: () => auditRuntime(root, refs) };
+  return { root, refs, info, inventory, save, writePackage, check: () => auditRuntime(root, refs) };
 }
 
 const has = ({ findings }, code, path) => assert.ok(
@@ -140,4 +142,61 @@ test("preserves the empty client-only marker and blocks marker and font review",
   assert.equal((await readFile(join(root, marker))).length, 0);
   await rm(join(root, marker));
   has(await check(), "client-only-marker-missing");
+});
+
+test("binds each of the six audited payloads to its complete notice set", () => {
+  assert.deepEqual(Object.values(reviewed.packages).map(({ name }) => name).sort(), [
+    "@edge-runtime/cookies", "@edge-runtime/ponyfill", "@edge-runtime/primitives", "@next/env", "busboy", "string-hash",
+  ]);
+  for (const [directory, record] of Object.entries(reviewed.packages)) {
+    const { info, hashes, notices } = reviewedFixture(record);
+    assert.deepEqual(attributionFindings(directory, info, record, hashes, notices, reviewed.nextManifestSha256), []);
+  }
+});
+
+function reviewedFixture(record) {
+  return {
+    info: { name: record.name, version: record.manifestVersion, declaredLicense: record.declaredLicense },
+    hashes: new Map(Object.entries(record.files)),
+    notices: new Map(Object.entries(record.notices).map(([name, digest]) => [stagedNotices + "/" + name, digest])),
+  };
+}
+
+test("blocks an altered payload, identity, parent Next manifest and vendored notice", () => {
+  const directory = "node_modules/next/dist/compiled/busboy";
+  const record = reviewed.packages[directory];
+  const { info, hashes, notices } = reviewedFixture(record);
+  const streamsearch = stagedNotices + "/busboy@1.6.0/streamsearch-1.1.0-LICENSE";
+  const check = (nextSha = reviewed.nextManifestSha256) =>
+    ({ findings: attributionFindings(directory, info, record, hashes, notices, nextSha) });
+
+  notices.delete(streamsearch);
+  has(check(), "reviewed-package-notice-mismatch", streamsearch);
+  notices.set(streamsearch, sha256("different text"));
+  has(check(), "reviewed-package-notice-mismatch", streamsearch);
+  info.version = "1.6.0";
+  has(check(), "reviewed-package-identity-mismatch", directory + "/package.json");
+  has(check(sha256("different Next manifest")), "reviewed-package-next-mismatch", directory);
+  hashes.delete("LICENSE");
+  has(check(), "reviewed-package-file-mismatch", directory + "/LICENSE");
+  hashes.set("index.js", sha256("different bundle"));
+  has(check(), "reviewed-package-file-mismatch", directory + "/index.js");
+  hashes.set("extra.js", sha256("unreviewed payload"));
+  has(check(), "reviewed-package-file-unexpected", directory + "/extra.js");
+});
+
+test("blocks a reviewed name at a different physical path even with otherwise consistent metadata", async (t) => {
+  const { root, refs, inventory, save, check } = await fixture(t);
+  const directory = "node_modules/renamed-busboy";
+  const path = directory + "/package.json";
+  const info = { name: "busboy", version: "1.6.0", license: "MIT" };
+  for (const tree of [root, refs]) {
+    await put(tree, path, JSON.stringify(info));
+    await put(tree, directory + "/LICENSE", "synthetic MIT text");
+  }
+  inventory.packages.push({ path, name: info.name, version: info.version, declaredLicense: info.license, notices: ["LICENSE"] });
+  await save();
+  const result = await check();
+  has(result, "reviewed-package-path-mismatch", path);
+  assert.deepEqual(result.reviewedAttributions, []);
 });

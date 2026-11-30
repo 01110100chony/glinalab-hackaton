@@ -146,3 +146,19 @@ test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
 ```
 
 A1 reproduziu as sete fixtures e o retorno 1 da extração Windows histórica. O próximo candidato de entrega usará pilhas de fontes do sistema sem distribuir os WOFF2 de U10. A decisão segue o requisito do edital sobre reciprocidade obrigatória e a condição 5 da OFL, que exige manter a licença ao distribuir os próprios arquivos de fonte. A4 recebe o corte de tipografia depois da consulta I10. Preserve a procedência dos assets já auditados. O gate exige verificar a ausência física dos WOFF2 no novo candidato antes do aceite. [Texto oficial da SIL OFL 1.1](https://openfontlicense.org/open-font-license-official-text/)
+
+## Resultado do vínculo no snapshot Windows
+
+O check atual emite `reviewedAttributions` somente quando identidade, caminho, conjunto físico de arquivos, hashes fixados do conteúdo e avisos, arquivos de referência do build e respectivos registros de inventário conferem. O inventário bruto do empacotador continua sendo reconciliado, inclusive a lista de pendências como foi emitida. O snapshot Windows x64 com Node 24.14.1, Next 16.4.6 e build `IMvgb9-2rmlyxrUKjXjv8` teve seis vínculos reconhecidos, 65 manifests e 77 avisos. O SHA-256 de conteúdo permaneceu `2aeb257d09b9fe1d970b0199292dd0d851d6da5741f346b3d609bf8683c4c2f5` e o do inventário, `bc36848c1569aabda60661daa7f33a29d81b8d1714d4ee76d35c7616280e566d`. Usei o checkout de referência observado em `555d34e7959b28335e8ed4eed1171fd77fda07f6`, que preserva os bytes do relatório `SOURCES.md` daquele pacote. [Proveniência e caminhos auditados](q10-notice-sources.md#vínculo-com-os-componentes-físicos)
+
+| Resultado emitido pelo check | Quantidade | Observação |
+|---|---:|---|
+| `reviewedAttributions` | 6 | `@next/env@16.4.6`, cookies 6.0.0, ponyfill 4.0.0, primitives 6.0.0, busboy 1.6.0 com streamsearch 1.1.0 e string-hash 1.1.3. |
+| `client-only-awaiting-review` e `package-license-text-missing` | 1 cada | Ambos em `client-only`. A resolução de `styled-jsx` conferiu com o marcador vazio. |
+| `font-awaiting-ofl-review` | 18 | WOFF2 históricos de U10. A próxima extração precisa demonstrar sua ausência física após o corte de A4. |
+| `unknown-component` | 2 | `image-detector` e `next-server` têm origem de build identificada e atribuição completa pendente. |
+| `excluded-component` | 0 | Opcionais sharp/libvips da árvore do lockfile seguem sob revisão. O gate do lockfile permanece bloqueante. |
+
+O check físico retornou 1. O teste focal, `node --test --test-isolation=none infra/q10/check-runtime.test.mjs`, passou 10/10 e cobre recusas por caminho, identidade, bytes, versão do Next e avisos divergentes. O lint focal e o lint do repositório passaram com ESLint 9.39.4 e a configuração do checkout A1. O plugin React usou a versão padrão de lint porque este worktree não tem a dependência instalada. Nenhuma extração Linux nova ou smoke foi executado nesta rodada. O candidato Linux final continua pendente.
+
+Em uma cópia descartável desse snapshot, alterei separadamente o bundle de busboy, o manifest de busboy e o aviso de streamsearch. Também movi o diretório inteiro para um caminho vizinho. Cada alteração bloqueou o vínculo de busboy e deixou cinco vínculos reconhecidos. A restauração dos quatro casos voltou a reconhecer os seis e reproduziu o SHA-256 de conteúdo. O gate `npm run licenses:check` retornou 1 com 14 entradas opcionais.
