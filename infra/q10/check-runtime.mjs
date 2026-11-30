@@ -1,0 +1,263 @@
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir, realpath } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const publishedNotices = "THIRD-PARTY-NOTICES";
+const manifestName = "runtime-inventory.json";
+const packageManifest = "/package.json";
+const noticeName = /^(?:licen[cs]e|notice|copying|copyright)(?:[._-]|$)/iu;
+const nativeName = /\.(?:node|dll|so(?:\.\d+)*|dylib|wasm)$/iu;
+const excluded = /(?:^|\/)node_modules\/(?:sharp|@img\/sharp[^/]*)(?:\/|$)|libvips|@vercel\/og/iu;
+// Exact declarations observed in the audited tree. Anything new needs review.
+const declarations = new Set(["Apache-2.0", "BlueOak-1.0.0", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT"]);
+const stagedReport = publishedNotices + "/SOURCES.md";
+const stagedNotices = publishedNotices + "/q10/notices";
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const portable = (path) => path.split(sep).join("/");
+const inside = (root, path) => {
+  const name = relative(root, path);
+  return !isAbsolute(name) && name !== ".." && !name.startsWith(".." + sep);
+};
+const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+
+async function collect(root, dir = root) {
+  const result = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...await collect(root, path));
+    else result.push([portable(relative(root, path)), entry]);
+  }
+  return result;
+}
+
+function describePackage({ name, version, license }) {
+  return { name: name ?? null, version: version ?? null, declaredLicense: license ?? null };
+}
+
+function componentRoot(path) {
+  const segments = path.split("/");
+  const modules = segments.lastIndexOf("node_modules");
+  if (modules < 0) return null;
+  const root = modules + 1;
+  const vendored = segments.slice(root, root + 3).join("/") === "next/dist/compiled";
+  const start = vendored ? root + 3 : root;
+  const end = start + (segments[start]?.startsWith("@") ? 2 : 1);
+  return segments.slice(0, end).join("/");
+}
+
+export async function auditRuntime(directory, references = repo) {
+  const root = await realpath(directory);
+  const referenceRoot = await realpath(references);
+  if (inside(root, referenceRoot)) throw new Error("Use referências fora do runtime.");
+  const findings = [];
+  const block = (code, path) => findings.push({ code, path });
+
+  const files = new Map();
+  const fingerprint = createHash("sha256");
+  const native = [];
+  const fonts = [];
+  const links = [];
+  const bundled = new Map();
+  const entries = await collect(root);
+  entries.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+
+  for (const [path, entry] of entries) {
+    const file = join(root, path);
+    if (excluded.test(path)) block("excluded-component", path);
+    if (nativeName.test(path)) native.push(path);
+    if (entry.isSymbolicLink()) {
+      const target = await realpath(file).catch(() => null);
+      if (!target || target === root || !inside(root, target)) block("invalid-link", path);
+      else {
+        links.push(path);
+        fingerprint.update(JSON.stringify([path, "link", portable(relative(root, target))]) + "\n");
+      }
+      if (path.startsWith(publishedNotices + "/")) block("notice-not-regular", path);
+      continue;
+    }
+    if (!entry.isFile()) {
+      block("unknown-file-type", path);
+      continue;
+    }
+    const bytes = await readFile(file);
+    const digest = sha256(bytes);
+    files.set(path, { sha256: digest, size: bytes.length });
+    fingerprint.update(JSON.stringify([path, "file", digest]) + "\n");
+
+    const magic = bytes.subarray(0, 4).toString("hex");
+    if (nativeName.test(path) || ["0061736d", "7f454c46", "feedface", "feedfacf", "cefaedfe", "cffaedfe"].includes(magic)
+      || (bytes.length >= 64 && bytes[0] === 0x4d && bytes[1] === 0x5a
+        && bytes.subarray(bytes.readUInt32LE(60), bytes.readUInt32LE(60) + 4).toString("hex") === "50450000")) {
+      block("native-component-awaiting-review", path);
+    }
+    if (/\.(?:woff2?|ttf|otf|eot|ttc)$/iu.test(path) || ["774f4646", "774f4632", "4f54544f", "00010000", "74746366"].includes(magic)) {
+      fonts.push(path);
+      block("font-awaiting-ofl-review", path);
+    }
+    if (path.startsWith(publishedNotices + "/")) bundled.set(path, digest);
+  }
+
+  const need = (path) => {
+    if (!files.get(path)?.size) block("required-file-missing-or-empty", path);
+    return files.get(path)?.size;
+  };
+  need("apps/web/server.js");
+  const inventory = need(manifestName) ? await readJson(join(root, manifestName)) : {};
+  const buildPath = "apps/web/.next/BUILD_ID";
+  const buildId = need(buildPath) ? (await readFile(join(root, buildPath), "utf8")).trim() : null;
+  if (!buildId || buildId !== inventory.buildId || !inventory.platform || !inventory.arch) {
+    block("build-metadata-mismatch", manifestName);
+  }
+
+  const packagePaths = [...files.keys()].filter((path) => componentRoot(path) && path.endsWith(packageManifest));
+  const physicalPackages = new Set(packagePaths.map((path) => dirname(path)));
+  const movingParts = [...files.keys(), ...links].sort();
+  const unknown = new Set();
+  for (const path of movingParts) {
+    const boundary = componentRoot(path);
+    if (!boundary) continue;
+    let parent = dirname(path);
+    while (parent.length >= boundary.length && !physicalPackages.has(parent)) parent = dirname(parent);
+    if (!physicalPackages.has(parent) || parent.length < boundary.length) unknown.add(boundary);
+  }
+  for (const path of unknown) block("unknown-component", path);
+
+  const packageNotices = new Map();
+  for (const [path, { sha256 }] of files) {
+    if (componentRoot(path) && (noticeName.test(path.split("/").at(-1)) || /\.legal\.[^/]+$/iu.test(path))) {
+      packageNotices.set(path, sha256);
+    }
+  }
+
+  const packages = new Map();
+  const pending = [];
+  for (const path of packagePaths) {
+    const dir = dirname(path);
+    const manifest = await readJson(join(root, path));
+    const info = describePackage(manifest);
+    const notices = [...packageNotices.keys()]
+      .filter((notice) => dirname(notice) === dir && noticeName.test(notice.split("/").at(-1)))
+      .map((notice) => notice.split("/").at(-1)).sort();
+    packages.set(path, { path, ...info, notices });
+
+    const source = await readJson(join(referenceRoot, path)).catch((error) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!info.name || !source || !isDeepStrictEqual(describePackage(source), info)) {
+      block("unknown-package-identity", path);
+    }
+    if (info.name && excluded.test("node_modules/" + info.name) && !excluded.test(path)) {
+      block("excluded-component", path);
+    }
+    if (!declarations.has(info.declaredLicense)) block("license-awaiting-review", path);
+    if (!info.declaredLicense || !notices.length) pending.push(path);
+    if (!notices.some((notice) => /^(?:licen[cs]e|copying)(?:[._-]|$)/iu.test(notice))) {
+      block("package-license-text-missing", path);
+    }
+    if (info.name === "client-only" || /(?:^|\/)client-only\/package\.json$/u.test(path)) {
+      block("client-only-awaiting-review", path);
+    }
+    if (source) {
+      for (const entry of await readdir(join(referenceRoot, dir), { withFileTypes: true })) {
+        if (entry.isFile() && noticeName.test(entry.name) && !notices.includes(entry.name)) {
+          block("package-notice-missing", dir + "/" + entry.name);
+        }
+      }
+    }
+    if (info.name === "styled-jsx") {
+      const consumer = join(root, dir, "dist/index/index.js");
+      try {
+        const marker = await realpath(createRequire(consumer).resolve("client-only"));
+        if (!inside(root, marker) || files.get(portable(relative(root, marker)))?.size !== 0) {
+          block("client-only-marker-invalid", path);
+        }
+      } catch {
+        block("client-only-marker-missing", path);
+      }
+    }
+  }
+
+  function matchIndex(code, rows, actual, rowValue) {
+    if (!Array.isArray(rows)) {
+      block(code, manifestName);
+      return;
+    }
+    const seen = new Set();
+    for (const row of rows) {
+      const path = row?.path;
+      if (typeof path !== "string") block(code, manifestName);
+      else if (seen.has(path) || !actual.has(path) || !isDeepStrictEqual(rowValue(row), actual.get(path))) {
+        block(code, path);
+      }
+      seen.add(path);
+    }
+    for (const path of actual.keys()) {
+      if (!seen.has(path)) block(code, path);
+    }
+  }
+
+  matchIndex("package-inventory-mismatch", inventory.packages, packages, (row) => row);
+  matchIndex("notice-inventory-mismatch", inventory.auditedNoticeFiles, bundled, (row) => row.sha256);
+  if (!Array.isArray(inventory.pendingReview) || !isDeepStrictEqual([...inventory.pendingReview].sort(), pending.sort())) {
+    block("pending-inventory-mismatch", manifestName);
+  }
+  if (!Array.isArray(inventory.native) || !isDeepStrictEqual([...inventory.native].sort(), native)) {
+    block("native-inventory-mismatch", manifestName);
+  }
+
+  const noticeRefs = new Map([[stagedReport, "infra/q10-notice-sources.md"]]);
+  const noticeDir = join(referenceRoot, "infra/q10/notices");
+  for (const [path, entry] of await collect(noticeDir)) {
+    if (!entry.isFile()) throw new Error("Referência de aviso precisa ser arquivo regular: " + path);
+    noticeRefs.set(stagedNotices + "/" + path, "infra/q10/notices/" + path);
+  }
+  for (const path of bundled.keys()) {
+    if (!noticeRefs.has(path)) block("bundled-notice-unreferenced", path);
+  }
+  for (const [path, source] of [...noticeRefs, ...[...packageNotices].map(([path]) => [path, path])]) {
+    if (!need(path)) continue;
+    const reference = join(referenceRoot, source);
+    const metadata = await lstat(reference).catch((error) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!metadata?.isFile()) block("notice-reference-missing", path);
+    else if (sha256(await readFile(reference)) !== files.get(path).sha256) block("notice-digest-mismatch", path);
+  }
+
+  return {
+    platform: inventory.platform,
+    arch: inventory.arch,
+    buildId,
+    inventorySha256: files.get(manifestName)?.sha256,
+    contentSha256: fingerprint.digest("hex"),
+    packageCount: packages.size,
+    native,
+    fonts,
+    notices: [...bundled, ...packageNotices].map(([path, sha256]) => ({ path, sha256 })),
+    findings,
+  };
+}
+
+async function main() {
+  const [directory, references, ...extra] = process.argv.slice(2);
+  if (!directory || extra.length) {
+    throw new Error("Uso: node infra/q10/check-runtime.mjs <runtime-extraído> [checkout-do-build]");
+  }
+  const report = await auditRuntime(resolve(directory), references);
+  console.log(JSON.stringify(report, null, 2));
+  if (report.findings.length) process.exitCode = 1;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  await main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
