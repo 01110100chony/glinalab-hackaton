@@ -162,3 +162,81 @@ O check atual emite `reviewedAttributions` somente quando identidade, caminho, c
 O check físico retornou 1. O teste focal, `node --test --test-isolation=none infra/q10/check-runtime.test.mjs`, passou 10/10 e cobre recusas por caminho, identidade, bytes, versão do Next e avisos divergentes. O lint focal e o lint do repositório passaram com ESLint 9.39.4 e a configuração do checkout A1. O plugin React usou a versão padrão de lint porque este worktree não tem a dependência instalada. Nenhuma extração Linux nova ou smoke foi executado nesta rodada. O candidato Linux final continua pendente.
 
 Em uma cópia descartável desse snapshot, alterei separadamente o bundle de busboy, o manifest de busboy e o aviso de streamsearch. Também movi o diretório inteiro para um caminho vizinho. Cada alteração bloqueou o vínculo de busboy e deixou cinco vínculos reconhecidos. A restauração dos quatro casos voltou a reconhecer os seis e reproduziu o SHA-256 de conteúdo. O gate `npm run licenses:check` retornou 1 com 14 entradas opcionais.
+
+## Tentativa de candidato Linux da base `b7c45a1`
+
+A base `b7c45a1aebb9c520e5118b7b78e902129318e347` inclui os seis vínculos. Nesta sessão, a primeira sondagem `wsl.exe -d kali -- sh -c 'uname -m; command -v node; command -v npm; exit 0'` retornou `Wsl/Service/E_ACCESSDENIED`. A segunda sondagem, fora do sandbox do comando e incluindo a verificação de ferramentas e escrita em `/var/tmp`, retornou `Wsl/Service/E_UNEXPECTED` antes de iniciar o shell. A sondagem anterior de A1 havia obtido `x86_64`. A barreira desta execução ocorreu antes de obter ou executar Node Linux.
+
+O `git archive --format=tar` da base foi preservado localmente em `q10-linux-b7c45a1/source.tar`, na área de scratch da sessão. O cabeçalho PAX registra o SHA acima. O tar tem 9.820.160 bytes e SHA-256 `cd824d9c3dcc11b5ded8836084be8eb18b3970941963a8b3a6e48047a674020d`. A listagem de 373 entradas exclui `debug.log`, diretórios de dependências e de build e arquivos locais de ambiente. O `.npmrc` versionado contém apenas `engine-strict` e `save-exact`. O SHA-256 do lockfile extraído é `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`.
+
+| Etapa | Resultado na base exata |
+|---|---|
+| Extração das fontes para verificação local | `tar -xf` passou no Windows. |
+| Fixtures do check físico | `node --test --test-isolation=none infra/q10/check-runtime.test.mjs` passou 10/10 no Windows, Node 24.14.1. Log `fixtures-windows.log`. |
+| Gate do lockfile | `npm run licenses:check` retornou 1 no Windows, npm 11.11.0, com 14 entradas opcionais. Log `lockfile-windows.log`. |
+| Toolchain Linux, `npm ci`, build, staging e digest do candidato | Não executados. |
+| Check físico, smoke Linux com SQLite descartável e uso sob limite de 512 MiB | Não executados. |
+
+Os resultados Linux anteriores identificam outro SHA. Para esta base, os bloqueios conhecidos de `client-only`, da atribuição dos bundles e das fontes WOFF2 ainda precisam ser verificados no pacote extraído. O gate do lockfile permaneceu bloqueante também nesta rodada.
+
+Na integração, A1 confirmou o digest do archive de A5 e criou um archive separado de `17d3f71`, limitado aos arquivos de build, runtime e auditoria. O ambiente Kali chegou a reportar x86_64, glibc 2.42 e as ferramentas de extração. As tentativas de converter o caminho e iniciar o shell de build retornaram `Wsl/Service/CreateInstance/E_UNEXPECTED` e `Wsl/Service/E_UNEXPECTED`. O build e o smoke Linux deste candidato seguem pendentes. Evidência local em `.local/coordination/q10-linux-17d3f71/`.
+
+### Reprodução em Linux x64 de CI
+
+A publicação oficial do Node.js 24.14.1 lista npm 11.11.0 e o SHA-256 `84d38715d449447117d05c3e71acd78daa49d5b1bfa8aacf610303920c3322be` para `node-v24.14.1-linux-x64.tar.xz`. O procedimento abaixo verifica o tarball e a plataforma reportada pelo binário antes da instalação do projeto. A ferramenta, as fontes, o cache npm, os logs e o runtime ficam em um diretório temporário isolado. Se houver uma cópia autorizada do tarball, aponte `Q10_NODE_TARBALL` para ela antes de executar. [Publicação oficial e SHASUMS](https://nodejs.org/en/blog/release/v24.14.1#shasums)
+
+```sh
+set -eu
+sha=b7c45a1aebb9c520e5118b7b78e902129318e347
+run="$(mktemp -d /var/tmp/lapllace-q10-b7c45a1.XXXXXX)"
+printf 'Evidências em %s\n' "$run"
+mkdir "$run/src" "$run/home" "$run/tmp"
+git archive --format=tar --output="$run/source.tar" "$sha"
+test "$(git get-tar-commit-id < "$run/source.tar")" = "$sha"
+tar -xf "$run/source.tar" -C "$run/src"
+if [ -n "${Q10_NODE_TARBALL:-}" ]; then
+  cp "$Q10_NODE_TARBALL" "$run/node-v24.14.1-linux-x64.tar.xz"
+fi
+
+env -i HOME="$run/home" TMPDIR="$run/tmp" PATH=/usr/bin:/bin \
+  /bin/sh -eu -s -- "$run" <<'SH'
+run=$1
+test "$(uname -m)" = x86_64
+toolchain=node-v24.14.1-linux-x64
+tarball="$toolchain.tar.xz"
+cd "$run"
+if [ ! -f "$tarball" ]; then
+  curl -q --fail --silent --show-error --location --output "$tarball" \
+    "https://nodejs.org/dist/v24.14.1/$tarball"
+fi
+printf '%s  %s\n' 84d38715d449447117d05c3e71acd78daa49d5b1bfa8aacf610303920c3322be "$tarball" | sha256sum -c -
+tar -xf "$tarball"
+export PATH="$run/$toolchain/bin:$PATH"
+export npm_config_cache="$run/npm-cache"
+export npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null
+test "$(node -p 'process.platform + "/" + process.arch + " " + process.version')" = 'linux/x64 v24.14.1'
+test "$(npm --version)" = '11.11.0'
+{
+  node -p 'process.platform + "/" + process.arch + " " + process.version'
+  npm --version
+  sha256sum "$run/source.tar" "$run/src/package-lock.json"
+} > "$run/versions-and-sources.log"
+
+cd "$run/src"
+npm ci --no-audit --no-fund > "$run/npm-ci.log" 2>&1
+NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build > "$run/build.log" 2>&1
+node scripts/stage-web-runtime.mjs "$run/runtime" > "$run/stage.log" 2>&1
+tar -cf "$run/runtime.tar" -C "$run" runtime
+sha256sum "$run/runtime.tar" "$run/runtime/runtime-inventory.json" > "$run/runtime.sha256"
+
+physical=0 smoke=0 lockfile=0
+node infra/q10/check-runtime.mjs "$run/runtime" "$PWD" \
+  > "$run/runtime-check.json" 2> "$run/runtime-check.stderr" || physical=$?
+node scripts/smoke-web-runtime.mjs "$run/runtime" > "$run/smoke.log" 2>&1 || smoke=$?
+npm run licenses:check > "$run/licenses.log" 2>&1 || lockfile=$?
+printf 'physical=%s\nsmoke=%s\nlockfile=%s\n' "$physical" "$smoke" "$lockfile" > "$run/status.log"
+test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
+SH
+```
+
+Para medir a memória, rode o smoke em um cgroup dedicado já disponível no executor, com limite confirmado de 536.870.912 bytes. Registre `memory.max` e `memory.peak` desse cgroup. Se o executor não oferecer esse isolamento, registre apenas o smoke funcional e mantenha a medição pendente.
