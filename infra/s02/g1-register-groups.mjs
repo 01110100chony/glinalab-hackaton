@@ -31,11 +31,11 @@ function requireThat(condition, message) {
   if (!condition) throw new OperationError(message);
 }
 
-function equalHex(a, b) {
+export function equalHex(a, b) {
   return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 }
 
-function rpcNumber(value) {
+export function rpcNumber(value) {
   requireThat(typeof value === "string" && quantity.test(value), "Quantidade RPC inválida.");
   return BigInt(value);
 }
@@ -110,7 +110,7 @@ async function checkNonce(rpc, nonce) {
     "Nonce latest/pending divergente. Reconcilie antes de autorizar.");
 }
 
-async function call(rpc, abi, to, functionName, block, args = []) {
+export async function call(rpc, abi, to, functionName, block, args = []) {
   const data = encodeFunctionData({ abi, functionName, args });
   return decodeFunctionResult({ abi, functionName, data: await rpc("eth_call", [{ to, data }, block]) });
 }
@@ -129,10 +129,10 @@ async function checkControl(rpc, abi, contract, getter, block) {
   requireThat(equalHex(controller, administrator), "Administrador ou proponente divergente.");
 }
 
-function commonEnvelope(tx, nonce, gas, maxFee, tip) {
+function commonEnvelope(tx, nonce, gas, maxFee, tip, value = 0n) {
   return tx && tx.type === "0x2" && equalHex(tx.from, administrator) &&
     rpcNumber(tx.chainId) === BigInt(chainId) && rpcNumber(tx.nonce) === BigInt(nonce) &&
-    rpcNumber(tx.value) === 0n && rpcNumber(tx.gas) === BigInt(gas) &&
+    rpcNumber(tx.value) === BigInt(value) && rpcNumber(tx.gas) === BigInt(gas) &&
     rpcNumber(tx.maxFeePerGas) === BigInt(maxFee) && rpcNumber(tx.maxPriorityFeePerGas) === BigInt(tip) &&
     Array.isArray(tx.accessList) && tx.accessList.length === 0;
 }
@@ -169,7 +169,7 @@ function matchesGroup(state, expected) {
     state.validUntil === expected.validUntil && state.epoch === expected.epoch;
 }
 
-async function checkGroup(rpc, abi, step, block, expected) {
+export async function checkGroup(rpc, abi, step, block, expected = step.after ?? registered) {
   const { groupId, eur, usd } = step;
   const read = (name, args) => call(rpc, abi, eligibility.address, name, block, args);
   const [state, eurBaseAt, usdBaseAt] = await Promise.all([
@@ -180,7 +180,7 @@ async function checkGroup(rpc, abi, step, block, expected) {
   expected.epoch === 0n ? "O grupo precisa estar vazio no snapshot." : "Estado ou marcos do grupo divergem do esperado.");
 }
 
-async function checkWallet(rpc, abi, step, block, linked) {
+export async function checkWallet(rpc, abi, step, block, linked) {
   const state = await call(rpc, abi, eligibility.address, "walletState", block, [step.wallet]);
   const groupId = linked ? step.groupId : `0x${"0".repeat(64)}`;
   requireThat(equalHex(state.groupId, groupId) && state.suspended === false && state.epoch === (linked ? 1n : 0n),
@@ -211,16 +211,18 @@ async function readIntent(directory, step) {
 
 async function verifyReceipt(rpc, abi, step, intent, head) {
   const { tx, receipt } = await getObservation(rpc, intent.hash);
-  const { nonce, gas, maxFeePerGas, maxPriorityFeePerGas, data } = step.envelope;
+  const { nonce, gas, maxFeePerGas, maxPriorityFeePerGas, data, to, value } = step.envelope;
+  const matchesTo = (actual) => to === null ? actual === null : equalHex(actual, to);
   if (tx) {
-    requireThat(commonEnvelope(tx, nonce, gas, maxFeePerGas, maxPriorityFeePerGas) &&
-      equalHex(tx.to, eligibility.address) && equalHex(tx.input, data), "Envelope da transação registrada diverge.");
+    requireThat(commonEnvelope(tx, nonce, gas, maxFeePerGas, maxPriorityFeePerGas, value) &&
+      matchesTo(tx.to) && equalHex(tx.input, data), "Envelope da transação registrada diverge.");
   }
   const evidence = { order: step.order, hash: intent.hash };
   if (!receipt) return { ...evidence, status: "UNKNOWN" };
   const used = rpcNumber(receipt.gasUsed);
   const effective = rpcNumber(receipt.effectiveGasPrice);
-  requireThat(equalHex(receipt.to, eligibility.address) && receipt.contractAddress === null &&
+  requireThat(matchesTo(receipt.to) && (receipt.status === "0x1" && step.creation ?
+    equalHex(receipt.contractAddress, step.creation) : receipt.contractAddress === null) &&
     used > 0n && used <= BigInt(gas) && effective > 0n && effective <= fee &&
     (receipt.status === "0x0" || receipt.status === "0x1"), "Recibo ou custo da transação diverge.");
   const included = rpcNumber(receipt.blockNumber);
@@ -229,10 +231,22 @@ async function verifyReceipt(rpc, abi, step, intent, head) {
   if (!await canonical(rpc, receipt)) return { ...evidence, status: "UNKNOWN", reason: "REORG" };
   if (receipt.status === "0x0") return { ...evidence, status: "REVERTED" };
 
+  const effects = step.proof ? await step.proof(rpc, receipt) : await proveRegistryEffects(rpc, abi, step, receipt);
+  if (!await canonical(rpc, receipt) || !equalHex((await blockAt(rpc, head.number)).hash, head.hash)) {
+    return { ...evidence, status: "UNKNOWN", reason: "REORG" };
+  }
+  return {
+    ...evidence, ...effects, status: "CONFIRMED", blockNumber: included.toString(), blockHash: receipt.blockHash,
+    confirmations: (latest - included + 1n).toString(), gasUsed: used.toString(),
+    effectiveGasPrice: effective.toString(), costWei: (used * effective + BigInt(value)).toString(),
+  };
+}
+
+async function proveRegistryEffects(rpc, abi, step, receipt) {
   const [log] = receipt.logs ?? [];
   requireThat(receipt.logs?.length === 1 && equalHex(log.address, eligibility.address) && log.removed !== true &&
-    equalHex(log.transactionHash, intent.hash) && equalHex(log.blockHash, receipt.blockHash) &&
-    rpcNumber(log.blockNumber) === included, "Evento do registro ausente ou sem vínculo com o recibo.");
+    equalHex(log.transactionHash, receipt.transactionHash) && equalHex(log.blockHash, receipt.blockHash) &&
+    rpcNumber(log.blockNumber) === rpcNumber(receipt.blockNumber), "Evento do registro ausente ou sem vínculo com o recibo.");
   const after = step.after ?? registered;
   const eventName = step.wallet ? "WalletLinked" : "GroupConfigured";
   const event = decodeEventLog({ abi, eventName, topics: log.topics, data: log.data });
@@ -241,30 +255,34 @@ async function verifyReceipt(rpc, abi, step, intent, head) {
   const effects = [checkRuntime(rpc, eligibility, receipt.blockNumber), checkGroup(rpc, abi, step, receipt.blockNumber, after)];
   if (step.wallet) effects.push(checkWallet(rpc, abi, step, receipt.blockNumber, true));
   await Promise.all(effects);
-  if (!await canonical(rpc, receipt) || !equalHex((await blockAt(rpc, head.number)).hash, head.hash)) {
-    return { ...evidence, status: "UNKNOWN", reason: "REORG" };
-  }
   return {
-    ...evidence, status: "CONFIRMED", blockNumber: included.toString(), blockHash: receipt.blockHash,
-    confirmations: (latest - included + 1n).toString(), groupId: step.groupId, epoch: after.epoch.toString(),
-    baseAt: { EUR: step.eur.toString(), USD: step.usd.toString() }, gasUsed: used.toString(),
+    groupId: step.groupId, epoch: after.epoch.toString(),
+    baseAt: { EUR: step.eur.toString(), USD: step.usd.toString() },
     ...(step.wallet ? { wallet: step.wallet, walletEpoch: "1" } : {}),
-    effectiveGasPrice: effective.toString(), costWei: (used * effective).toString(),
   };
 }
 
-async function preflight(rpc, abis, step, previous, directory, cap, anchor, groups) {
+async function provePredecessor(rpc, abi, predecessor, directory, head, anchor) {
+  const intent = anchor ?? await readIntent(directory, predecessor);
+  const result = await verifyReceipt(rpc, abi, predecessor, intent, head);
+  requireThat(result.status === "CONFIRMED", "Passo anterior ainda sem recibo canônico e efeitos confirmados.");
+  if (anchor) {
+    requireThat(result.blockNumber === anchor.blockNumber && equalHex(result.blockHash, anchor.blockHash),
+      predecessor.order === 6 ? "O recibo final dos registros diverge da evidência." : "O recibo final das configurações diverge da evidência.");
+  }
+  return result;
+}
+
+async function preflight(rpc, abis, step, previous, directory, cap, anchor, groups, priorPhase) {
   const envelope = step.envelope;
   const head = await blockAt(rpc, "latest");
   await checkNonce(rpc, envelope.nonce);
-  if (previous) {
-    const intent = anchor ?? await readIntent(directory, previous);
-    const result = await verifyReceipt(rpc, abis.eligibility, previous, intent, head);
-    requireThat(result.status === "CONFIRMED", "Passo anterior ainda sem recibo canônico e efeitos confirmados.");
-    if (anchor) {
-      requireThat(result.blockNumber === anchor.blockNumber && equalHex(result.blockHash, anchor.blockHash),
-        "O recibo final dos registros diverge da evidência.");
+  if (priorPhase) {
+    for (const dependency of priorPhase.steps) {
+      await provePredecessor(rpc, abis.eligibility, dependency, priorPhase.directory, head);
     }
+  } else if (previous) {
+    await provePredecessor(rpc, abis.eligibility, previous, directory, head, anchor);
   } else {
     await Promise.all([
       checkCreation(rpc, eligibility, head),
@@ -274,7 +292,7 @@ async function preflight(rpc, abis, step, previous, directory, cap, anchor, grou
 
   const baseFee = rpcNumber(head.baseFeePerGas);
   const current = { blockHash: head.hash, requireCanonical: true };
-  const cost = BigInt(envelope.gas) * fee;
+  const cost = BigInt(envelope.gas) * fee + BigInt(envelope.value);
   requireThat(baseFee + priority <= fee, "Base fee e prioridade excedem o teto fixado.");
   const [balance, active, pendingBlock] = await Promise.all([
     rpc("eth_getBalance", [administrator, current]),
@@ -282,8 +300,8 @@ async function preflight(rpc, abis, step, previous, directory, cap, anchor, grou
     rpc("eth_getBlockByNumber", ["pending", false]),
     checkControl(rpc, abis.eligibility, eligibility, "administrator", current),
     checkControl(rpc, abis.policy, policy, "proposer", current),
-    ...(groups ?? [step]).map(group => checkGroup(rpc, abis.eligibility, group, current,
-      step.wallet ? group.after ?? registered : step.after ? registered : emptyGroup)),
+    ...(step.before ? [step.before(rpc, current)] : (groups ?? [step]).map(group =>
+      checkGroup(rpc, abis.eligibility, group, current, step.wallet ? group.after ?? registered : step.after ? registered : emptyGroup))),
     ...(step.wallet ? [checkWallet(rpc, abis.eligibility, step, current, false)] : []),
   ]);
   requireThat(equalHex(active.configHash, policy.configHash) && active.activationEpoch === 1n,
@@ -292,12 +310,14 @@ async function preflight(rpc, abis, step, previous, directory, cap, anchor, grou
   const pendingBaseFee = rpcNumber(pendingBlock?.baseFeePerGas);
   requireThat(pendingBaseFee + priority <= fee, "Base fee pendente excede o teto fixado com a prioridade.");
   const estimate = rpcNumber(await rpc("eth_estimateGas", [{
-    type: "0x2", from: envelope.from, to: envelope.to, nonce: toHex(envelope.nonce), data: envelope.data,
-    value: "0x0", gas: toHex(BigInt(envelope.gas)), maxFeePerGas: toHex(fee), maxPriorityFeePerGas: toHex(priority),
+    type: "0x2", from: envelope.from, ...(envelope.to ? { to: envelope.to } : {}),
+    nonce: toHex(envelope.nonce), data: envelope.data, value: toHex(BigInt(envelope.value)),
+    gas: toHex(BigInt(envelope.gas)), maxFeePerGas: toHex(fee), maxPriorityFeePerGas: toHex(priority),
     accessList: [],
   }, head.number]));
   requireThat(estimate > 0n && estimate <= BigInt(envelope.gas), "Estimativa excede o teto individual ou é inválida.");
-  requireThat(estimate === (step.estimate ?? gasEstimate[step.order - 1]), "Estimativa diverge do valor revisado para este passo.");
+  const expectedEstimate = step.estimate ?? gasEstimate[step.order - 1];
+  requireThat(expectedEstimate === undefined || estimate === expectedEstimate, "Estimativa diverge do valor revisado para este passo.");
   await checkChain(rpc);
   await checkNonce(rpc, envelope.nonce);
   requireThat(equalHex((await blockAt(rpc, head.number)).hash, head.hash), "Snapshot perdeu canonicidade durante o preflight.");
@@ -313,7 +333,8 @@ async function verifySignature(raw, envelope) {
   requireThat(typeof raw === "string" && bytes.test(raw), "Transação serializada inválida.");
   const tx = parseTransaction(raw);
   requireThat(tx.type === "eip1559" && tx.chainId === chainId && tx.nonce === envelope.nonce &&
-    equalHex(tx.to, envelope.to) && equalHex(tx.data, envelope.data) && (tx.value ?? 0n) === 0n &&
+    (envelope.to === null ? tx.to == null : equalHex(tx.to, envelope.to)) &&
+    equalHex(tx.data ?? "0x", envelope.data) && (tx.value ?? 0n) === BigInt(envelope.value) &&
     tx.gas === BigInt(envelope.gas) && tx.maxFeePerGas === fee && tx.maxPriorityFeePerGas === priority &&
     !tx.accessList?.length && equalHex(await recoverTransactionAddress({ serializedTransaction: raw }), administrator),
   "A assinatura ou o envelope diverge do passo revisado.");
@@ -352,11 +373,12 @@ export function runLinks(rpc, options) {
   return runPhase(rpc, options, 12, 19, linkPhase);
 }
 
-async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, first, last, buildPhase) {
+export async function runPhase(rpc, options, first, last, buildPhase) {
+  const { mode, plan, abis, order, directory, raw } = options;
   requireThat(Number.isInteger(order) && order >= first && order <= last && typeof directory === "string" &&
     ["preflight", "submit", "check"].includes(mode), `Use um único passo de ${first} a ${last} e um modo válido.`);
   const registrations = validateReviewedPlan(plan, abis.eligibility);
-  const { steps, cap, anchor: phaseAnchor, groups } = buildPhase(plan, abis.eligibility, registrations);
+  const { steps, cap, anchor: phaseAnchor, groups, priorPhase, report } = buildPhase(plan, abis.eligibility, registrations);
   const index = order - first;
   const step = steps[index];
   await checkChain(rpc);
@@ -364,9 +386,23 @@ async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, first,
     const intent = await readIntent(directory, step);
     const head = await blockAt(rpc, "latest");
     const result = await verifyReceipt(rpc, abis.eligibility, step, intent, head);
+    let seedEvidence;
+    if (report && index === steps.length - 1 && result.status === "CONFIRMED") {
+      const dependencies = [];
+      for (const predecessor of priorPhase.steps) {
+        dependencies.push(await provePredecessor(rpc, abis.eligibility, predecessor, priorPhase.directory, head));
+      }
+      const tokens = [];
+      for (const predecessor of steps.slice(0, -1)) {
+        tokens.push(await provePredecessor(rpc, abis.eligibility, predecessor, directory, head));
+      }
+      seedEvidence = await report(rpc, result, dependencies, tokens);
+      requireThat(equalHex((await blockAt(rpc, toHex(BigInt(result.blockNumber)))).hash, result.blockHash),
+        "O bloco final do seed perdeu canonicidade.");
+    }
     const { latest, pending } = await nonceState(rpc);
     await checkChain(rpc);
-    return { ...result, latestNonce: latest.toString(), pendingNonce: pending.toString() };
+    return { ...result, ...(seedEvidence ? { seedEvidence } : {}), latestNonce: latest.toString(), pendingNonce: pending.toString() };
   }
   if (mode === "submit") await verifySignature(raw, step.envelope);
   try {
@@ -377,7 +413,8 @@ async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, first,
   }
   const anchor = index === 0 ? phaseAnchor : undefined;
   const previous = anchor?.step ?? steps[index - 1];
-  const result = await preflight(rpc, abis, step, previous, directory, cap, anchor, anchor ? groups : undefined);
+  const result = await preflight(rpc, abis, step, previous, directory, cap, anchor, anchor ? groups : undefined,
+    index === 0 ? priorPhase : undefined);
   if (mode === "preflight") return result;
 
   const intent = intentFields(step, keccak256(raw));
@@ -428,11 +465,12 @@ export function runConfigurationCli() {
   return runCli(runConfiguration, /^(?:[7-9]|1[01])$/, "7..11");
 }
 
-export async function runCli(operation, acceptedOrder, range) {
+export async function runCli(operation, acceptedOrder, range, extraOptions) {
   try {
-    const [mode, planFile, order, directory, signedFile, ...extra] = process.argv.slice(2);
-    requireThat(acceptedOrder.test(order) && planFile && directory && extra.length === 0 &&
-      ((mode === "submit" && signedFile) || (["preflight", "check"].includes(mode) && !signedFile)),
+    const [mode, planFile, order, directory, ...rest] = process.argv.slice(2);
+    const signedFile = mode === "submit" ? rest.shift() : undefined;
+    requireThat(acceptedOrder.test(order) && planFile && directory && (extraOptions || rest.length === 0) &&
+      ((mode === "submit" && signedFile) || ["preflight", "check"].includes(mode)),
     `Uso: <preflight|submit|check> <plano.json> <${range}> <dir-intentos> [arquivo-assinado-para-submit]`);
     requireThat((await stat(directory)).isDirectory(), "Informe o diretório persistente de intentos.");
     const plan = JSON.parse(await readFile(planFile, "utf8"));
@@ -442,7 +480,7 @@ export async function runCli(operation, acceptedOrder, range) {
     };
     const raw = signedFile ? (await readFile(signedFile, "utf8")).trim() : undefined;
     const result = await operation(httpRpc(process.env.SEPOLIA_RPC_URL, mode), {
-      mode, plan, abis, order: Number(order), directory, raw,
+      mode, plan, abis, order: Number(order), directory, raw, ...(extraOptions ? await extraOptions(rest, directory) : {}),
     });
     console.log(JSON.stringify(result));
     if (!["READY_FOR_REVIEW", "SUBMITTED", "CONFIRMED"].includes(result.status)) process.exitCode = 2;

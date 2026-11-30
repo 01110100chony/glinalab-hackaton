@@ -34,13 +34,37 @@ mock.module("viem", { namedExports: { ...viem, recoverTransactionAddress: async 
 const { runConfiguration, runLinks, validateReviewedPlan } = await import("./g1-register-groups.mjs");
 const registrations = validateReviewedPlan(plan, abis.eligibility);
 const steps = configurationSteps(plan, abis.eligibility, registrations);
+const links = linkPhase(plan, abis.eligibility, registrations).steps;
+const artifact = JSON.parse(await readFile(new URL("../../contracts/out/RestrictedCurrency.sol/RestrictedCurrency.json", import.meta.url)));
+const tokenCode = "0x6003";
+const { envelope: linkedEnvelope } = links[0];
+const fakeTokens = ["EURf", "USDf"].map((id, asset) => {
+  const nonce = 22 + asset;
+  const wallets = links.map(({ wallet, groupId }, i) => ({
+    wallet, groupId, amount: i === 0 ? 1000000000n : 0n,
+  }));
+  return {
+    id, asset, order: 20 + asset, supply: 1000000000n, runtimeHash: viem.keccak256(tokenCode), wallets,
+    aggregates: new Map(wallets.map(({ groupId, amount }) => [groupId, amount])),
+    creation: viem.getContractAddress({ from: administrator, nonce: BigInt(nonce) }),
+    envelope: { ...linkedEnvelope, nonce, to: null, data: asset === 0 ? "0x6010" : "0x6011", gas: "15429394" },
+  };
+});
+const fakeFunding = {
+  order: 22, id: "funding:sender", estimate: 207391n,
+  envelope: { ...linkedEnvelope, nonce: 24, to: links[0].wallet, value: "296976000000000", data: "0x", gas: "259239" },
+};
+mock.module("./g1-finalize-plan.mjs", {
+  namedExports: { finalizationCap: 3378815493094240n, finalizePlan: () => ({ tokens: fakeTokens, funding: fakeFunding }) },
+});
+const { runFinalization } = await import("./g1-finalize.mjs");
 const registered = { approved: false, jurisdiction: 0, validUntil: 0n, epoch: 1n };
 const zeroId = `0x${"0".repeat(64)}`;
 const { toHex, keccak256, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, decodeFunctionData } = viem;
 
 function rawFixture(envelope, changes = {}) {
   return viem.serializeTransaction({
-    type: envelope.type, chainId, to: envelope.to, data: envelope.data, nonce: envelope.nonce, value: 0n,
+    type: envelope.type, chainId, to: envelope.to, data: envelope.data, nonce: envelope.nonce, value: BigInt(envelope.value),
     gas: BigInt(envelope.gas), maxFeePerGas: BigInt(envelope.maxFeePerGas),
     maxPriorityFeePerGas: BigInt(envelope.maxPriorityFeePerGas), ...changes,
   }, { r: toHex(1n, { size: 32 }), s: toHex(2n, { size: 32 }), yParity: 0 });
@@ -55,9 +79,16 @@ async function setup(t, link = false) {
   const state = {
     head: 12242724, nonce: 9, tipBaseFee: 8, estimate: 32554n, sends: 0, timeout: false,
     groups: new Map(registrations.map(({ groupId, eur, usd }) => [groupId, { ...registered, eur, usd }])),
-    blocks: new Map(), txs: new Map(), receipts: new Map(), wallets: new Map(), requests: [],
+    blocks: new Map(), txs: new Map(), receipts: new Map(), wallets: new Map(), tokenState: new Map(), requests: [],
+    fundingBlock: Infinity, fundingBalance: 0n, initialBalance: 0n,
   };
   const blockHashAt = (number) => state.blocks.get(number) ?? toHex(number, { size: 32 });
+  const blockHeight = (tag) => {
+    if (tag === "pending") return state.head + 1;
+    const value = typeof tag === "object" ? tag.blockHash : tag;
+    for (const [number, hash] of state.blocks) if (hash === value) return number;
+    return Number(BigInt(value));
+  };
   const mine = (step, blockNumber = state.head, hash = keccak256(rawFixture(step.envelope))) => {
     const { envelope, groupId, after = registered } = step;
     const { approved, jurisdiction, validUntil, epoch } = after;
@@ -65,7 +96,7 @@ async function setup(t, link = false) {
     const block = { blockNumber: toHex(blockNumber), blockHash };
     const tx = {
       ...block, hash, type: "0x2", chainId: toHex(chainId), from: administrator, to: envelope.to,
-      nonce: toHex(envelope.nonce), gas: toHex(BigInt(envelope.gas)), value: "0x0", input: envelope.data,
+      nonce: toHex(envelope.nonce), gas: toHex(BigInt(envelope.gas)), value: toHex(BigInt(envelope.value)), input: envelope.data,
       maxFeePerGas: toHex(BigInt(envelope.maxFeePerGas)), maxPriorityFeePerGas: toHex(BigInt(envelope.maxPriorityFeePerGas)),
       accessList: [],
     };
@@ -80,7 +111,7 @@ async function setup(t, link = false) {
         [approved, jurisdiction, validUntil, epoch]),
     };
     const receipt = {
-      ...block, transactionHash: hash, type: "0x2", from: administrator, to: eligibility.address,
+      ...block, transactionHash: hash, type: "0x2", from: administrator, to: envelope.to,
       status: "0x1", contractAddress: null, gasUsed: toHex(step.estimate ?? 349745n),
       effectiveGasPrice: toHex(100000008), logs: [log],
     };
@@ -90,6 +121,29 @@ async function setup(t, link = false) {
     if (step.wallet) state.wallets.set(step.wallet.toLowerCase(), { groupId, suspended: false, epoch: 1n });
     state.nonce = envelope.nonce + 1;
     return { tx, receipt };
+  };
+  const mineFinal = (step) => {
+    const { envelope } = step;
+    const hash = keccak256(rawFixture(envelope));
+    const block = { blockNumber: toHex(state.head), blockHash: blockHashAt(state.head) };
+    const tx = {
+      ...block, hash, type: "0x2", chainId: toHex(chainId), from: administrator, to: envelope.to, input: envelope.data,
+      nonce: toHex(envelope.nonce), gas: toHex(BigInt(envelope.gas)), value: toHex(BigInt(envelope.value)),
+      maxFeePerGas: toHex(BigInt(envelope.maxFeePerGas)), maxPriorityFeePerGas: toHex(BigInt(envelope.maxPriorityFeePerGas)), accessList: [],
+    };
+    const receipt = {
+      ...block, transactionHash: hash, type: "0x2", from: administrator, to: envelope.to, status: "0x1",
+      contractAddress: step.creation ?? null, gasUsed: toHex(state.estimate), effectiveGasPrice: toHex(100000008), logs: [],
+    };
+    if (step.creation) state.tokenState.set(step.creation, { code: tokenCode, decimals: 6 });
+    else {
+      state.fundingBlock = state.head;
+      state.fundingBalance = BigInt(envelope.value);
+    }
+    state.txs.set(hash, tx);
+    state.receipts.set(hash, receipt);
+    state.nonce++;
+    return receipt;
   };
   const anchorNumber = Number(finalRegistration.blockNumber);
   state.blocks.set(anchorNumber, finalRegistration.blockHash);
@@ -114,18 +168,29 @@ async function setup(t, link = false) {
       case "eth_getBlockByNumber": {
         if (first === "pending") return { baseFeePerGas: toHex(state.tipBaseFee) };
         const number = first === "latest" ? state.head : Number(BigInt(first));
-        return { number: toHex(number), hash: blockHashAt(number), baseFeePerGas: "0x8" };
+        return { number: toHex(number), hash: blockHashAt(number), parentHash: blockHashAt(number - 1), baseFeePerGas: "0x8" };
       }
       case "eth_getTransactionByHash": return state.txs.get(first) ?? null;
       case "eth_getTransactionReceipt": return state.receipts.get(first) ?? null;
-      case "eth_getCode": return code[first];
-      case "eth_getBalance": return toHex(10n ** 17n);
+      case "eth_getCode": return code[first] ?? state.tokenState.get(first)?.code ?? "0x";
+      case "eth_getBalance": return first === administrator ? toHex(10n ** 17n) :
+        toHex(blockHeight(second) >= state.fundingBlock ? state.fundingBalance : state.initialBalance);
       case "eth_estimateGas": return toHex(state.estimate);
       case "eth_call": {
-        const abi = first.to === eligibility.address ? abis.eligibility : abis.policy;
+        const token = fakeTokens.find(({ creation }) => creation === first.to);
+        const abi = token ? artifact.abi : first.to === eligibility.address ? abis.eligibility : abis.policy;
         const { functionName, args } = decodeFunctionData({ abi, data: first.data });
         if (typeof second === "object") {
-          assert.deepEqual(second, { blockHash: blockHashAt(state.head), requireCanonical: true });
+          assert.deepEqual(second, { blockHash: blockHashAt(blockHeight(second)), requireCanonical: true });
+        }
+        if (token) {
+          const result = {
+            asset: token.asset, symbol: token.id, decimals: state.tokenState.get(first.to).decimals,
+            totalSupply: token.supply, fixedSupply: token.supply, eligibilityRegistry: eligibility.address, policyRegistry: policy.address,
+            balanceOf: token.wallets.find(({ wallet }) => wallet.toLowerCase() === args?.[0]?.toLowerCase())?.amount,
+            groupBalance: token.aggregates.get(args?.[0]),
+          }[functionName];
+          return encodeFunctionResult({ abi, functionName, result });
         }
         const group = state.groups.get(args?.[0]);
         const result = {
@@ -140,7 +205,7 @@ async function setup(t, link = false) {
       }
       case "eth_sendRawTransaction": {
         state.sends++;
-        const intent = JSON.parse(await readFile(join(directory, `step-${state.nonce - 2}.json`), "utf8"));
+        const intent = JSON.parse(await readFile(join(state.sendDirectory ?? directory, `step-${state.nonce - 2}.json`), "utf8"));
         assert.equal(intent.hash, keccak256(first));
         assert.equal(intent.status, "UNKNOWN");
         if (state.timeout) throw new Error("fixture timeout");
@@ -151,7 +216,7 @@ async function setup(t, link = false) {
   };
   const operation = link ? runLinks : runConfiguration;
   const invoke = (mode, order = link ? 12 : 7, overrides = {}) => operation(rpc, { mode, plan, abis, order, directory, ...overrides });
-  return { state, mine, invoke, directory, rpc };
+  return { state, mine, mineFinal, invoke, directory, rpc };
 }
 
 test("vincula as cinco propostas e avança somente após recibo e efeitos", async (t) => {
@@ -275,4 +340,68 @@ test("prova a âncora e os oito vínculos incrementalmente, incluindo reserva e 
     assert.equal(receipt.epoch, step.order === 19 ? "1" : "2");
   }
   assert.equal(state.sends, 8);
+});
+
+test("duas criações isoladas e funding dependem dos vínculos e produzem prova conjunta", async (t) => {
+  const { state, mine, mineFinal, invoke, directory, rpc } = await setup(t, true);
+  const finalDirectory = await mkdtemp(join(tmpdir(), "g1-finalization-"));
+  t.after(async () => {
+    for (const file of await readdir(finalDirectory)) await rm(join(finalDirectory, file));
+    await rmdir(finalDirectory);
+  });
+  const run = (mode, step, raw) => runFinalization(rpc, {
+    mode, plan, abis, order: step.order, directory: finalDirectory, linksDirectory: directory, artifact, snapshot: {}, raw,
+  });
+  state.nonce = 22;
+  await assert.rejects(run("preflight", fakeTokens[0]), /Intento local ausente/);
+  state.nonce = 14;
+  for (const step of links) {
+    state.estimate = step.estimate;
+    await invoke("submit", step.order, { raw: rawFixture(step.envelope) });
+    mine(step);
+    state.head++;
+  }
+  state.sendDirectory = finalDirectory;
+  for (const token of fakeTokens) {
+    state.estimate = BigInt(token.envelope.gas) + 1n;
+    await assert.rejects(run("preflight", token), /Estimativa excede/);
+    state.estimate = 12000000n;
+    const preflight = await run("preflight", token);
+    assert.equal(preflight.envelope.to, null);
+    const [, [estimated]] = state.requests.filter(([method]) => method === "eth_estimateGas").at(-1);
+    assert.equal(estimated.to, undefined);
+    assert.equal(estimated.data, token.envelope.data);
+    await run("submit", token, rawFixture(token.envelope));
+    const receipt = mineFinal(token);
+    state.head++;
+    const contractAddress = receipt.contractAddress;
+    receipt.contractAddress = eligibility.address;
+    await assert.rejects(run("check", token), /Recibo ou custo/);
+    receipt.contractAddress = contractAddress;
+    const tokenState = state.tokenState.get(token.creation);
+    tokenState.code = "0x6004";
+    await assert.rejects(run("check", token), /Runtime, metadados/);
+    tokenState.code = tokenCode;
+    tokenState.decimals = 18;
+    await assert.rejects(run("check", token), /Runtime, metadados/);
+    tokenState.decimals = 6;
+    assert.equal((await run("check", token)).supply, "1000000000");
+  }
+  state.estimate = fakeFunding.estimate;
+  state.initialBalance = 1n;
+  await assert.rejects(run("preflight", fakeFunding), /saldo confirmado e pendente zero/);
+  state.initialBalance = 0n;
+  await assert.rejects(run("submit", fakeFunding, rawFixture(fakeFunding.envelope, { value: 1n })), /assinatura ou o envelope/);
+  await run("submit", fakeFunding, rawFixture(fakeFunding.envelope));
+  mineFinal(fakeFunding);
+  state.head++;
+  state.fundingBalance--;
+  await assert.rejects(run("check", fakeFunding), /saldo do funding/);
+  state.fundingBalance++;
+  const result = await run("check", fakeFunding);
+  assert.equal(result.balanceWei, "296976000000000");
+  assert.equal(result.seedEvidence.assets.length, 2);
+  assert.equal(result.seedEvidence.links.length, 8);
+  assert.equal(result.seedEvidence.policyRef.activationEpoch, "1");
+  assert.equal(state.sends, 11);
 });
