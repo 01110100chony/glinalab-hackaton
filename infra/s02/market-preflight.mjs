@@ -39,8 +39,10 @@ const methods = new Set([
   "eth_getCode", "eth_call", "eth_estimateGas",
 ]);
 
+export class MarketPreflightError extends Error {}
+
 function need(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) throw new MarketPreflightError(message);
 }
 
 function same(a, b) {
