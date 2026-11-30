@@ -16,6 +16,7 @@ test("validates input and grants one anonymous lease under contention for the sy
     expect(await invalid.json()).toMatchObject({ code: "INVALID_INPUT", retryable: false });
     expect(invalid.headers()["set-cookie"]).toBeUndefined();
 
+    const requestedAt = Math.floor(Date.now() / 1000);
     const responses = await Promise.all(clients.map((client) =>
       client.post("/api/demo-sessions", { data: { scenario: "transfer" } }),
     ));
@@ -27,11 +28,15 @@ test("validates input and grants one anonymous lease under contention for the sy
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=strict");
     expect(granted.headers()["cache-control"]).toBe("no-store");
-    expect(await granted.json()).toEqual({
+    const session = await granted.json();
+    expect(session).toEqual({
       scenario: "transfer",
-      expiresAt: expect.any(String),
+      expiresAt: expect.stringMatching(/^[1-9]\d*$/),
       source: "synthetic",
     });
+    const expiresAt = Number(session.expiresAt);
+    expect(expiresAt).toBeGreaterThan(requestedAt);
+    expect(cookie).toContain(`Expires=${new Date(expiresAt * 1000).toUTCString()}`);
     expect(exhausted.headers()["set-cookie"]).toBeUndefined();
     expect(await exhausted.json()).toMatchObject({ code: "SNAPSHOT_UNAVAILABLE", retryable: true });
   } finally {

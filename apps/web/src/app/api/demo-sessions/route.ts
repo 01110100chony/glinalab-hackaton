@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       }
 
       const response = NextResponse.json(
-        { scenario: input.scenario, expiresAt: new Date(lease.expiresAt).toISOString(), source: "synthetic" },
+        { scenario: input.scenario, expiresAt: String(Math.floor(lease.expiresAt / 1000)), source: "synthetic" },
         { status: 201, headers },
       );
       response.cookies.set("lapllace_demo", lease.token, {
