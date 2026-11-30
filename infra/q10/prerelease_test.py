@@ -89,6 +89,40 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertEqual(evidence["configuration"], {"customCacheHandlers": True, "optimizeCss": False})
         self.assertNotIn("private/path", json.dumps(evidence))
 
+    def test_attribution_byte_matches_require_exact_sets_and_notice_digests(self):
+        from unittest.mock import patch
+        from prerelease import CONTROL, attribution_evidence, sha256
+
+        def write(path, data=b"fixture"):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            return target
+
+        marker = write("node_modules/client-only/index.js", b"")
+        write("node_modules/client-only/package.json")
+        bundle = write("node_modules/next/dist/compiled/next-server/app.js")
+        notice = write("THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6/demo/LICENSE")
+        bundle_pin = {"bundles": {"app.js": {"sha256": sha256(bundle)}}}
+        notice_pin = {"notices": [{"path": "demo/LICENSE", "sha256": sha256(notice)}]}
+        original = Path.read_bytes
+
+        def read_bytes(path):
+            if path == CONTROL / "infra/q10/next-server-map-inventory.json":
+                return json.dumps(bundle_pin).encode()
+            if path == CONTROL / "infra/q10/next-server-attribution-evidence.json":
+                return json.dumps(notice_pin).encode()
+            return original(path)
+
+        with patch.object(Path, "read_bytes", read_bytes):
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": True, "nextServerNotices": True})
+            write(str(bundle.parent.relative_to(self.root)) + "/extra.js")
+            notice.write_bytes(b"different")
+            marker.write_bytes(b"unexpected")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": False, "nextServerNotices": False})
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)
