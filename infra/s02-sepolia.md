@@ -8,7 +8,17 @@ Base verificada na branch `test/reliability-core`: `75e40f0eb0f1d627dc1732954b38
 | Conta autorizada e faucet | A atribuição não identifica um signer autorizado e o ambiente não fornece configuração de Sepolia. Faucet e saldo de teste seguem sem verificação. |
 | Deploy e manifesto | Bloqueados pela falta de signer autorizado e saldo de teste verificado. O teste Foundry de S00 observou `atomScale() == 1000000` localmente. |
 | Smoke com endereço | Skipped. Depende do endereço do deploy confirmado. |
-| Host Node com SQLite | Node 24.14.1 disponível localmente, com persistência SQLite local registrada em S00. Nenhum host externo ou volume autorizado foi identificado na atribuição ou na configuração disponível. [Evidência local](../docs/evidence/bootstrap-local.md) |
+| Host Node com SQLite | Node 24.14.1 e persistência SQLite local verificados. O ensaio abaixo confirmou leitura em um segundo processo. O host externo com volume autorizado segue pendente. |
+
+## Ensaio local de deploy e persistência
+
+No SHA `7d800248d5bfc5b2a82ad9567642d805d0bbbb30`, A1 implantou o `BootstrapProbe` em Anvil loopback, chain ID 31337, com a conta de teste local. O recibo no bloco 1 confirmou o contrato e `cast call` no bloco do recibo retornou `1000000` para `atomScale()`.
+
+- Endereço local `0x5FbDB2315678afecb367f032d93F642f64180aa3`.
+- Transação local `0x75fa9f0a20d0752fa05e4714100b3469dc82c4b677b39b9a9e1bd7af9b3274f0`.
+- Hash do bloco local `0xd4e68a8db06ecb69d389991c78cbe80b70f34e709b5e139d863b6ad6a973da1f`.
+
+Com o helper `openDatabase`, um processo Node gravou um valor sintético e encerrou. Outro processo abriu o mesmo arquivo descartável e confirmou o valor. O ensaio cobre Anvil e filesystem local. O deploy e a persistência no volume externo continuam pendentes.
 
 ## Evidência pendente para A1
 

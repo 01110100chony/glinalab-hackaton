@@ -2,17 +2,17 @@
 
 S00/S01 permanecem em `review`. [Evidência local](docs/evidence/bootstrap-local.md) registra build, probe e checks. A base comum é `lapllace-g1-coordination-base` (`75e40f0`). A2, A3 e A5 retomaram suas frentes nos novos chats existentes do Run `run_36c015ebe447`. Veja o [handoff de retomada](docs/handoff/RECOVERY.md) para o estado recuperado das worktrees.
 
-Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C10, B10 offline e U10 avançam em paralelo a S02. Q10 segue para a mesma sessão A5 no próximo ciclo.
+Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C11 e a análise de Q10 avançam enquanto S02 aguarda recursos. O gate de licenças segue bloqueante na entrega e exige inventário do artefato efetivamente distribuído.
 
 | ID | Dependências | Sessão responsável | Estado | Aceite e saída | Verificação | Corte |
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
-| S02 P0 | S00 | A5 | bloqueada · [evidência parcial integrada](infra/s02-sepolia.md) em `170ba21`; signer/faucet e host pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
-| C10 P0 | S01 | A2 | consolidação da correção recuperada · `ctx_ee44a19fa73c`; 14/14 na cópia de A1 | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
-| C11 P0 | C10 | A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
+| S02 P0 | S00 | A5 | [ensaio local verificado](infra/s02-sepolia.md); signer/faucet e host pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
+| C10 P0 | S01 | A2 | integrado · `fb0f6d3`; formato e Foundry 15/15 na integração | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
+| C11 P0 | C10 | A2 | em execução · `ctx_6dc71afdebb1` | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
-| B10 P0 | S01/S02 | A3 | revisão offline · `60acd9b`, `ctx_c009dc362c11`; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
+| B10 P0 | S01/S02 | A3 | offline integrado · `c1784b8`; typecheck, build e duas execuções API 3/3; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
 | B11 P0 | C11/B10 | A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
 | U10 P0 | S01 | A4 | pronta para handoff manual | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
@@ -23,7 +23,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
 | U11 P0 | B12/U10 | A4 | TODO | preço por parcela, duas partes, ações e histórico; sinalizar sem reserva | `npm run test:e2e` | N |
 | I20 P0 | C22/B13/U11 | A1 | TODO | fluxo completo e revogação não liquidam parcialmente; acessível em testnet | `npm run test:e2e` + suíte contracts | N |
-| Q10 P0 | S01 contínua | A5 | investigação retomada · `ctx_b9c442390285`; CI de baseline com licenses vermelho | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
+| Q10 P0 | S01 contínua | A5 | [diagnóstico integrado](infra/q10-ci-distribuicao.md) em `2d83a02`; gate vermelho; candidato local em avaliação · `ctx_89cbd076a388` | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
 | Q11 P0 | I10/I20 | A5 | TODO | duas sessões não interferem; limite de gas, RPC lento e refresh tratados | `npm run test:e2e` | N |
 | Q12 P0 | I20 | A5 | TODO | revisão independente dos invariantes; falhas críticas fechadas | `forge test --root contracts` | N |
 | P10 P1 | I20 | A2 | TODO | ativo/candidato no mesmo contexto; preview sequencial de todas as pernas | `forge test --root contracts --match-contract PolicyComparisonTest` | G3 |
