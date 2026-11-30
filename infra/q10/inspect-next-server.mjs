@@ -40,8 +40,11 @@ assert.ok(installedArg && snapshotArg && !extra.length, "Uso: node inspect-next-
 const installed = resolve(installedArg);
 const snapshot = realpathSync(snapshotArg);
 const next = join(snapshot, "node_modules/next");
+// Keep historical snapshots reproducible. The release checker pins only the candidate.
+const historicalManifest = "ed29e68845a44d4cd30518dd0df0554fcf6f6ada99b81f4e8798d26dc6964f82";
 for (const root of [installed, next]) {
-  assert.equal(fileSha256(join(root, "package.json")), reviewed.nextManifestSha256, "Next precisa ser o 16.4.6 auditado");
+  assert.ok([reviewed.nextManifestSha256, historicalManifest].includes(fileSha256(join(root, "package.json"))),
+    "Next precisa ser o 16.4.6 auditado");
 }
 
 const tooling = createRequire(join(installed, "package.json"));

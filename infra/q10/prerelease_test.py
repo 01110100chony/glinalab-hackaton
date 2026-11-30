@@ -160,7 +160,7 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertEqual(set(report["phases"].values()), {"failed", "skipped"})
         self.assertNotIn("private stderr", printed.getvalue())
 
-    def test_lockfile_and_physical_fail_independently(self):
+    def test_lockfile_and_physical_fail_independently_and_materialization_gates_install(self):
         from unittest.mock import patch
         from prerelease import prerelease, sha256
 
@@ -168,7 +168,7 @@ class RuntimeArchiveTest(unittest.TestCase):
         checkout = self.root / "checkout"
         checkout.mkdir()
 
-        for failed_gate in ("lockfile", "physical"):
+        for failed_gate in ("lockfile", "physical", "materialize"):
             with self.subTest(gate=failed_gate):
                 output = self.root / failed_gate
 
@@ -193,6 +193,14 @@ class RuntimeArchiveTest(unittest.TestCase):
                                 info = tarfile.TarInfo(file)
                                 info.size = 2
                                 tar.addfile(info, io.BytesIO(b"{}"))
+                    elif name == "materialize":
+                        self.assertEqual(args, ["python3", "-B", "scripts/materialize-next.py"])
+                        if failed_gate != name:
+                            archive = cwd / "vendor" / "next-16.4.6-no-sharp.tar"
+                            archive.parent.mkdir()
+                            archive.write_bytes(b"verified Next distribution")
+                    elif name == "install":
+                        self.assertTrue((cwd / "vendor" / "next-16.4.6-no-sharp.tar").is_file())
                     elif name == "stage":
                         target = Path(args[-1])
                         target.mkdir()
@@ -221,6 +229,13 @@ class RuntimeArchiveTest(unittest.TestCase):
                 self.assertFalse(report["eligible"])
                 self.assertNotIn("sourceStep", report)
                 self.assertEqual(report["phases"][failed_gate], "failed")
+                if failed_gate == "materialize":
+                    self.assertEqual(report["phases"]["install"], "skipped")
+                    self.assertEqual(report["phases"]["physical"], "skipped")
+                    self.assertNotIn("nextDistributionSha256", report)
+                    continue
+                self.assertEqual(report["phases"]["materialize"], "passed")
+                self.assertEqual(report["nextDistributionSha256"], sha256(output / "src/vendor/next-16.4.6-no-sharp.tar"))
                 self.assertEqual(report["phases"]["physical" if failed_gate == "lockfile" else "lockfile"], "passed")
                 self.assertEqual(report["phases"]["smoke"], "passed")
                 self.assertEqual(report["phases"]["memory"], "passed")

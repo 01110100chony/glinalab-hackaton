@@ -6,9 +6,10 @@ A operação usa A1/A2/A3/A5 no Orca e A4 no Antigravity oficial sob operação 
 
 ## Bootstrap local
 
-Use Node 24.14.1, npm 11.11.0, Python 3 para o checker de fixtures e Foundry 1.10.1 no PATH. Foundry instala solc 0.8.39 no primeiro build.
+Use Node 24.14.1, npm 11.11.0, Python 3.12 ou posterior e Foundry 1.10.1 no PATH. O materializador verifica a origem do Next e gera o pacote em `vendor/` antes de `npm ci`. Foundry instala solc 0.8.39 no primeiro build.
 
 ```sh
+python -B scripts/materialize-next.py
 npm ci
 npm run lint
 npm run typecheck

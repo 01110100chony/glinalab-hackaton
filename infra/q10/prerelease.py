@@ -15,7 +15,7 @@ import tarfile
 NODE_IMAGE = "node@sha256:e484ae3f1e3c378021c967fd42254f343c302a9263e412280eac32bf5bca7008"
 LIMIT = 512 * 1024 * 1024
 SMOKE = {"health": 200, "index": 200, "staticChunk": 200, "lease": 201, "afterRestart": 503}
-PHASES = ("source", "lockfile", "install", "build", "stage", "archive", "physical", "smoke", "memory")
+PHASES = ("source", "lockfile", "materialize", "install", "build", "stage", "archive", "physical", "smoke", "memory")
 CONTROL = Path(__file__).resolve().parents[2]
 SENSITIVE = re.compile(r"(?i)(?:^|/)(?:\.git|\.npmrc|\.env(?:\.[^/]+)?|[^/]+\.(?:map|pem|key|pfx|p12|keystore|sqlite(?:-(?:wal|shm|journal))?))(?:/|$)")
 SHA256 = re.compile(r"[a-f0-9]{64}")
@@ -236,6 +236,10 @@ def prerelease(candidate, checkout, output):
         del report["sourceStep"]
 
         phase("lockfile", ["npm", "run", "licenses:check"])
+        active = "materialize"
+        if not phase(active, ["python3", "-B", "scripts/materialize-next.py"]):
+            return report
+        report["nextDistributionSha256"] = sha256(src / "vendor" / "next-16.4.6-no-sharp.tar")
         active = "install"
         if not phase(active, ["npm", "ci", "--no-audit", "--no-fund"]):
             return report

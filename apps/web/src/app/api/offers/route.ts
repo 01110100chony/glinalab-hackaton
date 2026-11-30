@@ -1,4 +1,4 @@
-import { defaultDemoHttp } from "../../../../../../packages/server/src/session/demo-http.ts";
+import { defaultMarketHost } from "../../../../../../packages/server/src/market/market-host.ts";
 
 export const runtime = "nodejs";
-export const GET = defaultDemoHttp.getOffers;
+export const GET = defaultMarketHost.http.getOffers;
