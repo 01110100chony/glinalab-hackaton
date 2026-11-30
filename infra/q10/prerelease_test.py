@@ -117,8 +117,16 @@ class RuntimeArchiveTest(unittest.TestCase):
         with patch.object(Path, "read_bytes", read_bytes):
             evidence = attribution_evidence(self.root)["byteMatches"]
             self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": True, "nextServerNotices": True})
-            write(str(bundle.parent.relative_to(self.root)) + "/extra.js")
+            bundle.write_bytes(b"different")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertFalse(evidence["nextServerBundles"])
+            self.assertTrue(evidence["nextServerNotices"])
+            bundle.write_bytes(b"fixture")
             notice.write_bytes(b"different")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertTrue(evidence["nextServerBundles"])
+            self.assertFalse(evidence["nextServerNotices"])
+            write(str(bundle.parent.relative_to(self.root)) + "/extra.js")
             marker.write_bytes(b"unexpected")
             evidence = attribution_evidence(self.root)["byteMatches"]
             self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": False, "nextServerNotices": False})
