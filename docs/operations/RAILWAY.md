@@ -44,14 +44,15 @@ Após o aceite de S02, publique a configuração somente no runtime aprovado. Fi
 |---|---|
 | `LAPLACE_G1_MODE` | `real` após aprovação da configuração e do signer |
 | `LAPLACE_G1_CONFIG_PATH` | Caminho absoluto do JSON privado do operador |
+| `LAPLACE_G1_SIGNERS_PATH` | Caminho absoluto do arquivo privado montado somente no runtime. Em Linux use 0400 ou 0600. |
 | `LAPLACE_G1_RPC_URL` | Endpoint HTTPS de Sepolia no cofre da plataforma, sem credenciais na autoridade da URL nem redirecionamentos |
 | `LAPLACE_SQLITE_PATH` | Caminho absoluto do arquivo existente, filho direto de `/data` |
 
 O JSON privado tem `schemaVersion: "1"`, `catalogPath`, `manifestPath`, `manifestSha256`, `volumeId` e `limits`. Os paths são absolutos, o digest SHA-256 tem 64 dígitos hexadecimais e `volumeId` tem 16 a 80 caracteres base64url. Em `limits`, use strings decimais para `maxGas`, `maxFeePerGas`, `maxPriorityFeePerGas`, `maxCostWei` e `maxAmountAtoms`. `maxActions` e `windowMs` são inteiros positivos seguros. Use somente os tetos aprovados para a instância. [Manifesto G1](../interfaces-v1.md#manifesto-de-implantação-g1)
 
-Na composição confiável do serviço, conecte as rotas G1 e o reconciliador à mesma instância de `createG1Host`. Injete um `G1SignerProvider` que resolve cada `keyRef` para o remetente dedicado do catálogo sem assinar na inicialização. O envio usa o envelope validado e um transporte com prazo finito e sem repetição automática. A composição padrão do repositório ainda carece de provider. Com `LAPLACE_G1_MODE=real`, ela retorna HTTP 503 sem emitir lease nem criar SQLite. [Composição G1](../../packages/server/src/session/g1-host.ts)
+O host verifica o arquivo privado com schemaVersion `"1"` e mapa `signers` indexado pela referência opaca do catálogo. Cada valor é uma chave de demonstração Sepolia no formato hexadecimal de 32 bytes. Provisione apenas o remetente dedicado. Restrinja o arquivo regular ao usuário do processo, preservando o segredo fora do Git, imagem e logs. O bootstrap valida endereço e saldo disponível antes de liberar o lease. O transporte de envio tem timeout e uma tentativa. [Provider G1](../../packages/server/src/session/g1-signer-provider.ts)
 
-Agende `reconcileOnce()` no runtime após a ativação. Cada chamada percorre uma página de até cinco pendências por padrão. O cursor recomeça após o fim da varredura ou um restart. Use `host.status()` e os contadores da reconciliação para diagnóstico interno. Preserve `CREATED` para investigação e aguarde prova canônica nos casos `SIGNED` e `UNKNOWN`. Após restart, confira o mesmo banco, o status privado e a continuidade da reconciliação antes do smoke I10. Registre resultados sanitizados por SHA.
+A instrumentação do Next em Node inicia o reconciliador em modo real. Uma réplica e um único processo Node mantêm uma página de até cinco pendências por ciclo com 15 segundos entre ciclos. O bloqueio de bootstrap suspende o agendamento até reiniciar. O SQLite preserva as pendências; `CREATED` exige investigação e `SIGNED` ou `UNKNOWN` aguardam prova canônica. Confira a identidade do volume e o progresso após reinício antes de I10. O ensaio em Anvil fez um envio e um segundo processo reconciliou o recibo a partir do mesmo banco. [Scheduler](../../packages/server/src/session/g1-scheduler.ts)
 
 ## Solicitação única ao proprietário para o ensaio G1
 

@@ -44,6 +44,10 @@ jobs:
       - run: forge fmt --root contracts --check
       - run: forge test --root contracts
       - run: node scripts/generate-transfer-abis.mjs --check
+      - name: Verify G1 reconciliation on loopback Anvil
+        env:
+          LAPLACE_G1_ANVIL_ARTIFACT_ROOT: contracts/out
+        run: node --test tests/unit/b11-g1-host-anvil.test.ts
       - name: Verify I20 on loopback Anvil
         env:
           LAPLACE_ANVIL_ARTIFACT_ROOT: contracts/out
