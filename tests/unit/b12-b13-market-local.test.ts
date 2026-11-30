@@ -10,10 +10,12 @@ import {
 } from "viem";
 import type { Abi, AbiEvent, Address, Hex } from "viem";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
-import { restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
+import { policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { createLocalMarketAdapter } from "../../packages/chain/src/market-local.ts";
 import type { LocalMarketBinding } from "../../packages/chain/src/market-local.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
+import { createDemoHttp } from "../../packages/server/src/session/demo-http.ts";
+import { localMarketCookie } from "../../packages/server/src/market/market-http.ts";
 import { createLocalMarketRuntime } from "../../packages/server/src/market/market-runtime.ts";
 
 const abi = marketAbi as Abi;
@@ -25,6 +27,7 @@ const eur = address(2);
 const usd = address(3);
 const buyer = address(4);
 const treasury = address(5);
+const registry = address(6);
 const codeHash = keccak256(code);
 const policy = { configHash: hash(8), activationEpoch: 1n };
 const expectedPolicy = { configHash: policy.configHash, activationEpoch: "1" };
@@ -57,7 +60,7 @@ async function setup(t: TestContext) {
   const predicted = keccak256(bytes);
   const binding: LocalMarketBinding = {
     chainId: "31337", instanceId: "local-market", manifestHash: hash(7), deploymentBlock: 41n,
-    market: { address: market, codeHash }, tokens: { EURf: { address: eur, codeHash }, USDf: { address: usd, codeHash } },
+    market: { address: market, codeHash }, policyRegistry: { address: registry, codeHash }, tokens: { EURf: { address: eur, codeHash }, USDf: { address: usd, codeHash } },
     actors: { buyer, seller }, treasury,
   };
   const offer = {
@@ -69,7 +72,8 @@ async function setup(t: TestContext) {
   let stage = 0;
   let sendCount = 0;
   let available = false;
-  let reorg = false;
+  let changedBlock: bigint | undefined;
+  let packed = false;
   let chainId = "0x7a69";
   let denied: string | undefined;
   let wrongCalldata = false;
@@ -98,7 +102,7 @@ async function setup(t: TestContext) {
           const number = params?.[0] === "latest" ? 44n : BigInt(String(params?.[0]));
           return {
             number: quantity(number), timestamp: "0x78",
-            hash: number === 43n && reorg ? hash(143) : hash(Number(number)), parentHash: hash(Number(number - 1n)),
+            hash: number === changedBlock ? hash(Number(number + 100n)) : hash(Number(number)), parentHash: hash(Number(number - 1n)),
             transactions: number === 44n && available ? [predicted] : [],
           };
         }
@@ -106,7 +110,9 @@ async function setup(t: TestContext) {
           assert.deepEqual(params, [seller, params?.[1]]);
           return "0x0";
         case "eth_getLogs": {
-          const logs = [
+          const logs = packed ? Array.from({ length: 24 }, (_, n) => ({
+            ...event("OfferCreated", { offerId: BigInt(n + 1), seller }, 44n, hash(200 + n)), logIndex: quantity(BigInt(n)),
+          })).reverse() : [
             event("OfferCreated", { offerId: 1n, seller }, 42n),
             event("ProposalCreated", { offerId: 1n, proposalId: 2n, buyer }, 43n),
             event("TradeSettled", {
@@ -131,13 +137,15 @@ async function setup(t: TestContext) {
           assert.ok(point.blockHash);
           assert.equal(point.requireCanonical, true);
           const call = params?.[0] as { to: Address; from?: Address; data: Hex };
-          const targetAbi = call.to === market ? abi : restrictedCurrencyAbi;
+          const targetAbi = call.to === market ? abi : call.to === registry ? policyRegistryAbi : restrictedCurrencyAbi;
           const { functionName, args } = decodeFunctionData({ abi: targetAbi, data: call.data });
           let result: unknown;
           switch (functionName) {
             case "baseToken": result = eur; break;
             case "quoteToken": result = usd; break;
             case "treasury": result = treasury; break;
+            case "policyRegistry": result = registry; break;
+            case "activePolicy": result = policy; break;
             case "createOffer": assert.equal(call.from, seller); result = 1n; break;
             case "createProposal": assert.equal(call.from, buyer); result = 2n; break;
             case "acceptProposal":
@@ -147,7 +155,7 @@ async function setup(t: TestContext) {
                 code: 3, data: encodeErrorResult({ abi, errorName: denied, args: [0, 0n, 101n] }),
               });
               return "0x";
-            case "getOffer": assert.deepEqual(args, [1n]); result = offer; break;
+            case "getOffer": result = { ...offer, id: packed ? args?.[0] : 1n }; break;
             case "offerStatus": result = stage >= 3 ? 1 : 0; break;
             case "getProposal": assert.deepEqual(args, [1n, 2n]); result = proposal; break;
             case "proposalStatus": result = stage >= 3 ? 3 : 0; break;
@@ -165,7 +173,7 @@ async function setup(t: TestContext) {
     },
   }, { retryCount: 0 });
   const config: Parameters<typeof createLocalMarketRuntime>[0] = {
-    databasePath, binding, c21Abi: abi, transport,
+    databasePath, binding, transport,
     limits: { maxCostWei: 400_000n, maxGas: 50_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 2n },
     prepare: async () => bytes,
     submit: async (supplied) => {
@@ -179,7 +187,7 @@ async function setup(t: TestContext) {
   return {
     config, calls, predicted, sent: () => sendCount,
     stage: (value: number) => { stage = value; }, deny: (value?: string) => { denied = value; },
-    include: () => { available = true; }, fork: () => { reorg = true; },
+    include: () => { available = true; }, fork: (block = 43n) => { changedBlock = block; }, pack: () => { packed = true; },
     revert: () => { receiptStatus = "0x0"; },
     wrongMetadata: (value: boolean) => { wrongCalldata = value; }, wrongChain: () => { chainId = "0xaa36a7"; },
   };
@@ -189,7 +197,7 @@ test("C21 book and acceptance share the fixture deployment, price memory, terms 
   const fixture = await setup(t);
   const { config, predicted } = fixture;
   const runtime = createLocalMarketRuntime(config);
-  const adapter = createLocalMarketAdapter(config.transport, abi, config.binding);
+  const adapter = createLocalMarketAdapter(config.transport, config.binding);
   const session = await runtime.issue();
   assert.ok(session);
   const { buyer, seller } = session.tokens;
@@ -202,7 +210,7 @@ test("C21 book and acceptance share the fixture deployment, price memory, terms 
   fixture.stage(1);
   assert.equal((await adapter.preflight(propose, "buyer")).ok, true);
   fixture.stage(2);
-  const book = await runtime.read(seller, 41n, 43n);
+  const book = await runtime.read(seller, undefined, { from: 41n, to: 43n });
   assert.ok(book.ok);
   assert.equal(book.snapshot.blockHash, hash(43));
   assert.equal(book.offers[0].state, "OPEN");
@@ -249,7 +257,7 @@ test("C21 book and acceptance share the fixture deployment, price memory, terms 
   assert.deepEqual(reopened.getTransaction(seller, predicted)?.receipt, {
     origin: "receipt", blockHash: hash(44), blockNumber: "44", status: "success",
   });
-  const history = await reopened.read(buyer, 41n, 44n);
+  const history = await reopened.read(buyer, undefined, { from: 41n, to: 44n });
   assert.ok(history.ok);
   assert.equal(history.history[2].event, "TradeSettled");
   assert.equal(history.offers[0].state, "SETTLED");
@@ -258,12 +266,12 @@ test("C21 book and acceptance share the fixture deployment, price memory, terms 
   assert.equal(await reopened.issue(), null);
 
   fixture.fork();
-  assert.deepEqual(await reopened.read(buyer, 41n, 44n), { ok: false, code: "SNAPSHOT_UNAVAILABLE" });
+  assert.deepEqual(await reopened.read(buyer, undefined, { from: 41n, to: 44n }), { ok: false, code: "SNAPSHOT_UNAVAILABLE" });
 });
 
 test("uses the C21 ABI and fixed Market spender or actor for every v1 write", async (t) => {
   const { config, wrongChain } = await setup(t);
-  const adapter = createLocalMarketAdapter(config.transport, abi, config.binding);
+  const adapter = createLocalMarketAdapter(config.transport, config.binding);
   const ids = { offerId: "1", proposalId: "2" };
   for (const [input, actor, functionName] of [
     [createOffer, "seller", "createOffer"],
@@ -307,4 +315,39 @@ test("an expired Market lease preserves UNKNOWN until a canonical revert", async
   assert.equal(terminal.kind, "recorded");
   assert.equal("action" in terminal && terminal.action.status, "MINED_REVERT");
   assert.equal(sent(), 1);
+});
+
+test("HTTP pages a dense block, pins the policy snapshot, and rejects a cursor from another capability or fork", async (t) => {
+  const { config, pack, fork } = await setup(t);
+  const runtime = createLocalMarketRuntime(config);
+  const session = await runtime.issue();
+  assert.ok(session);
+  const http = createDemoHttp({ market: { runtime, cursorKey: new Uint8Array(32).fill(9) } });
+  const cookie = (actor: "buyer" | "seller") => localMarketCookie(session.tokens[actor], session.expiresAt).split(";")[0];
+  const read = (actor: "buyer" | "seller", query = "") => http.getOffers(new Request("https://market.test/api/offers" + query, {
+    headers: { cookie: cookie(actor) },
+  }));
+  pack();
+  const first = await read("seller");
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("Cache-Control"), "no-store");
+  const page = await first.json();
+  assert.equal(page.schemaVersion, "1");
+  assert.deepEqual(page.policyRef, expectedPolicy);
+  assert.equal(page.snapshot.blockNumber, "44");
+  assert.equal(page.history.length, 20);
+  assert.deepEqual(page.history.map((log: { logIndex: string }) => log.logIndex), Array.from({ length: 20 }, (_, i) => String(i)));
+  const query = "?cursor=" + encodeURIComponent(page.nextCursor);
+  assert.equal((await read("buyer", query)).status, 400);
+  assert.equal((await read("seller", query + "&blockNumber=44")).status, 400);
+  const rest = await read("seller", query);
+  assert.equal(rest.status, 200);
+  const other = await rest.json();
+  assert.deepEqual(other.snapshot, page.snapshot);
+  assert.deepEqual(other.history.map((log: { logIndex: string }) => log.logIndex), ["20", "21", "22", "23"]);
+  assert.equal(other.nextCursor, null);
+  fork(44n);
+  const changed = await read("seller", query);
+  assert.equal(changed.status, 503);
+  assert.equal((await changed.json()).code, "SNAPSHOT_UNAVAILABLE");
 });

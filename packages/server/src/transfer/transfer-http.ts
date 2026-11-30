@@ -25,6 +25,7 @@ type Config = Readonly<{
   verifiedManifest: Manifest;
   executionFor: (binding: Binding) => Dependencies;
   receiptTransport?: Parameters<typeof createTransferReconciler>[1];
+  assertStorage?: () => void;
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -122,6 +123,7 @@ export function createTransferHttp(config?: Config) {
   const databasePath = config?.databasePath;
   const executionFor = config?.executionFor;
   const receiptTransport = config?.receiptTransport;
+  const assertStorage = config?.assertStorage;
   if (config) {
     try {
       bindings = configuredBindings(config.verifiedManifest);
@@ -138,6 +140,7 @@ export function createTransferHttp(config?: Config) {
     if (!token) return error(...errors.missing);
     if (!databasePath || !bindings || !executionFor) return error(...errors.snapshot);
     try {
+      assertStorage?.();
       const lease = resolveActiveLease(databasePath, token);
       if (!lease) return error(...errors.missing);
       if (lease.kind !== "real") return error(...errors.forbidden);
@@ -162,6 +165,7 @@ export function createTransferHttp(config?: Config) {
       if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 25) {
         throw new Error("Invalid reconciliation bounds");
       }
+      assertStorage?.();
       const store = openTransferActionStore(databasePath);
       try {
         const reconcile = createTransferReconciler(store, receiptTransport);

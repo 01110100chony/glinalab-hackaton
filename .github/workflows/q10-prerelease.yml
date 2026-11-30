@@ -31,6 +31,12 @@ jobs:
         with:
           node-version: 24.14.1
           package-manager-cache: false
+      - name: Ensure pinned npm
+        shell: bash
+        run: |
+          if [[ "$(npm --version)" != "11.11.0" ]]; then
+            npm install --global npm@11.11.0 --no-audit --no-fund
+          fi
       - name: Verify the extracted Linux tar
         shell: bash
         run: python3 -B infra/q10/prerelease.py "$CANDIDATE_SHA" "$RUNNER_TEMP/q10-prerelease" "$GITHUB_WORKSPACE/candidate"

@@ -142,6 +142,8 @@ export function openTransferActionStore(path: string) {
 
   return {
     close: () => database.close(),
+    // BEGIN IMMEDIATE checks that SQLite can begin a writer transaction.
+    assertWritable: () => atomic(database, () => undefined),
 
     /** Reads a scoped idempotency result before the executor calls preflight. */
     lookupReservation({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }) {
