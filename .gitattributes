@@ -1,1 +1,2 @@
 contracts/**/*.sol text eol=lf
+infra/q10/notices/** -text whitespace=cr-at-eol,-blank-at-eof

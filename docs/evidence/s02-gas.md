@@ -37,3 +37,16 @@ No bloco Sepolia `12242111` (`0x457781341028e80e7744883764a76100f72317c05df2d9f7
 - A2 e A1 reproduziram `out of gas` na 15ª chamada do `eth_simulateV1` do Anvil, com validação ativa. As 14 chamadas anteriores passaram. A1 repetiu a criação em bloco simulado separado, sem explicitar a flag `--enable-tx-gas-limit` e com 45 milhões no campo `gas` em ensaios distintos. A falha do simulador persistiu.
 - A1 executou as 14 operações de preparação em uma instância descartável Anvil, chain ID **31337**, em loopback. O `eth_estimateGas` sobre o estado local retornou **27.225.355** para a criação do Market. A transação local produziu recibo de sucesso, consumiu **27.225.355** e deixou bytecode no endereço esperado. A divergência observada está na rota de simulação em lote desse ensaio. A causa interna do simulador permanece em aberto.
 - O Market tem 20.105 bytes de initcode com argumentos e 17.376 bytes de runtime. A estimativa de criação da Sepolia continua obrigatória após deploy das dependências, com bytecode, argumentos, nonces, estado, preço e limites reais. Nenhuma transação foi enviada a Sepolia neste ensaio. O protocolo de metering multidimensional detalha os limites de execução e de estado. [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) · [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825)
+
+## Preflights independentes de G1 em Sepolia
+
+A1 atualizou o plano do `BootstrapProbe` pela RPC PublicNode. A estimativa continua em **823.296** unidades, nonce 0, teto 1.029.120, tarifa máxima de 18 wei por gás e teto de custo de 18.524.160 wei. O plano usa o artefato de `07f1074`, contrato sem argumentos, valor zero e assinatura manual do proprietário.
+
+A1 também usou os artefatos de C10/C11 e o tuple da fixture `policy-v1.json` para estimar separadamente as criações abaixo. As duas chamadas tiveram bloco canônico fixado `12242205` (`0x617e57c4a8b73fcd973b28a0cc5cba154ad19858144c4b9d77c89bf7ea881f8a`), tarifa máxima de 18 wei por gás e prioridade de 2 wei. O administrador e o proponente do cenário estimado usam o endereço público autorizado. O saldo observado foi de 0,2325 SepETH.
+
+| Contrato | Estimativa RPC | Limite com margem | Custo máximo em wei |
+|---|---:|---:|---:|
+| EligibilityRegistry | 4.464.117 | 5.580.147 | 100.442.646 |
+| PolicyRegistry | 5.072.825 | 6.341.032 | 114.138.576 |
+
+Os registros usam `eth_estimateGas` sobre criações independentes a partir do mesmo bloco e hash rechecado. Antes de assinar, reestime a transação específica com nonce e taxas atualizadas. O token depende dos registries implantados e vinculados aos grupos reais do cenário. O Market não faz parte desta validação de G1. Nenhuma transação em Sepolia foi assinada ou enviada por A1.
