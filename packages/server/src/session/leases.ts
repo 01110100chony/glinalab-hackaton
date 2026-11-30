@@ -136,7 +136,11 @@ export function openLeaseStore(path: string) {
     const usedInstance = findInstance.get(chainId, instanceId);
     const usedAddress = exclusive.some((address) => findAddress.get(chainId, address));
     const usedController = [...controllers].some((address) => findAddress.get(chainId, address)?.is_controller === 0);
-    if (usedInstance || usedAddress || usedController) {
+    const hasMarkets = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'demo_market_real_addresses'").get();
+    const findMarket = hasMarkets && database.prepare("SELECT is_controller FROM demo_market_real_addresses WHERE chain_id = ? AND address = ?");
+    const usedByMarket = findMarket && (exclusive.some((address) => findMarket.get(chainId, address)) ||
+      [...controllers].some((address) => findMarket.get(chainId, address)?.is_controller === 0));
+    if (usedInstance || usedAddress || usedController || usedByMarket) {
       return null;
     }
 

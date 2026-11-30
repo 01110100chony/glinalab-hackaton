@@ -6,7 +6,7 @@ import {
 } from "viem";
 import type { Abi, AbiEvent, Address, Hex, Transport } from "viem";
 import { marketAbi } from "./abi/market.ts";
-import { policyRegistryAbi, restrictedCurrencyAbi } from "./abi/transfer.ts";
+import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "./abi/transfer.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market adapter is server-only");
 
@@ -24,6 +24,15 @@ export type LocalMarketBinding = Readonly<{
   actors: Readonly<Record<MarketActor, Address>>;
   treasury: Address;
 }>;
+export type SepoliaMarketBinding = Omit<LocalMarketBinding, "chainId"> & Readonly<{
+  chainId: "11155111";
+  deploymentBlockHash: Hex;
+  eligibilityRegistry: Target;
+  controllers: Readonly<{ administrator: Address; proposer: Address }>;
+  groups: Readonly<Record<MarketActor | "treasury", Hex>>;
+  expectedPolicy: PolicyRefJson;
+}>;
+export type MarketBinding = LocalMarketBinding | SepoliaMarketBinding;
 export type MarketPosition = Readonly<{ blockNumber: bigint; logIndex: number }>;
 export type MarketCursor = Readonly<{ blockNumber: bigint; blockHash: Hex; position: MarketPosition }>;
 const pageSize = 20;
@@ -70,13 +79,14 @@ function jsonValue(value: unknown): unknown {
 }
 const unavailable = () => new Error("Local Market snapshot unavailable");
 
-export function createLocalMarketAdapter(transport: Transport, input: LocalMarketBinding) {
+export function createLocalMarketAdapter(transport: Transport, input: MarketBinding) {
   const binding = structuredClone(input);
   const abi: Abi = marketAbi;
   const assets = [binding.tokens.EURf, binding.tokens.USDf];
-  const contracts = [binding.market, binding.policyRegistry, ...assets];
+  const real = binding.chainId === "11155111" ? binding : undefined;
+  const contracts = [binding.market, binding.policyRegistry, ...assets, ...(real ? [real.eligibilityRegistry] : [])];
   const resources = [...contracts.map(({ address }) => address), ...Object.values(binding.actors), binding.treasury];
-  if (binding.chainId !== "31337" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(binding.instanceId) ||
+  if ((binding.chainId !== "31337" && !real) || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(binding.instanceId) ||
       !hashPattern.test(binding.manifestHash) || binding.deploymentBlock < 0n ||
       resources.some((address) => !addressPattern.test(address)) ||
       new Set(resources.map((address) => address.toLowerCase())).size !== resources.length ||
@@ -85,6 +95,12 @@ export function createLocalMarketAdapter(transport: Transport, input: LocalMarke
   const marketEvents = abi.filter((item): item is AbiEvent => item.type === "event" && eventNames.has(item.name));
   if (marketEvents.length !== eventNames.size || new Set(marketEvents.map(({ name }) => name)).size !== eventNames.size) throw unavailable();
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+
+  async function checkBoundSeed() {
+    if (!real) return;
+    const block = await client.getBlock({ blockNumber: real.deploymentBlock });
+    if (block.number !== real.deploymentBlock || !hexEqual(block.hash, real.deploymentBlockHash)) throw unavailable();
+  }
 
   function plan(input: unknown, actor: MarketActor) {
     if (!isDemoAction(input) || input.action === "TRANSFER") return { ok: false as const, code: "INVALID_INPUT" as const };
@@ -118,7 +134,7 @@ export function createLocalMarketAdapter(transport: Transport, input: LocalMarke
   }
 
   async function snapshot(at?: bigint, expectedHash?: Hex) {
-    if (await client.getChainId() !== 31337) throw unavailable();
+    if (await client.getChainId() !== Number(binding.chainId)) throw unavailable();
     const block = await client.getBlock(at === undefined ? { blockTag: "latest" } : { blockNumber: at });
     if (block.number === null || block.number < binding.deploymentBlock || !block.hash ||
         (at !== undefined && block.number !== at) || (expectedHash && !hexEqual(block.hash, expectedHash))) throw unavailable();
@@ -136,9 +152,39 @@ export function createLocalMarketAdapter(transport: Transport, input: LocalMarke
     if (!hexEqual(base, binding.tokens.EURf.address) || !hexEqual(quote, binding.tokens.USDf.address) ||
         !hexEqual(treasury, binding.treasury) || !hexEqual(policyAddress, binding.policyRegistry.address) ||
         !hashPattern.test(active.configHash) || active.activationEpoch <= 0n) throw unavailable();
+    if (real) {
+      const registry = { abi: eligibilityRegistryAbi, address: real.eligibilityRegistry.address, ...pinned };
+      const policy = { abi: policyRegistryAbi, address: real.policyRegistry.address, ...pinned };
+      const [eligibility, administrator, proposer] = await Promise.all([
+        read("eligibilityRegistry"),
+        client.readContract({ ...registry, functionName: "administrator" }),
+        client.readContract({ ...policy, functionName: "proposer" }),
+        ...assets.map(async ({ address }, index) => {
+          const token = { abi: restrictedCurrencyAbi, address, ...pinned };
+          const [kind, decimals, supply, fixed, linkedRegistry, linkedPolicy] = await Promise.all([
+            client.readContract({ ...token, functionName: "asset" }),
+            client.readContract({ ...token, functionName: "decimals" }),
+            client.readContract({ ...token, functionName: "totalSupply" }),
+            client.readContract({ ...token, functionName: "fixedSupply" }),
+            client.readContract({ ...token, functionName: "eligibilityRegistry" }),
+            client.readContract({ ...token, functionName: "policyRegistry" }),
+          ]);
+          if (kind !== index || decimals !== 6 || supply === 0n || supply !== fixed ||
+              !hexEqual(linkedRegistry, registry.address) || !hexEqual(linkedPolicy, policy.address)) throw unavailable();
+        }),
+        ...(["seller", "buyer", "treasury"] as const).map(async (role) => {
+          const address = role === "treasury" ? real.treasury : real.actors[role];
+          const state = await client.readContract({ ...registry, functionName: "walletState", args: [address] });
+          if (state.epoch <= 0n || !hexEqual(state.groupId, real.groups[role])) throw unavailable();
+        }),
+      ]);
+      if (!hexEqual(eligibility, registry.address) || !hexEqual(administrator, real.controllers.administrator) ||
+          !hexEqual(proposer, real.controllers.proposer)) throw unavailable();
+    }
     const canonical = async () => {
       const current = await client.getBlock({ blockNumber: block.number });
       if (current.number !== block.number || !hexEqual(current.hash, block.hash)) throw unavailable();
+      if (real && block.number !== real.deploymentBlock) await checkBoundSeed();
     };
     return {
       read, pinned, canonical, height: block.number,
@@ -149,17 +195,51 @@ export function createLocalMarketAdapter(transport: Transport, input: LocalMarke
 
   return {
     plan,
+    checkBoundSeed,
     async verify() {
-      const point = await snapshot();
+      const point = await snapshot(real?.deploymentBlock, real?.deploymentBlockHash);
+      if (real) {
+        const child = await client.getBlock({ blockNumber: point.height + 1n });
+        if (child.number !== point.height + 1n || !child.hash || !hexEqual(child.parentHash, point.ref.blockHash) ||
+            !hexEqual(point.policyRef.configHash, real.expectedPolicy.configHash) ||
+            point.policyRef.activationEpoch !== real.expectedPolicy.activationEpoch) throw unavailable();
+      }
       await point.canonical();
     },
 
-    async preflight(input: unknown, actor: MarketActor) {
+    async preflight(input: unknown, actor: MarketActor, maxAmountAtoms?: bigint) {
       const call = plan(input, actor);
       if (!call.ok) return call;
       const point = await snapshot();
       const evidence = { origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref, policyRef: point.policyRef };
       try {
+        if (maxAmountAtoms !== undefined && isDemoAction(input) &&
+            ("amountAtoms" in input.args && BigInt(input.args.amountAtoms) > maxAmountAtoms ||
+             "baseAmountAtoms" in input.args && BigInt(input.args.baseAmountAtoms) > maxAmountAtoms)) {
+          await point.canonical();
+          return { ok: false as const, code: "NOT_AUTHORIZED" as const, ...evidence, contractError: "MARKET_AMOUNT_LIMIT" };
+        }
+        if (real && isDemoAction(input) && "offerId" in input.args) {
+          const offerId = BigInt(input.args.offerId);
+          const offer = tuple(await point.read("getOffer", [offerId]));
+          const proposal = "proposalId" in input.args ?
+            tuple(await point.read("getProposal", [offerId, BigInt(input.args.proposalId)])) : undefined;
+          if (offer.id !== offerId || !hexEqual(offer.seller, binding.actors.seller) ||
+              !hexEqual(offer.baseToken, binding.tokens.EURf.address) || !hexEqual(offer.quoteToken, binding.tokens.USDf.address) ||
+              (proposal && (proposal.offerId !== offerId || !hexEqual(proposal.buyer, binding.actors.buyer)))) {
+            await point.canonical();
+            return { ok: false as const, code: "NOT_AUTHORIZED" as const, ...evidence };
+          }
+          const exceeds = maxAmountAtoms !== undefined &&
+            ((input.action === "CREATE_PROPOSAL" || input.action === "ACCEPT_PROPOSAL") &&
+              BigInt(decimal(offer.baseAmountAtoms)) > maxAmountAtoms ||
+              input.action === "ACCEPT_PROPOSAL" && proposal !== undefined &&
+              BigInt(decimal(tuple(proposal.terms).totalBuyerAtoms)) > maxAmountAtoms);
+          if (exceeds) {
+            await point.canonical();
+            return { ok: false as const, code: "NOT_AUTHORIZED" as const, ...evidence, contractError: "MARKET_AMOUNT_LIMIT" };
+          }
+        }
         const result = await client.simulateContract({
           abi: call.abi, address: call.target, account: call.sender,
           functionName: call.functionName, args: call.args, ...point.pinned,

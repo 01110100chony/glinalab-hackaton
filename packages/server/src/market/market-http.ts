@@ -4,6 +4,7 @@ import type { ApiError, Hash32 } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
 import type { MarketCursor } from "../../../chain/src/market-local.ts";
 import { transactionHashPattern } from "../transfer/action-state.ts";
+import { isRecoveryRequest, recoveryOriginMatches } from "../transfer/recovery-http.ts";
 import type { createLocalMarketRuntime } from "./market-runtime.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
@@ -15,7 +16,7 @@ const uint64 = (1n << 64n) - 1n;
 const noStore = { "Cache-Control": "no-store" };
 
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
-type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array }>;
+type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array; recoveryOrigin?: string }>;
 type Code = ApiError["code"];
 
 function json(body: unknown, status = 200) {
@@ -45,6 +46,11 @@ function cookies(request: Request) {
 
 export function hasMarketCapability(request: Request) {
   return cookies(request).some((part) => part.startsWith(cookieName + "="));
+}
+
+export async function isMarketAction(request: Request) {
+  const input: unknown = await request.clone().json().catch(() => null);
+  return isDemoAction(input) ? input.action !== "TRANSFER" : hasMarketCapability(request);
 }
 
 function capability(request: Request) {
@@ -145,6 +151,10 @@ export function createMarketHttp(config?: Config) {
     },
 
     async postAction(request: Request) {
+      const recover = isRecoveryRequest(request);
+      if ((recover || runtime?.chainId === "11155111") && !recoveryOriginMatches(request, config?.recoveryOrigin)) {
+        return error(403, "DEMO_ACTION", "NOT_AUTHORIZED");
+      }
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");
       if (new URL(request.url).search || !isDemoAction(input) || input.action === "TRANSFER") {
@@ -153,7 +163,7 @@ export function createMarketHttp(config?: Config) {
       const { action } = input;
       if (!idempotencyKey?.trim() || idempotencyKey.length > 256) return error(400, action, "INVALID_INPUT");
       return withCapability(request, action, async (runtime, token) => {
-        const result = await runtime.execute(token, idempotencyKey, input);
+        const result = await runtime.execute(token, idempotencyKey, input, recover);
         if (!result) return error(503, action, "SNAPSHOT_UNAVAILABLE");
         if (!result.ok) {
           const requestId = "requestId" in result ? result.requestId : undefined;
@@ -178,6 +188,17 @@ export function createMarketHttp(config?: Config) {
         });
         return json({ requestId, status, ...(txHash ? { txHash } : {}) },
           status === "MINED_SUCCESS" || status === "MINED_REVERT" ? 200 : 202);
+      });
+    },
+
+    async getAttempt(request: Request) {
+      const key = request.headers.get("Idempotency-Key");
+      if (!key?.trim() || key.length > 256 || new URL(request.url).search) return error(400, "TRANSACTION_STATUS", "INVALID_INPUT");
+      return withCapability(request, "TRANSACTION_STATUS", (runtime, token) => {
+        const result = runtime.getAttempt(token, key);
+        return result ? json({ requestId: result.requestId, status: result.status,
+          ...(result.txHash ? { txHash: result.txHash } : {}), receipt: result.receipt }) :
+          error(404, "TRANSACTION_STATUS", "NOT_AUTHORIZED");
       });
     },
 

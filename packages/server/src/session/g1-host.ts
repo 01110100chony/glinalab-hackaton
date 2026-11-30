@@ -34,7 +34,7 @@ const volumeFile = ".lapllace-g1-volume";
 const hostBlocked = (code: BlockCode) => ({ status: "blocked" as const, code });
 const unavailableHttp = createDemoHttp({ g1: createG1Runtime({ mode: "unavailable", databasePath: "" }) });
 
-function bindVolume(rootPath: string, path: string, volumeId: string) {
+export function bindVolume(rootPath: string, path: string, volumeId: string) {
   if (!isAbsolute(rootPath) || !isAbsolute(path)) throw new Error("Absolute volume and database required");
   const root = resolve(rootPath);
   const databasePath = resolve(path);
@@ -55,7 +55,7 @@ function bindVolume(rootPath: string, path: string, volumeId: string) {
   } };
 }
 
-async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
+export async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
