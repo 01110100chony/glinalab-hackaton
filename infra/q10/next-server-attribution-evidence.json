@@ -636,6 +636,10 @@
   ],
   "notices": [
     {
+      "path": "adaptations/dataloader@d336bd1/LICENSE",
+      "sha256": "35a11da7e877009ddc57405844209908cfc567adda0ec1daf410368c9f5b0d01"
+    },
+    {
       "path": "adaptations/htmlescape@0527ca7/LICENSE",
       "sha256": "cdc92407a341221453152235dcdc0a9e102db9d535ef0cec9e3ca23a8143f90f"
     },
@@ -700,5 +704,14 @@
       "sha256": "7b38d6ebd7a6e0e6cb3f461b1d58911bd6557c7bcc13514c3d213522b37464ea"
     }
   ],
+  "scheduler": {
+    "nextSource": "packages/next/src/lib/scheduler.ts",
+    "nextSourceSha256": "d87e87b354c1b86247ce28807f64dc7d82e55943b43c1f75cd3f4e31be9fc26a",
+    "sourceMapMatches": 4,
+    "referencedCommit": "d336bd15282664e0be4b4a657cb796f09bafbc6b",
+    "referencedFile": "src/index.js",
+    "referencedFileSha256": "ec1053e3a3152d6820cace768772c5e5f454fca314a67a52fdd5b3ed5c115113",
+    "relationship": "attributed adaptation of the post-Promise scheduling pattern"
+  },
   "reviewStatus": "attributions-confirmed-for-listed-sources; next-server-gate-blocked"
 }

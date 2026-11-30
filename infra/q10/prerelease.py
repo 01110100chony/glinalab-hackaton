@@ -124,6 +124,11 @@ def prerelease(candidate, checkout, output):
     raw.mkdir(mode=0o700)
     for name in ("home", "tmp", "src"):
         (output / name).mkdir(mode=0o700)
+    # npm records config paths by source and rejects loading the same path twice.
+    user_config = output / "npm-user.conf"
+    global_config = output / "npm-global.conf"
+    for config in (user_config, global_config):
+        config.touch(mode=0o600, exist_ok=False)
     src = output / "src"
     phases = {name: "skipped" for name in PHASES}
     report = {"candidateSha": candidate, "target": "linux/x64", "phases": phases}
@@ -131,7 +136,7 @@ def prerelease(candidate, checkout, output):
         "PATH": os.environ["PATH"], "HOME": str(output / "home"), "TMPDIR": str(output / "tmp"),
         "LANG": "C.UTF-8", "CI": "true", "NEXT_TELEMETRY_DISABLED": "1",
         "npm_config_cache": str(output / "npm-cache"),
-        "npm_config_userconfig": os.devnull, "npm_config_globalconfig": os.devnull,
+        "npm_config_userconfig": str(user_config), "npm_config_globalconfig": str(global_config),
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
 
@@ -151,24 +156,27 @@ def prerelease(candidate, checkout, output):
     active = "source"
     try:
         phases[active] = "failed"
+        report["sourceStep"] = "platform"
         if platform.system() != "Linux" or platform.machine() != "x86_64":
             return report
-        if (not phase("source", ["git", "rev-parse", "HEAD"], cwd=checkout)
+        report["sourceStep"] = "checkout"
+        if (command("source", ["git", "rev-parse", "HEAD"], cwd=checkout) != 0
                 or (raw / "source.log").read_text().strip() != candidate):
-            phases["source"] = "failed"
             return report
-        phases["source"] = "failed"
-        if command("node", ["node", "-p", 'process.platform + "/" + process.arch + "/" + process.version']) != 0:
+        report["sourceStep"] = "node"
+        if (command("node", ["node", "-p", 'process.platform + "/" + process.arch + "/" + process.version']) != 0
+                or (raw / "node.log").read_text().strip() != "linux/x64/v24.14.1"):
             return report
-        if command("npm", ["npm", "--version"]) != 0:
-            return report
-        if ((raw / "node.log").read_text().strip() != "linux/x64/v24.14.1"
+        report["sourceStep"] = "npm"
+        if (command("npm", ["npm", "--version"]) != 0
                 or (raw / "npm.log").read_text().strip() != "11.11.0"):
             return report
         report.update(node="24.14.1", npm="11.11.0")
+        report["sourceStep"] = "git-archive"
         source_tar = output / "source.tar"
         if command("git-archive", ["git", "archive", "--format=tar", f"--output={source_tar}", candidate], cwd=checkout) != 0:
             return report
+        report["sourceStep"] = "archive-content"
         with tarfile.open(source_tar, "r:") as source:
             if source.pax_headers.get("comment") != candidate:
                 raise ValueError("archive commit mismatch")
@@ -176,6 +184,7 @@ def prerelease(candidate, checkout, output):
         report["sourceSha256"] = sha256(source_tar)
         report["lockfileSha256"] = sha256(src / "package-lock.json")
         phases["source"] = "passed"
+        del report["sourceStep"]
 
         phase("lockfile", ["npm", "run", "licenses:check"])
         active = "install"
