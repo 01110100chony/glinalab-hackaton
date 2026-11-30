@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { keccak256, toHex } from "viem";
+import { keccak256, padHex, toHex } from "viem";
 import { administrator, chainId, eligibility, planDigest, policy } from "./g1-register-groups-evidence.mjs";
 import { call, checkGroup, checkWallet, equalHex, rpcNumber, runCli, runPhase } from "./g1-register-groups.mjs";
 import { linkPhase } from "./g1-link-wallets-plan.mjs";
 import { finalizationCap, finalizePlan } from "./g1-finalize-plan.mjs";
+
+const systemAddress = "0xfffffffffffffffffffffffffffffffffffffffe";
+const transferTopic = keccak256(toHex("Transfer(address,address,uint256)"));
 
 async function proveToken(rpc, abi, token, block) {
   const read = (method, args) => call(rpc, abi, token.creation, method, block, args);
@@ -44,6 +47,16 @@ async function walletBalance(rpc, wallet, block) {
 }
 
 async function proveFunding(rpc, tx, receipt) {
+  // Sepolia's EIP-7708 log binds the native transfer to the reviewed envelope.
+  const [log] = receipt.logs ?? [];
+  const topics = [transferTopic, padHex(tx.from, { size: 32 }), padHex(tx.to, { size: 32 })];
+  if (receipt.logs?.length !== 1 || !equalHex(log.address, systemAddress) || log.removed === true ||
+    !equalHex(log.transactionHash, receipt.transactionHash) || !equalHex(log.blockHash, receipt.blockHash) ||
+    rpcNumber(log.blockNumber) !== rpcNumber(receipt.blockNumber) ||
+    log.topics?.length !== topics.length || !topics.every((topic, i) => equalHex(log.topics[i], topic)) ||
+    !equalHex(log.data, toHex(BigInt(tx.value), { size: 32 }))) {
+    throw new Error("Log nativo do funding diverge da transferência revisada.");
+  }
   const fundingBlock = await rpc("eth_getBlockByNumber", [receipt.blockNumber, false]);
   if (!equalHex(fundingBlock?.hash, receipt.blockHash) || !/^0x[0-9a-f]{64}$/i.test(fundingBlock?.parentHash)) {
     throw new Error("Bloco do funding ou hash do pai divergente.");
@@ -53,7 +66,7 @@ async function proveFunding(rpc, tx, receipt) {
   const [before, after] = await Promise.all([
     walletBalance(rpc, tx.to, previous), walletBalance(rpc, tx.to, current),
   ]);
-  if (receipt.logs?.length !== 0 || before !== 0n || after !== BigInt(tx.value)) {
+  if (before !== 0n || after !== BigInt(tx.value)) {
     throw new Error("Recibo ou saldo do funding diverge do valor e saldo inicial revisados.");
   }
   return { wallet: tx.to, valueWei: tx.value, previousBalanceWei: before.toString(), balanceWei: after.toString() };
