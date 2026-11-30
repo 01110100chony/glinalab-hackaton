@@ -4,24 +4,26 @@ import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { BaseError, createPublicClient, HttpRequestError, SocketClosedError, TimeoutError } from "viem";
 import type { Transport } from "viem";
 import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
-import type { LocalMarketBinding, MarketActor, MarketCursor } from "../../../chain/src/market-local.ts";
+import type { MarketBinding, MarketActor, MarketCursor } from "../../../chain/src/market-local.ts";
 import { verifySignedCall } from "../../../chain/src/transfer-envelope.ts";
 import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
 import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts";
 import { openLocalMarketStore } from "./market-store.ts";
+import type { MarketLimits } from "./market-store.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Local Market runtime is server-only");
 
 type Serialized = Parameters<typeof verifySignedCall>[0];
 type Config = Readonly<{
   databasePath: string;
-  binding: LocalMarketBinding;
+  binding: MarketBinding;
   transport: Transport;
-  // Local fixture providers delineate submission from preparation. Neither
-  // function is implemented or exported by this runtime.
-  prepare: (role: MarketActor, draft: TransferDraft) => Promise<Serialized>;
+  // A controller supplies preparation and submission as distinct operations.
+  prepare: (role: MarketActor, draft: TransferDraft, limits: TransferFeeLimits) => Promise<Serialized>;
   submit: (bytes: Serialized) => Promise<string>;
   limits: TransferFeeLimits;
+  capacity?: MarketLimits;
+  assertStorage?: () => void;
 }>;
 
 function unavailable(error: unknown) {
@@ -30,22 +32,35 @@ function unavailable(error: unknown) {
   return disconnected ? "RPC_UNAVAILABLE" as const : "SNAPSHOT_UNAVAILABLE" as const;
 }
 
-/** Local-only controller surface. Role is derived from a capability issued
- * here, never from DemoAction or a request parameter. No Next route calls it.
+/** Role is derived from an issued capability, never from DemoAction or a request parameter.
  */
-export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits }: Config) {
+export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage }: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
+  if (binding.chainId === "11155111" && (!capacity || !assertStorage)) throw new Error("Verified Market capacity required");
+  const openStore = (readOnly = false) => {
+    assertStorage?.();
+    return openLocalMarketStore(databasePath, binding, capacity, readOnly);
+  };
   const fees = Object.freeze({ ...limits });
   const adapter = createLocalMarketAdapter(transport, binding);
   const observe = createCallReceiptReader(transport, binding.chainId);
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
 
   return {
+    chainId: binding.chainId,
     cursorScope: `${binding.instanceId}:${binding.manifestHash}`,
+    checkStorage() {
+      const store = openStore();
+      try {
+        store.assertWritable();
+      } finally {
+        store.close();
+      }
+    },
 
     authorize(token: string) {
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore(true);
       try {
         return store.authorize(token);
       } finally {
@@ -54,10 +69,10 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
     },
 
     async preflight(token: string, input: unknown) {
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore(true);
       try {
         const actor = store.authorize(token);
-        return actor ? await adapter.preflight(input, actor) : { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        return actor ? await adapter.preflight(input, actor, capacity?.maxAmountAtoms) : { ok: false as const, code: "NOT_AUTHORIZED" as const };
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
       } finally {
@@ -67,7 +82,7 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
 
     async issue(ttlMs = 300_000) {
       await adapter.verify();
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore();
       try {
         return store.issue(ttlMs);
       } finally {
@@ -76,7 +91,7 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
     },
 
     async read(token: string, cursor?: MarketCursor, at?: { from: bigint; to: bigint }) {
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore(true);
       try {
         return store.authorize(token) ? { ok: true as const, ...await adapter.readBook(cursor, at) } :
           { ok: false as const, code: "NOT_AUTHORIZED" as const };
@@ -87,36 +102,53 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
       }
     },
 
-    async execute(token: string, key: string, input: unknown) {
+    async execute(token: string, key: string, input: unknown, recover = false) {
       if (!isDemoAction(input) || input.action === "TRANSFER") return { ok: false as const, code: "INVALID_INPUT" as const };
       const action = structuredClone(input);
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore();
       let requestId: string | undefined;
+      let claimId: string | undefined;
+      let crossedSigningFence = false;
       try {
         const actor = store.authorize(token);
         if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const replay = store.lookup(token, key, action);
-        if (replay) return replay;
+        if (replay) {
+          if (!replay.ok || !recover || replay.action.status !== "CREATED") return replay;
+          const acquired = store.reserve(token, key, action, true);
+          if (!acquired?.ok || !("claimId" in acquired) || !acquired.claimId) return acquired;
+          requestId = acquired.action.requestId;
+          claimId = acquired.claimId;
+        }
         const call = adapter.plan(action, actor);
         if (!call.ok) return call;
-        const observation = await adapter.preflight(action, actor);
+        const observation = await adapter.preflight(action, actor, capacity?.maxAmountAtoms);
         if (!observation.ok) return observation;
 
-        const reservation = store.reserve(token, key, action);
-        if (!reservation?.ok || !reservation.created) return reservation;
-        requestId = reservation.action.requestId;
+        assertStorage?.();
+        if (!requestId) {
+          const reservation = store.reserve(token, key, action);
+          if (!reservation?.ok || !reservation.created) return reservation;
+          requestId = reservation.action.requestId;
+          claimId = "claimId" in reservation ? reservation.claimId : undefined;
+        }
         const nonce = await client.getTransactionCount({ address: call.sender, blockTag: "pending" });
         if (!Number.isSafeInteger(nonce) || nonce < 0) throw new Error("Invalid fixture nonce");
         const draft = Object.freeze<TransferDraft>({
           chainId: Number(binding.chainId), from: call.sender, to: call.target, data: call.data, value: 0n, nonce,
         });
-        const bytes = await prepare(actor, draft);
+        assertStorage?.();
+        store.assertClaim(requestId, claimId);
+        const bytes = await prepare(actor, draft, fees);
         const txHash = await verifySignedCall(bytes, draft, fees);
         const metadata = { requestId, nonce: String(nonce), txHash };
-        const signed = store.record({ ...metadata, state: "SIGNED" }, token);
+        assertStorage?.();
+        const signed = store.record({ ...metadata, state: "SIGNED" }, token, claimId);
         if (!signed.applied) return { ok: true as const, created: false, action: signed.action };
+        crossedSigningFence = true;
         let state: "BROADCAST" | "UNKNOWN" = "UNKNOWN";
         try {
+          assertStorage?.();
           const returned = await submit(bytes);
           if (typeof returned === "string" && returned.toLowerCase() === txHash) state = "BROADCAST";
         } catch {
@@ -135,12 +167,19 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
       } catch (error) {
         return { ok: false as const, code: unavailable(error), ...(requestId ? { requestId } : {}) };
       } finally {
+        if (requestId && claimId && !crossedSigningFence) {
+          try {
+            store.releaseClaim(requestId, claimId);
+          } catch {
+            // The reusable CREATED action is fenced until the claim expires.
+          }
+        }
         store.close();
       }
     },
 
     getTransaction(token: string, hash: Hash32) {
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore(true);
       try {
         return store.find(token, hash);
       } finally {
@@ -148,8 +187,17 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
       }
     },
 
+    getAttempt(token: string, key: string) {
+      const store = openStore(true);
+      try {
+        return store.findByKey(token, key);
+      } finally {
+        store.close();
+      }
+    },
+
     async reconcile() {
-      const store = openLocalMarketStore(databasePath, binding);
+      const store = openStore();
       try {
         const pending = store.pending();
         if (!pending) return { kind: "idle" as const };
@@ -157,8 +205,10 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
         if (!txHash || nonce === null) return { kind: "pending" as const, reason: "AWAITING_SIGNED_METADATA" as const };
         const call = adapter.plan(input, actor);
         if (!call.ok) return { kind: "pending" as const, reason: "INVALID_BINDING" as const };
+        await adapter.checkBoundSeed();
         const result = await observe({ sender: call.sender, target: call.target, calldata: call.data, txHash, nonce });
         if (result.kind === "pending") return result;
+        assertStorage?.();
         const { receipt } = result;
         const recorded = store.record({
           requestId, nonce, txHash, receipt, state: receipt.status === "success" ? "MINED_SUCCESS" : "MINED_REVERT",

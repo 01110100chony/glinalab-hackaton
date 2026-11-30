@@ -3,7 +3,7 @@ import { defaultG1Host } from "./g1-host.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("G1 scheduler is server-only");
 
-type Host = Pick<typeof defaultG1Host, "reconcileOnce">;
+type Host = { reconcileOnce(): Promise<{ status: string }> };
 const defaultIntervalMs = 15_000;
 
 export function createG1Scheduler(host: Host, intervalMs = defaultIntervalMs) {
