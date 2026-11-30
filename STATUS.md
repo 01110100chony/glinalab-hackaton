@@ -8,7 +8,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
-| S02 P0 | S00 | A5 | em execução · `ctx_e79a4d77ccc4` | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
+| S02 P0 | S00 | A5 | bloqueada · [evidência parcial integrada](infra/s02-sepolia.md) em `170ba21`; signer/faucet e host pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
 | C10 P0 | S01 | A2 | em execução · `ctx_6af4143303bc` | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
 | C11 P0 | C10 | A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
@@ -23,7 +23,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
 | U11 P0 | B12/U10 | A4 | TODO | preço por parcela, duas partes, ações e histórico; sinalizar sem reserva | `npm run test:e2e` | N |
 | I20 P0 | C22/B13/U11 | A1 | TODO | fluxo completo e revogação não liquidam parcialmente; acessível em testnet | `npm run test:e2e` + suíte contracts | N |
-| Q10 P0 | S01 contínua | A5 | próximo ciclo de A5 | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
+| Q10 P0 | S01 contínua | A5 | em execução · `ctx_5a3df8941476` | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
 | Q11 P0 | I10/I20 | A5 | TODO | duas sessões não interferem; limite de gas, RPC lento e refresh tratados | `npm run test:e2e` | N |
 | Q12 P0 | I20 | A5 | TODO | revisão independente dos invariantes; falhas críticas fechadas | `forge test --root contracts` | N |
 | P10 P1 | I20 | A2 | TODO | ativo/candidato no mesmo contexto; preview sequencial de todas as pernas | `forge test --root contracts --match-contract PolicyComparisonTest` | G3 |
