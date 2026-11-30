@@ -11,6 +11,7 @@ import { openLeaseStore } from "../../packages/server/src/session/leases.ts";
 import { validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
 import { verifyG1Manifest } from "../../packages/server/src/session/verify-g1-manifest.ts";
 import { createPreflightPost } from "../../packages/server/src/transfer/preflight-post.ts";
+import { createPublicConsultation } from "../../packages/server/src/session/public-consultation.ts";
 
 const address = (n: number): Address => `0x${n.toString(16).padStart(40, "0")}`;
 const hash = (n: number): Hex => `0x${n.toString(16).padStart(64, "0")}`;
@@ -73,7 +74,7 @@ function fixture(options: {
             number: "0x2b", hash: hash(43), parentHash: options.wrongParent ? hash(44) : blockHash, timestamp: "0x200",
           };
         }
-        assert.equal(params?.[0], "0x2a");
+        assert.ok(params?.[0] === "0x2a" || params?.[0] === "latest");
         return options.missing === "inclusion" ? null : {
           number: "0x2a", hash: ++parentReads > 1 && options.reorg ? hash(44) : blockHash, timestamp: "0x100",
         };
@@ -96,6 +97,13 @@ function fixture(options: {
         case "decimals": result = 6; break;
         case "fixedSupply":
         case "totalSupply": result = supply; break;
+        case "balanceOf":
+        case "groupBalance": result = 150_000_000n; break;
+        case "previewTransfer": result = {
+          failureMask: 0n, primaryFailure: 0, availableAt: 0n, maxIncomingAtoms: 100_000_000n,
+          configHash: expectedPolicy.configHash, activationEpoch: 1n,
+        }; break;
+        case "transfer": result = true; break;
         case "eligibilityRegistry": result = contracts.eligibilityRegistry; break;
         case "policyRegistry": result = contracts.policyRegistry; break;
         case "administrator": result = controllers.eligibilityAdministrator; break;
@@ -119,6 +127,48 @@ function fixture(options: {
   }, { retryCount: 0 });
   return { calls, transport };
 }
+
+test("public exploration shares a verified read without receiving a lease, even on simultaneous visits", async () => {
+  const rpc = fixture();
+  const bytes = encode(manifest);
+  let loads = 0;
+  const get = createPublicConsultation(() => {
+    loads++;
+    return { privateCatalog: rawCatalog, manifestBytes: bytes, expectedSha256: digest(bytes),
+      transport: rpc.transport, instanceId: first.instance.instanceId };
+  });
+  const url = "https://demo.local/api/public/transfer?asset=EURf&recipientRole=approved";
+  assert.equal((await get(new Request(url + "&instanceId=other"))).status, 400);
+  assert.equal(loads, 0);
+  const results = await Promise.all([get(new Request(url)), get(new Request(url))]);
+  for (const response of results) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.has("set-cookie"), false);
+    const body = await response.json();
+    assert.equal(body.mode, "public-read");
+    assert.equal(body.origin, "eth_call");
+    assert.equal(body.snapshot.blockHash, blockHash);
+    assert.equal(body.administrativeResult.allowed, true);
+    assert.equal(body.requestId, undefined);
+    assert.equal(body.keyRef, undefined);
+  }
+  const calls = rpc.calls.length;
+  await get(new Request(url));
+  assert.equal(rpc.calls.length, calls);
+  assert.equal(loads, 1);
+  assert.ok(rpc.calls.every(method => ["eth_chainId","eth_getBlockByNumber","eth_getCode","eth_call"].includes(method)));
+});
+
+test("public consultation rejects an unverified manifest, with no synthetic data or cookie", async () => {
+  const rpc = fixture();
+  const get = createPublicConsultation(() => ({ privateCatalog: rawCatalog, manifestBytes: encode(manifest),
+    expectedSha256: "0".repeat(64), transport: rpc.transport, instanceId: first.instance.instanceId }));
+  const response = await get(new Request("https://demo.local/api/public/transfer?asset=EURf&recipientRole=approved"));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { code: "SNAPSHOT_UNAVAILABLE" });
+  assert.equal(rpc.calls.length, 0);
+  assert.equal(response.headers.has("set-cookie"), false);
+});
 
 test("verifies the authenticated seed and supplies the exact existing preflight configuration shape", async (t) => {
   const bytes = encode(manifest);

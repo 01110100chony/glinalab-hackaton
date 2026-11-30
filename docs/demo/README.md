@@ -23,7 +23,7 @@ Esta documentação descreve a jornada **U10** do LapLlace (Desafio 09 · Hackla
 
 ## Verificação local
 
-Use `npm run dev` para abrir a bancada de fixtures. A configuração do Playwright habilita `LAPLACE_TEST_FIXTURES=1` no servidor isolado dos testes. O servidor de produção exibe a bancada quando I10 conectar a API.
+Para abrir a bancada de fixtures localmente, defina `LAPLACE_TEST_FIXTURES=1` e execute `npm run dev` com o modo G1 offline. A configuração do Playwright habilita `LAPLACE_TEST_FIXTURES=1` no servidor isolado dos testes. A entrada normal abre em consulta pública e aguarda intenção explícita para reservar uma instância.
 
 ```powershell
 npm run lint

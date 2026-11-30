@@ -1,0 +1,11 @@
+.panel { max-inline-size: 52rem; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3rem); }
+.panel h1 { font-size: var(--text-xl); }
+.panel section { margin-block-start: 1.5rem; padding-block: 1rem; border-block-start: 1px solid var(--text-muted); }
+.panel p { margin-block: .75rem; line-height: 1.55; }
+.panel a { display: block; color: var(--accent-text); text-decoration: underline; margin-block: .5rem; }
+.panel form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.panel label { display: grid; gap: .3rem; }
+.panel select, .panel button { font: inherit; padding: .55rem .85rem; min-block-size: 3rem; border-radius: .35rem; }
+.panel select { color: var(--text-primary); background: var(--bg-surface); }
+.panel button { background: var(--accent-primary); color: var(--accent-on-primary); cursor: pointer; }
+.panel button:disabled { opacity: .6; cursor: default; }

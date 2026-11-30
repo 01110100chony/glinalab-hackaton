@@ -8,7 +8,7 @@ Base desta rodada `fe32a056ea21fa0751bf5ebc30b8dafb3a4be3ee`, incorporada à bra
 | Conta autorizada e faucet | A1 confirmou saldo de 0,2325 SepETH no endereço público `0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2` e chain ID 11155111. O keystore cifrado segue com o proprietário. A origem do faucet ainda deve constar no registro de A1. |
 | Deploy e manifesto | BootstrapProbe confirmado na Sepolia em `0x76315D187f8b98041Ad7A192387c0e669C44af2b`. O manifesto G1 aguarda registries, seed e tokens. |
 | Smoke com endereço | Passou no bloco Sepolia 12242435. `atomScale()` retornou `1000000`. |
-| Host Node com SQLite | A1 confirmou pela CLI o serviço `glinalab-hackaton` em `production` e o volume de 500 MB em `/data`. O probe passou em dois processos locais. O ensaio no contêiner existente aguarda acesso SSH. |
+| Host Node com SQLite | A1 confirmou pela CLI o serviço `glinalab-hackaton` em `production` e o volume de 500 MB em `/data`. O probe passou em dois processos locais. O ensaio com reinício controlado em production passou. [Evidência de persistência](#persistência-confirmada-no-railway). |
 
 ## Ensaio local de deploy e persistência
 
@@ -92,3 +92,20 @@ A1 providencia o serviço publicado, acesso autenticado ao ambiente certo para a
 | SSH, recriação de instância, leitura em `/data` e health do Railway | Skipped nesta rodada. A1 controla publicação, acesso e janela de recriação. |
 
 G0 permanece aberto. O acompanhamento de Q10 segue em atribuição própria.
+
+
+## Persistência confirmada no Railway
+
+Em 30/11/2026, por SSH autorizado, A1 verificou a montagem de `/data` no kernel e a identidade do serviço e do volume no runtime. O probe SQLite do repositório criou um banco descartável e gravou um marcador às 19:42:54 UTC. A CLI 5.77.1 executou um único `railway restart` no serviço `glinalab-hackaton` em `production`. Às 19:43:25 UTC o probe reabriu o banco em modo somente leitura e confirmou o marcador. Em ambas as sessões Node era 24.14.1 e `/api/health` respondeu HTTP 200, status `ok`, schema `1`. Uma segunda verificação precedeu a remoção exclusiva do arquivo descartável e de sua pasta.
+
+| Observação | Evidência |
+|---|---|
+| Deploy e réplica | Deploy `0e8b556b-8b20-458d-91d9-6938711804b3` e réplica `9630c648-519d-446b-87e9-1f57c7036117` preservados. O início do PID 1 em ticks do kernel mudou de `887031393` para `891727160`. |
+| Volume | `4d0c84e5-5828-458c-8380-09d0b542c30f`, 500 MB em `/data`, mesmo identificador antes e depois |
+| Execução e marcador | UUID `7a5cc85d-d744-4fef-b566-355aca307e30`; SHA-256 idêntico na gravação e na leitura: `f9df487c9a6313466a621ada7a406dfbef834d2e75ab3cbdf97ba6eb008b3793` |
+
+Esta evidência cobre o reinício do processo no deploy existente. A recuperação em outra réplica e o ensaio I10 com o banco real de leases são verificações distintas.
+
+### Binários na sessão SSH
+
+A consulta SSH não interativa ao serviço encontrou `node` e `npm` em `/mise/shims`. Ambos apontam para `/usr/local/bin/mise`. O executável `/mise/installs/node/24.14.1/bin/node` informou `v24.14.1` e carregou `node:sqlite`. Em shells com PATH diferente, use esse caminho absoluto ou adicione o diretório da versão ao PATH da sessão. O teste de restart consultou `/proc/1/stat` e dispensa `ps`. O volume reportou 443.652 blocos de 1 KiB e 433.672 disponíveis, com 1% de ocupação. Não foi necessário instalar pacotes nem reiniciar o serviço novamente.
