@@ -18,12 +18,12 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
 | C20 P0 | C11/S01 | A2 | integrado · origem `a828df2`; Foundry 38/38, incluindo MarketRace 11/11 | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
 | C21 P0 | C20 | A2 | integrado de `489e303`; Foundry 56/56, formato e snapshot passaram; C22 e estimativa do Market pendentes | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
-| C22 P0 | C21 | A5 | TODO | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
+| C22 P0 | C21 | A5 | em execução · `ctx_673767f629ce` | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
 | B12 P0 | C21/B11 | A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
 | B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
 | U11 P0 | B12/U10 | A4 | TODO | preço por parcela, duas partes, ações e histórico; sinalizar sem reserva | `npm run test:e2e` | N |
 | I20 P0 | C22/B13/U11 | A1 | TODO | fluxo completo e revogação não liquidam parcialmente; acessível em testnet | `npm run test:e2e` + suíte contracts | N |
-| Q10 P0 | S01 contínua | A5 | [inventário do standalone Windows](infra/q10-ci-distribuicao.md) e smoke local; revisão de sete avisos, inventário e smoke Linux no alvo pendentes; gate vermelho | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
+| Q10 P0 | S01 contínua | A5 | [standalone Linux e Windows](infra/q10-ci-distribuicao.md); smoke Linux sem rede com 512 MiB passou; sete avisos, inventário da entrega e smoke no Railway pendentes; gate vermelho | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
 | Q11 P0 | I10/I20 | A5 | TODO | duas sessões não interferem; limite de gas, RPC lento e refresh tratados | `npm run test:e2e` | N |
 | Q12 P0 | I20 | A5 | TODO | revisão independente dos invariantes; falhas críticas fechadas | `forge test --root contracts` | N |
 | P10 P1 | I20 | A2 | TODO | ativo/candidato no mesmo contexto; preview sequencial de todas as pernas | `forge test --root contracts --match-contract PolicyComparisonTest` | G3 |
