@@ -317,3 +317,21 @@ O resumo antigo não indicava qual subetapa de `source` falhou. O código passav
 | Replay do aviso do DataLoader em cópia do mesmo snapshot Windows | O checker encontrou 97 avisos, incluindo todos os 17 do conjunto `next-server` com seus hashes. A cópia conservou 65 manifests, 13 vínculos e 21 achados. SHA-256 do inventário `236479802642dbd77b5c072711b0d1c3c727ed5efc8eaa150920a907d463502a` e do conteúdo `f6a45cbd69d1a9ee191436c66084a430eaccdeb130a36f473f909bac9d411b9b`. [Atribuição e aviso](q10-notice-sources.md#atribuição-adicional-do-agendador) |
 
 Os 21 achados do snapshot Windows correspondem a 18 WOFF2, dois achados de `client-only` e um de `next-server`. O aviso acrescentado atribui somente a adaptação comprovada do agendador. A cobertura integral e os imports do conjunto `next-server`, a origem de `client-only` e a verificação do tar Linux continuam pendentes. Para a próxima execução autorizada, use o [comando do verificador](#pré-release-linux-em-uma-execução) com o SHA candidato e registre os três resultados separadamente, incluindo os cinco códigos HTTP, o limite, o pico e os OOM kills quando medidos. O run `46491275474` permanece vermelho.
+
+### Linux x64 confirmado no run 46494132317
+
+Para o SHA `c7f183a6d1500f8cd407db75740b022db11c0517`, o job `142114329498` concluiu fonte, instalação, build, stage e extração. O check físico e o lockfile falharam separadamente, com `eligible: false` e saída 1. O inventário registrou 65 pacotes, 97 avisos, 18 fontes, zero nativos e 13 atribuições reconhecidas. A síntese contou 21 achados, distribuídos em 18 fontes sob revisão OFL, um marcador `client-only`, um texto de licença adjacente ausente e um componente desconhecido. O tar e as listagens por caminho ficaram no executor. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+| Evidência hospedada | SHA-256 |
+|---|---|
+| Archive de fontes | `6f699a9fad3107396963e3e7d3ba4d9a3fd2c94ecafe3b2cf53af522e137a9d9` |
+| Lockfile | `b937aaf87610a502c3e01865b5af110bbc988918f37d67bc3c215da285a590f5` |
+| Tar do runtime | `459ed422421947c9a891685777661ec55ff62f7fca1914c73eac683d178b59eb` |
+| Inventário | `0dabe4a243131241a0b647ccdcfd34ef2014add245edba2f3c678ffb429c8b04` |
+| Conteúdo da extração | `e1f3933f3b71dbf0ed7f98776c886dd5bce9b81ff4cebcfe7f876ef0e5c67219` |
+
+O smoke sem rede registrou 200 em health, 200 na raiz, 200 no chunk, 201 na primeira concessão e 503 após reiniciar sobre o mesmo SQLite descartável. O limite foi 536.870.912 bytes, com pico de 89.071.616 bytes (84,95 MiB) e zero OOM kills. Persistência de volume Railway exige sua própria evidência. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+A consulta de artefatos retornou lista vazia. A prova posterior de atribuição usa a extração histórica e os mapas fixados. A verificação do lockfile reproduziu as 14 ocorrências e a única entrada externa na família de sharp. [Marcador e bundles](q10-notice-sources.md#decisão-pendente-sobre-os-bytes-do-marcador) · [Proposta para os opcionais](q10-optional-decision.md)
+
+O replay local em cópia Windows confirmou 99 avisos no inventário, incluindo os 19 de `next-server`, com 13 vínculos e 21 achados preservados. SHA-256 do inventário `899daca09efd72cd6c375a3664039e22c7ea0153fc82a22dc04ffeb89ef2a308` e do conteúdo `db671d3941abfe11f2d9899fbc170a43ba81828ffba87941af1d0c8b2054c899`. Os 19 hashes foram verificados, e acrescentar um byte a qualquer aviso divergiu do digest fixado. As 12 fixtures do checker passaram. O replay é evidência somente dos avisos e do comportamento do check sobre a cópia histórica.
