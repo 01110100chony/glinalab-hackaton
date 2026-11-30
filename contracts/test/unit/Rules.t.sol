@@ -73,7 +73,9 @@ contract RulesTest {
         check(assess(ALICE, BOB, 1, 0), 0, TransferRules.Failure.None);
         check(
             TransferRules.evaluate(
-                eligibility, policies, TransferRules.Transfer(EligibilityRegistry.Asset.USD, ALICE, BOB, 1, 0, 1003)
+                eligibility,
+                policies,
+                TransferRules.Transfer(EligibilityRegistry.Asset.USD, ALICE, BOB, 1, 100, 0, 1003)
             ),
             32,
             TransferRules.Failure.Lockup
@@ -192,19 +194,85 @@ contract RulesTest {
         policies.proposePolicy(config, active);
     }
 
+    function testLockMaturityAcceptsUint64Max() public {
+        registerBoundaryOrigin(type(uint64).max - 7 days);
+        VM.warp(type(uint64).max - 1);
+        TransferRules.Decision memory decision = assess(address(4), BOB, 1, 0);
+        check(decision, 32, TransferRules.Failure.Lockup);
+        require(decision.availableAt == type(uint64).max, "unexpected latest maturity");
+    }
+
+    function testLockMaturityRejectsUint64MaxPlusOne() public {
+        registerBoundaryOrigin(type(uint64).max - 7 days + 1);
+        VM.expectRevert(TransferRules.LockMaturityOutOfRange.selector);
+        this.assess(address(4), BOB, 1, 0);
+    }
+
+    function testActiveAndPureParityForAllowedTransfer() public view {
+        checkParity(activeMovement(50), 0, TransferRules.Failure.None);
+    }
+
+    function testActiveAndPureParityForCombinedFailures() public {
+        VM.warp(MATURITY - 1);
+        eligibility.configureGroup(B, true, 0, MATURITY - 1);
+        eligibility.setWalletSuspended(ALICE, true);
+        checkParity(activeMovement(51), 124, TransferRules.Failure.WalletSuspendedOrUnlinked);
+    }
+
+    function testExplicitPolicyUsesSameSnapshot() public view {
+        TransferRules.Transfer memory movement = activeMovement(50);
+        TransferRules.TransferContext memory context = TransferRules.collectContext(eligibility, movement);
+        require(context.movement.fromBalance == 100, "unexpected origin balance");
+        (PolicyConfig memory config,) = policies.activePolicyConfig();
+        require(TransferRules.evaluate(config, context).failureMask == 0);
+
+        config.eur.maxConcentrationBps = 1500;
+        TransferRules.MaterialDecision memory candidate = TransferRules.evaluate(config, context);
+        require(candidate.failureMask == 64 && candidate.primaryFailure == TransferRules.Failure.Concentration);
+        require(candidate.maxIncomingAtoms == 0 && candidate.availableAt == MATURITY);
+        check(TransferRules.evaluate(eligibility, policies, movement), 0, TransferRules.Failure.None);
+    }
+
+    function registerBoundaryOrigin(uint64 anchor) private {
+        bytes32 groupId = bytes32("C");
+        eligibility.registerGroup(groupId, anchor, anchor);
+        eligibility.configureGroup(groupId, true, 1, type(uint64).max);
+        eligibility.configureGroup(B, true, 2, type(uint64).max);
+        eligibility.linkWallet(address(4), groupId);
+    }
+
+    function activeMovement(uint256 amount) private pure returns (TransferRules.Transfer memory) {
+        return TransferRules.Transfer(EligibilityRegistry.Asset.EUR, ALICE, BOB, amount, 100, 200, 1003);
+    }
+
+    function checkParity(TransferRules.Transfer memory movement, uint256 mask, TransferRules.Failure primary)
+        private
+        view
+    {
+        (PolicyConfig memory config, PolicyRef memory policy) = policies.activePolicyConfig();
+        TransferRules.TransferContext memory context = TransferRules.collectContext(eligibility, movement);
+        TransferRules.MaterialDecision memory explicit = TransferRules.evaluate(config, context);
+        TransferRules.Decision memory active = TransferRules.evaluate(eligibility, policies, movement);
+
+        check(active, mask, primary);
+        require(active.failureMask == explicit.failureMask && active.primaryFailure == explicit.primaryFailure);
+        require(active.availableAt == explicit.availableAt && active.maxIncomingAtoms == explicit.maxIncomingAtoms);
+        require(active.configHash == policy.configHash && active.activationEpoch == policy.activationEpoch);
+    }
+
     function fixturePolicy() private pure returns (PolicyConfig memory) {
         return PolicyConfig(1, AssetPolicy(2500, 7 days), AssetPolicy(2500, 7 days), 1632);
     }
 
     function assess(address from, address to, uint256 amount, uint256 recipientGroupBalance)
-        private
+        public
         view
         returns (TransferRules.Decision memory)
     {
         return TransferRules.evaluate(
             eligibility,
             policies,
-            TransferRules.Transfer(EligibilityRegistry.Asset.EUR, from, to, amount, recipientGroupBalance, 1003)
+            TransferRules.Transfer(EligibilityRegistry.Asset.EUR, from, to, amount, 100, recipientGroupBalance, 1003)
         );
     }
 

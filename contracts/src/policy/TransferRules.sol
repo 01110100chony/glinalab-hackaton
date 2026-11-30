@@ -22,8 +22,26 @@ library TransferRules {
         address from;
         address to;
         uint256 amount;
+        uint256 fromBalance;
         uint256 recipientGroupBalance;
         uint256 fixedSupply;
+    }
+
+    struct TransferContext {
+        Transfer movement;
+        EligibilityRegistry.WalletState from;
+        EligibilityRegistry.WalletState to;
+        EligibilityRegistry.GroupState origin;
+        EligibilityRegistry.GroupState recipient;
+        uint64 baseAt;
+        uint256 timestamp;
+    }
+
+    struct MaterialDecision {
+        uint256 failureMask;
+        uint64 availableAt;
+        uint256 maxIncomingAtoms;
+        Failure primaryFailure;
     }
 
     struct Decision {
@@ -35,26 +53,57 @@ library TransferRules {
         Failure primaryFailure;
     }
 
+    error LockMaturityOutOfRange();
+
     function evaluate(EligibilityRegistry registry, PolicyRegistry policies, Transfer memory movement)
         internal
         view
-        returns (Decision memory result)
+        returns (Decision memory)
     {
         (PolicyConfig memory config, PolicyRef memory policy) = policies.activePolicyConfig();
-        result.configHash = policy.configHash;
-        result.activationEpoch = policy.activationEpoch;
+        MaterialDecision memory result = evaluate(config, collectContext(registry, movement));
+        return Decision(
+            result.failureMask,
+            result.availableAt,
+            result.maxIncomingAtoms,
+            policy.configHash,
+            policy.activationEpoch,
+            result.primaryFailure
+        );
+    }
 
-        EligibilityRegistry.WalletState memory from = registry.walletState(movement.from);
-        EligibilityRegistry.WalletState memory to = registry.walletState(movement.to);
-        EligibilityRegistry.GroupState memory origin = registry.groupState(from.groupId);
-        EligibilityRegistry.GroupState memory recipient = registry.groupState(to.groupId);
+    function collectContext(EligibilityRegistry registry, Transfer memory movement)
+        internal
+        view
+        returns (TransferContext memory context)
+    {
+        context.movement = movement;
+        context.from = registry.walletState(movement.from);
+        context.to = registry.walletState(movement.to);
+        context.origin = registry.groupState(context.from.groupId);
+        context.recipient = registry.groupState(context.to.groupId);
+        context.baseAt = registry.baseAt(context.from.groupId, movement.asset);
+        context.timestamp = block.timestamp;
+    }
+
+    /// @dev Use a validated policy config and the snapshot for the transfer being evaluated.
+    function evaluate(PolicyConfig memory config, TransferContext memory context)
+        internal
+        pure
+        returns (MaterialDecision memory result)
+    {
+        Transfer memory movement = context.movement;
+        EligibilityRegistry.WalletState memory from = context.from;
+        EligibilityRegistry.WalletState memory to = context.to;
+        EligibilityRegistry.GroupState memory origin = context.origin;
+        EligibilityRegistry.GroupState memory recipient = context.recipient;
 
         if (from.groupId == 0 || to.groupId == 0 || from.suspended || to.suspended) record(result, 3);
         if (origin.epoch != 0 && !origin.approved) record(result, 0);
         if (recipient.epoch != 0 && !recipient.approved) record(result, 1);
         if (
-            (origin.approved && block.timestamp >= origin.validUntil)
-                || (recipient.approved && block.timestamp >= recipient.validUntil)
+            (origin.approved && context.timestamp >= origin.validUntil)
+                || (recipient.approved && context.timestamp >= recipient.validUntil)
         ) record(result, 2);
 
         uint256 pairBit = uint256(origin.jurisdiction) * 4 + recipient.jurisdiction;
@@ -64,10 +113,10 @@ library TransferRules {
 
         AssetPolicy memory asset = movement.asset == EligibilityRegistry.Asset.EUR ? config.eur : config.usd;
         if (from.groupId != 0) {
-            uint256 maturity = uint256(registry.baseAt(from.groupId, movement.asset)) + asset.lockDurationSeconds;
-            // Keep the v1 uint64 display field while comparing the full timestamp.
-            result.availableAt = maturity > type(uint64).max ? type(uint64).max : uint64(maturity);
-            if (block.timestamp < maturity) record(result, 5);
+            uint256 maturity = uint256(context.baseAt) + asset.lockDurationSeconds;
+            if (maturity > type(uint64).max) revert LockMaturityOutOfRange();
+            result.availableAt = uint64(maturity);
+            if (context.timestamp < maturity) record(result, 5);
         }
 
         if (from.groupId != 0 && from.groupId == to.groupId) {
@@ -82,7 +131,7 @@ library TransferRules {
         }
     }
 
-    function record(Decision memory result, uint8 bit) private pure {
+    function record(MaterialDecision memory result, uint8 bit) private pure {
         result.failureMask |= 1 << bit;
         if (result.primaryFailure != Failure.None) return;
         // Bits 0..2 follow the wallet failure in precedence despite their lower bit positions.
