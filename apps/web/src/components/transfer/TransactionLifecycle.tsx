@@ -17,19 +17,19 @@ function getExecutionBadge(execution: ExecutionResponse | null, isSubmitting: bo
   tone: StatusTone;
   label: string;
 } {
-  if (isSubmitting) return { tone: "info", label: "Enviando (BROADCAST)" };
-  if (!execution) return { tone: "neutral", label: "Sem execução enviada" };
+  if (isSubmitting) return { tone: "info", label: "Enviando" };
+  if (!execution) return { tone: "neutral", label: "Aguardando envio" };
   switch (execution.txState) {
     case "MINED_SUCCESS":
-      return { tone: "ok", label: "Concluída (fixture)" };
+      return { tone: "ok", label: "Concluída (simulação)" };
     case "MINED_REVERT":
-      return { tone: "danger", label: "Revertida (MINED_REVERT)" };
+      return { tone: "danger", label: "Revertida" };
     case "UNKNOWN":
-      return { tone: "warn", label: "Resultado desconhecido (UNKNOWN)" };
+      return { tone: "warn", label: "Confirmação incerta" };
     case "BROADCAST":
     case "SIGNED":
     case "CREATED":
-      return { tone: "info", label: `Em trânsito (${execution.txState})` };
+      return { tone: "info", label: "Em trânsito" };
   }
 }
 
@@ -43,11 +43,7 @@ export function TransactionLifecycle({
 }: TransactionLifecycleProps) {
   const badge = getExecutionBadge(execution, isSubmitting);
 
-  const step1State = preflight
-    ? preflight.allowed
-      ? "done"
-      : "blocked"
-    : "idle";
+  const step1State = preflight ? (preflight.allowed ? "done" : "blocked") : "idle";
   const step2State = execution
     ? "done"
     : confirmOpen
@@ -71,75 +67,45 @@ export function TransactionLifecycle({
         : "blocked";
 
   const steps = [
-    {
-      num: "1",
-      title: "Pré-verificação",
-      sub: preflight ? `Consulta ${preflight.requestId}` : "Aguardando consulta",
-      state: step1State,
-    },
-    {
-      num: "2",
-      title: "Confirmação",
-      sub: execution ? "Termos confirmados" : confirmOpen ? "Diálogo aberto" : "Revisão explícita",
-      state: step2State,
-    },
-    {
-      num: "3",
-      title: "Envio",
-      sub: isSubmitting
-        ? "Submetendo na camada..."
-        : execution
-          ? `Idempotência ${execution.idempotencyKey}`
-          : "Não enviado",
-      state: step3State,
-    },
-    {
-      num: "4",
-      title: "Resultado",
-      sub: execution ? execution.txState : "Pendente de envio",
-      state: step4State,
-    },
+    { num: "1", title: "Consulta", state: step1State },
+    { num: "2", title: "Confirmação", state: step2State },
+    { num: "3", title: "Envio", state: step3State },
+    { num: "4", title: "Resultado", state: step4State },
   ];
 
   return (
     <section
       aria-labelledby="lifecycle-heading"
       data-testid="transaction-lifecycle"
-      className={styles.panel}
+      className={styles.block}
     >
       <div className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Transaction Lifecycle · Separação consulta vs. envio</p>
-          <h2 id="lifecycle-heading" className={styles.title}>
-            Ciclo da operação
-          </h2>
-        </div>
-        <StatusPill tone={badge.tone} label={badge.label} />
+        <h3 id="lifecycle-heading" className={styles.title}>
+          Ciclo da operação
+        </h3>
+        <StatusPill tone={badge.tone} label={badge.label} compact />
       </div>
 
       <ol className={styles.stepper} aria-label="Estágios da operação">
         {steps.map((step) => (
           <li key={step.num} className={`${styles.step} ${styles[`step_${step.state}`]}`}>
-            <span className={`${styles.stepNum} tabular-nums`}>{step.num}</span>
-            <div className={styles.stepText}>
-              <strong className={styles.stepTitle}>{step.title}</strong>
-              <span className={styles.stepSub}>{step.sub}</span>
-            </div>
+            <span className={`${styles.stepDot} tabular-nums`}>{step.num}</span>
+            <span className={styles.stepTitle}>{step.title}</span>
           </li>
         ))}
       </ol>
 
       {execution ? (
-        <div className={styles.outcomeCard} data-testid="execution-outcome">
-          <div className={styles.outcomeMeta}>
-            <span>
-              Estado: <code className={styles.monoChip}>{execution.txState}</code>
+        <div className={styles.outcomeBox} data-testid="execution-outcome">
+          <div className={styles.outcomeTop}>
+            <span className={styles.outcomeState}>
+              Estado: <code>{execution.txState}</code>
             </span>
             <span className="tabular-nums">
-              Horário: {formatBrasiliaTimestamp(execution.executedAtEpoch)}
+              {formatBrasiliaTimestamp(execution.executedAtEpoch)}
             </span>
             <span>
-              Saldos: <strong>{execution.balancesUpdated ? "Atualizados na sessão" : "Inalterados"}</strong>
+              Saldos: <strong>{execution.balancesUpdated ? "Atualizados" : "Inalterados"}</strong>
             </span>
           </div>
 
@@ -165,22 +131,17 @@ export function TransactionLifecycle({
                 Reconciliar estado (sem reenviar)
               </button>
             ) : null}
-
             <button
               type="button"
               className={styles.evidenceButton}
               onClick={onInspectEvidence}
             >
-              <FileSearchIcon size={15} />
+              <FileSearchIcon size={14} />
               <span>Inspecionar evidências</span>
             </button>
           </div>
         </div>
-      ) : (
-        <p className={styles.idleNote}>
-          Consultas preventivas não alteram saldos nem gravam transações. Ao confirmar uma operação elegível, o resultado e as evidências aparecem aqui.
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }

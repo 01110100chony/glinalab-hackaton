@@ -104,29 +104,29 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
     exec: ExecutionResponse | null,
   ) => {
     const rec = session.recipients.find((r) => r.role === input.recipientRole) ?? session.recipients[0];
-    let outcomeLabel = pf.allowed ? "Permitida" : `Bloqueada (${pf.primaryError?.code ?? "REGRA"})`;
+    let outcomeLabel = pf.allowed ? "Permitida" : "Bloqueada";
     let tone: ActivityRecord["tone"] = pf.allowed ? "ok" : "danger";
     let summary = pf.allowed
       ? "Quatro regras atendidas na consulta preventiva."
-      : pf.primaryError?.message ?? "Bloqueada pelas regras da fixture.";
+      : pf.primaryError?.message ?? "Bloqueada pelas regras vigentes.";
 
     if (pf.primaryError?.code === "RPC_UNAVAILABLE") {
       tone = "warn";
-      outcomeLabel = "Serviço indisponível";
+      outcomeLabel = "Indisponível";
     }
 
     if (exec) {
       if (exec.txState === "MINED_SUCCESS") {
         tone = "ok";
-        outcomeLabel = "Concluída (fixture)";
+        outcomeLabel = "Concluída (simulação)";
         summary = exec.explanationSource;
       } else if (exec.txState === "UNKNOWN") {
         tone = "warn";
-        outcomeLabel = "Incerta (UNKNOWN)";
+        outcomeLabel = "Incerta";
         summary = exec.error?.message ?? exec.explanationSource;
       } else if (exec.txState === "MINED_REVERT") {
         tone = "danger";
-        outcomeLabel = "Revertida (MINED_REVERT)";
+        outcomeLabel = "Revertida";
         summary = exec.error?.message ?? exec.explanationSource;
       } else {
         tone = "warn";
@@ -251,7 +251,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
 
     setIsSubmitting(true);
     setAssertiveAnnouncement("");
-    const idempotencyKey = `u10-idem-${String(idempotencyCounterRef.current).padStart(4, "0")}`;
+    const idempotencyKey = `idem-${String(idempotencyCounterRef.current).padStart(4, "0")}`;
     idempotencyCounterRef.current += 1;
 
     try {
@@ -267,7 +267,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
 
       if (result.txState === "MINED_SUCCESS") {
         setPoliteAnnouncement(
-          `Transferência simulada concluída: ${formatAtomsParts(currentInput.amountAtoms).full} ${currentInput.asset}.`,
+          `Transferência concluída: ${formatAtomsParts(currentInput.amountAtoms).full} ${currentInput.asset}.`,
         );
       } else if (result.error) {
         setAssertiveAnnouncement(`${result.error.code}: ${result.error.message}`);
@@ -290,7 +290,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
       setExecution(reconciled);
       setSession(reconciled.updatedSession);
       recordActivity("EXECUTION", currentInput, preflight, reconciled);
-      setPoliteAnnouncement("Estado reconciliado sem reenvio: transferência simulada concluída.");
+      setPoliteAnnouncement("Estado reconciliado sem reenvio: transferência concluída.");
     } finally {
       setIsSubmitting(false);
     }
@@ -315,7 +315,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
     setExecution(null);
     setActivities([]);
     setInspectedEvidence(null);
-    setPoliteAnnouncement(`Nova sessão fictícia iniciada: ${freshSession.sessionId}.`);
+    setPoliteAnnouncement("Cenário reiniciado para estado inicial.");
     setAssertiveAnnouncement("");
   };
 
@@ -337,10 +337,8 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
       activeSection={activeSection}
       onSelectSection={setActiveSection}
       activityCount={activities.length}
-      sessionId={session.sessionId}
-      networkLabel={session.networkLabel}
-      chainId={session.chainId}
-      fictionalNotice={session.fictionalNotice}
+      participantName={session.participant.displayName}
+      participantMeta={`${session.participant.groupId} · ${session.participant.jurisdictionLabel}`}
       onResetSession={() => {
         void handleResetSession();
       }}
@@ -371,15 +369,48 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
         </>
       }
     >
-      <AccountOverviewStrip
-        session={session}
-        revokedSimulated={condition === "eligibility-revoked"}
-      />
-
       {activeSection === "transfer" ? (
-        <>
-          <div className={styles.workbenchGrid}>
-            <div className={styles.leftCol}>
+        <div className={styles.page}>
+          <header className={styles.pageHeader}>
+            <div className={styles.titleBlock}>
+              <h1 id="conteudo-principal" tabIndex={-1} className={styles.pageTitle}>
+                Transferências
+              </h1>
+              <p className={styles.pageLead}>
+                Movimente EURf ou USDf entre participantes habilitados com validação prévia das quatro regras.
+              </p>
+            </div>
+
+            <div className={styles.presetsBar} role="group" aria-label="Exemplos de demonstração">
+              <span className={styles.presetsLabel}>Exemplos:</span>
+              {DEMO_PRESETS.map((preset) => {
+                const isCurrent =
+                  asset === preset.asset &&
+                  recipientRole === preset.recipientRole &&
+                  amountText.trim() === preset.amountText &&
+                  condition === preset.condition;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`${styles.presetPill} ${isCurrent ? styles.presetActive : ""}`}
+                    title={preset.description}
+                    onClick={() => handleSelectPreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </header>
+
+          <AccountOverviewStrip
+            session={session}
+            revokedSimulated={condition === "eligibility-revoked"}
+          />
+
+          <div className={styles.splitSurface}>
+            <div className={styles.leftPane}>
               <TransferForm
                 asset={asset}
                 recipientRole={recipientRole}
@@ -394,7 +425,6 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
                 onChangeRecipient={setRecipientRole}
                 onChangeAmountText={setAmountText}
                 onChangeCondition={setCondition}
-                onSelectPreset={handleSelectPreset}
                 onRunPreflight={() => {
                   void executePreflight();
                 }}
@@ -413,7 +443,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
               />
             </div>
 
-            <div className={styles.rightCol}>
+            <div className={styles.rightPane}>
               <PolicyInspector
                 asset={asset}
                 preflight={preflight}
@@ -425,12 +455,14 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
             </div>
           </div>
 
-          <SessionActivityTable
-            records={activities}
-            onInspectRecord={openEvidenceForRecord}
-            compact
-          />
-        </>
+          {activities.length > 0 ? (
+            <SessionActivityTable
+              records={activities}
+              onInspectRecord={openEvidenceForRecord}
+              compact
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {activeSection === "rules" ? <ActivePolicyView session={session} /> : null}
@@ -439,6 +471,7 @@ export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
         <SessionActivityTable
           records={activities}
           onInspectRecord={openEvidenceForRecord}
+          onStartTransfer={() => setActiveSection("transfer")}
         />
       ) : null}
     </AppShell>

@@ -15,8 +15,8 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-5);
-  border-block-end: 1px solid var(--border-subtle);
+  padding: var(--space-4) var(--space-5);
+  border-block-end: 1px solid var(--border-hairline);
 }
 
 .eyebrow {
@@ -35,9 +35,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 2.375rem;
-  min-block-size: 2.375rem;
-  border-radius: var(--radius-md);
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-control);
   background-color: var(--bg-surface-elevated);
   color: var(--text-primary);
@@ -48,18 +48,50 @@
   background-color: var(--bg-hover);
 }
 
+.heroBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background-color: var(--bg-surface-recessed);
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.heroAmount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--text-primary);
+}
+
+.atomsChip {
+  font-family: var(--font-mono-stack);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .tabList {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  padding: var(--space-3) var(--space-5);
-  border-block-end: 1px solid var(--border-subtle);
+  padding: var(--space-2) var(--space-5);
+  border-block-end: 1px solid var(--border-hairline);
   background-color: var(--bg-rail);
 }
 
 .tabButton {
-  min-block-size: 2.125rem;
-  padding: 0.3125rem 0.75rem;
+  min-block-size: 2rem;
+  padding: 0.25rem 0.625rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background-color: transparent;
@@ -75,8 +107,8 @@
 }
 
 .tabActive {
-  background-color: var(--accent-subtle);
-  border-color: var(--accent-border);
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
@@ -101,35 +133,38 @@
   display: none;
 }
 
-.statusRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.kvList {
+.auditTable {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface-recessed);
 }
 
-.kvList dt {
+.auditTable > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  padding: var(--space-3) var(--space-4);
+}
+
+.auditTable > div:not(:last-child) {
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.auditTable dt {
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
-.kvList dd {
+.auditTable dd {
   font-size: var(--text-sm);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.kvList code {
+.auditTable code {
   font-family: var(--font-mono-stack);
   font-size: var(--text-xs);
 }
@@ -141,8 +176,9 @@
 }
 
 .subTitle {
-  font-size: var(--text-sm);
-  font-weight: 700;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .mutedText {
@@ -181,10 +217,37 @@
   color: var(--text-primary);
 }
 
+.payloadTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.875rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copyButton:hover {
+  background-color: var(--bg-hover);
+}
+
 .codeBlock {
   padding: var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface-recessed);
   font-family: var(--font-mono-stack);
   font-size: var(--text-xs);

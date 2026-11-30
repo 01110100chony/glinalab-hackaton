@@ -25,7 +25,6 @@ interface PolicyInspectorProps {
 
 function clampScalePercent(bpsString: string): number {
   const bps = Number(BigInt(bpsString));
-  // Map 0..4000 bps (0%..40%) onto 0..100% bar width for crisp resolution around 15%..25% caps.
   const scaled = (bps / 4000) * 100;
   return Math.max(0, Math.min(100, scaled));
 }
@@ -40,15 +39,15 @@ export function PolicyInspector({
 }: PolicyInspectorProps) {
   if (!preflight) {
     return (
-      <section aria-labelledby="inspector-heading" className={styles.panel}>
+      <section aria-labelledby="inspector-heading" className={styles.section}>
         <div className={styles.header}>
           <h2 id="inspector-heading" className={styles.title}>
-            Pré-verificação das regras
+            Verificação de compliance
           </h2>
-          <StatusPill tone="neutral" label="Aguardando consulta" />
+          <StatusPill tone="neutral" label="Aguardando consulta" compact />
         </div>
         <p className={styles.emptyCopy}>
-          Execute a pré-verificação para inspecionar elegibilidade, jurisdição, carência de 7 dias e concentração agregada antes do envio.
+          Execute a pré-verificação para validar elegibilidade, jurisdição, carência e concentração antes do envio.
         </p>
       </section>
     );
@@ -72,39 +71,21 @@ export function PolicyInspector({
     <section
       aria-labelledby="inspector-heading"
       data-testid="policy-inspector"
-      className={styles.panel}
+      className={styles.section}
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Policy Inspector · Consulta preventiva (sem envio)</p>
           <h2 id="inspector-heading" className={styles.title}>
-            Pré-verificação das quatro regras
+            Verificação de compliance
           </h2>
+          <p className={styles.provenance}>
+            Consulta preventiva · Política ativa (versão {preflight.activationEpoch})
+          </p>
         </div>
         <div className={styles.headerPills}>
-          {isStale ? <StatusPill tone="warn" label="Parâmetros alterados — reavalie" compact /> : null}
+          {isStale ? <StatusPill tone="warn" label="Reavalie" compact /> : null}
           <StatusPill tone={verdictTone} label={verdictLabel} />
         </div>
-      </div>
-
-      <div className={styles.metaStrip}>
-        <span>
-          Origem: <strong>Fixture S01</strong>
-        </span>
-        <span>
-          Política: <strong>Epoch {preflight.activationEpoch}</strong>
-        </span>
-        <span className="tabular-nums">
-          Requisição: <code>{preflight.requestId}</code>
-        </span>
-        <button
-          type="button"
-          className={styles.inlineLinkButton}
-          onClick={onInspectEvidence}
-        >
-          <FileSearchIcon size={14} />
-          <span>Ver detalhes técnicos</span>
-        </button>
       </div>
 
       {primaryError && errorDescriptor ? (
@@ -112,25 +93,24 @@ export function PolicyInspector({
           data-testid="block-explanation"
           className={`${styles.alertBox} ${errorDescriptor.severity === "warn" ? styles.alertWarn : styles.alertDanger}`}
         >
-          <div className={styles.alertHeader}>
+          <div className={styles.alertTop}>
             <span className={styles.alertIcon}>
               {errorDescriptor.severity === "warn" ? (
-                <AlertTriangleIcon size={18} />
+                <AlertTriangleIcon size={17} />
               ) : (
-                <XCircleIcon size={18} />
+                <XCircleIcon size={17} />
               )}
             </span>
-            <div className={styles.alertHeadingGroup}>
+            <div className={styles.alertBody}>
               <div className={styles.alertTitleRow}>
                 <strong className={styles.alertTitle}>{errorDescriptor.title}</strong>
                 <code className={styles.errorCode}>{primaryError.code}</code>
               </div>
               <p className={styles.alertMessage}>{primaryError.message}</p>
+              <p className={styles.alertActionText}>{primaryError.action}</p>
             </div>
           </div>
-          <p className={styles.alertActionText}>
-            <strong>Próxima ação:</strong> {primaryError.action}
-          </p>
+
           {correctiveSuggestion ? (
             <div className={styles.correctionRow}>
               <button
@@ -145,52 +125,37 @@ export function PolicyInspector({
           ) : null}
         </div>
       ) : (
-        <div data-testid="allowed-explanation" className={styles.allowedBanner}>
-          <CheckCircleIcon size={18} />
-          <div>
-            <strong>Elegível na pré-verificação</strong>
-            <p>
-              Todas as quatro regras passam na fixture v1. Você já pode revisar os termos e concluir a transferência simulada.
-            </p>
-          </div>
+        <div data-testid="allowed-explanation" className={styles.allowedLine}>
+          <CheckCircleIcon size={16} />
+          <span>As quatro regras passam na consulta preventiva. Pronta para revisão e envio.</span>
         </div>
       )}
 
       {rules.length > 0 ? (
-        <ul className={styles.rulesList} aria-label="Resultado detalhado das quatro regras">
-          {rules.map((rule) => (
+        <ul className={styles.rulesList} aria-label="Regras verificadas">
+          {rules.map((rule, index) => (
             <li
               key={rule.id}
               data-testid={`rule-row-${rule.id}`}
-              className={`${styles.ruleCard} ${rule.passed ? styles.rulePassed : styles.ruleFailed}`}
+              className={styles.ruleRow}
             >
               <div className={styles.ruleTop}>
-                <div className={styles.ruleTitleRow}>
-                  <span className={rule.passed ? styles.iconOk : styles.iconFail}>
-                    {rule.passed ? <CheckCircleIcon size={16} /> : <XCircleIcon size={16} />}
-                  </span>
-                  <h3 className={styles.ruleName}>{rule.name}</h3>
-                </div>
-                <StatusPill
-                  tone={rule.passed ? "ok" : "danger"}
-                  label={rule.passed ? "Atendida" : "Bloqueada"}
-                  compact
-                />
+                <span className={rule.passed ? styles.iconOk : styles.iconFail}>
+                  {rule.passed ? <CheckCircleIcon size={15} /> : <XCircleIcon size={15} />}
+                </span>
+                <span className={styles.ruleName}>
+                  {index + 1}. {rule.name}
+                </span>
+                <span className={`${styles.ruleState} ${rule.passed ? styles.stateOk : styles.stateFail}`}>
+                  {rule.passed ? "Atendida" : "Bloqueada"}
+                </span>
               </div>
 
               <p className={styles.ruleSummary}>{rule.summary}</p>
-              <p className={styles.ruleDetail}>{rule.detail}</p>
 
-              <dl className={styles.ruleFacts}>
-                <div>
-                  <dt>Limite</dt>
-                  <dd className="tabular-nums">{rule.limitText}</dd>
-                </div>
-                <div>
-                  <dt>Condição</dt>
-                  <dd>{rule.conditionText}</dd>
-                </div>
-              </dl>
+              {!rule.passed || rule.id === "concentration" ? (
+                <p className={styles.ruleDetail}>{rule.detail}</p>
+              ) : null}
 
               {rule.id === "concentration" ? (
                 <div className={styles.gaugeBlock} role="group" aria-label="Projeção de concentração do grupo">
@@ -201,8 +166,8 @@ export function PolicyInspector({
                     </span>
                     <span className="tabular-nums">
                       {formatBpsPercent(concentration.beforePercentBps)} →{" "}
-                      <strong>{formatBpsPercent(concentration.afterPercentBps)}</strong> (teto{" "}
-                      {formatBpsPercent(concentration.capBps)})
+                      <strong>{formatBpsPercent(concentration.afterPercentBps)}</strong> · teto{" "}
+                      {formatBpsPercent(concentration.capBps)}
                     </span>
                   </div>
 
@@ -234,7 +199,7 @@ export function PolicyInspector({
                         : ""}
                     </span>
                     <span className="tabular-nums">
-                      Máximo adicional: {formatAtomsParts(concentration.maxAdditionalAtoms).full} {asset}
+                      Restante: {formatAtomsParts(concentration.maxAdditionalAtoms).full} {asset}
                     </span>
                   </div>
                 </div>
@@ -243,6 +208,20 @@ export function PolicyInspector({
           ))}
         </ul>
       ) : null}
+
+      <div className={styles.footerRow}>
+        <span className={styles.allowanceNote}>
+          Autorização de gasto (allowance) é independente da elegibilidade.
+        </span>
+        <button
+          type="button"
+          className={styles.detailsButton}
+          onClick={onInspectEvidence}
+        >
+          <FileSearchIcon size={14} />
+          <span>Detalhes técnicos</span>
+        </button>
+      </div>
     </section>
   );
 }

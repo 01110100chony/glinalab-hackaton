@@ -8,7 +8,8 @@ import type {
   PreflightResponse,
   TransferSessionState,
 } from "../integration/transferGateway";
-import { CloseIcon } from "../ui/Icons";
+import { CheckCircleIcon, CloseIcon, CopyIcon } from "../ui/Icons";
+import { MonetaryAmount } from "../ui/MonetaryAmount";
 import { StatusPill } from "../ui/StatusPill";
 import { useModalDialog } from "../ui/useModalDialog";
 import styles from "./EvidenceDrawer.module.css";
@@ -18,8 +19,8 @@ type DrawerTabId = "summary" | "rules" | "provenance" | "payload";
 const TABS: ReadonlyArray<{ id: DrawerTabId; label: string }> = [
   { id: "summary", label: "Resumo" },
   { id: "rules", label: "Regras e máscara" },
-  { id: "provenance", label: "Proveniência e rede" },
-  { id: "payload", label: "Payload v1" },
+  { id: "provenance", label: "Proveniência" },
+  { id: "payload", label: "Payload canônico" },
 ];
 
 interface EvidenceDrawerProps {
@@ -38,6 +39,7 @@ export function EvidenceDrawer({
   onClose,
 }: EvidenceDrawerProps) {
   const [activeTab, setActiveTab] = useState<DrawerTabId>("summary");
+  const [copied, setCopied] = useState(false);
   const dialogRef = useModalDialog({ open, onClose: () => onClose() });
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -56,6 +58,47 @@ export function EvidenceDrawer({
 
   const maskFlags = preflight ? describeFailureMask(preflight.failureMask) : [];
 
+  const canonicalJson = preflight
+    ? JSON.stringify(
+        {
+          sessionId: session.sessionId,
+          mode: preflight.mode,
+          origin: preflight.origin,
+          demoAction: preflight.actionPayload,
+          preflightRequestId: preflight.requestId,
+          failureMask: String(preflight.failureMask),
+          primaryErrorCode: preflight.primaryError?.code ?? null,
+          policyRef: {
+            configHash: preflight.configHash,
+            activationEpoch: preflight.activationEpoch,
+          },
+          execution: execution
+            ? {
+                requestId: execution.requestId,
+                idempotencyKey: execution.idempotencyKey,
+                txState: execution.txState,
+                txHash: execution.txHash,
+                blockNumber: execution.blockNumber,
+                explorerUrl: execution.explorerUrl,
+              }
+            : null,
+        },
+        null,
+        2,
+      )
+    : "";
+
+  const handleCopyJson = async () => {
+    if (!canonicalJson) return;
+    try {
+      await navigator.clipboard?.writeText(canonicalJson);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -65,7 +108,7 @@ export function EvidenceDrawer({
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Evidence Drawer · Inspeção técnica progressiva</p>
+          <p className={styles.eyebrow}>Auditoria técnica e proveniência</p>
           <h1 id="evidence-drawer-title" className={styles.title}>
             Evidências da operação
           </h1>
@@ -80,6 +123,43 @@ export function EvidenceDrawer({
           <CloseIcon size={18} />
         </button>
       </div>
+
+      {preflight ? (
+        <div className={styles.heroBand}>
+          <div className={styles.heroAmount}>
+            <MonetaryAmount
+              atoms={preflight.actionPayload.args.amountAtoms}
+              asset={preflight.actionPayload.args.asset}
+              emphasize
+            />
+            <code className={`${styles.atomsChip} tabular-nums`}>
+              {preflight.actionPayload.args.amountAtoms} atoms
+            </code>
+          </div>
+          <div className={styles.statusRow}>
+            <StatusPill
+              tone={preflight.allowed ? "ok" : "danger"}
+              label={preflight.allowed ? "Pré-verificação permitida" : "Pré-verificação bloqueada"}
+              compact
+            />
+            {execution ? (
+              <StatusPill
+                tone={
+                  execution.txState === "MINED_SUCCESS"
+                    ? "ok"
+                    : execution.txState === "UNKNOWN"
+                      ? "warn"
+                      : "danger"
+                }
+                label={execution.txState}
+                compact
+              />
+            ) : (
+              <StatusPill tone="neutral" label="Somente consulta" compact />
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <div className={styles.tabList} role="tablist" aria-label="Seções da evidência">
         {TABS.map((tab, index) => {
@@ -106,7 +186,7 @@ export function EvidenceDrawer({
       <div className={styles.content}>
         {!preflight ? (
           <p className={styles.empty}>
-            Nenhuma pré-verificação ou envio selecionado para inspeção.
+            Nenhuma pré-verificação ou execução selecionada para inspeção.
           </p>
         ) : (
           <>
@@ -117,48 +197,36 @@ export function EvidenceDrawer({
               hidden={activeTab !== "summary"}
               className={styles.panelSection}
             >
-              <div className={styles.statusRow}>
-                <StatusPill
-                  tone={preflight.allowed ? "ok" : "danger"}
-                  label={preflight.allowed ? "Pré-verificação permitida" : "Pré-verificação bloqueada"}
-                />
-                {execution ? (
-                  <StatusPill
-                    tone={
-                      execution.txState === "MINED_SUCCESS"
-                        ? "ok"
-                        : execution.txState === "UNKNOWN"
-                          ? "warn"
-                          : "danger"
-                    }
-                    label={`Execução: ${execution.txState}`}
-                  />
-                ) : (
-                  <StatusPill tone="neutral" label="Somente consulta preventiva" />
-                )}
-              </div>
-
-              <dl className={styles.kvList}>
+              <dl className={styles.auditTable}>
                 <div>
-                  <dt>Ativo e quantidade</dt>
+                  <dt>Identificador da sessão</dt>
                   <dd className="tabular-nums">
-                    {formatAtomsParts(preflight.actionPayload.args.amountAtoms).full}{" "}
-                    {preflight.actionPayload.args.asset} (
-                    <code>{preflight.actionPayload.args.amountAtoms}</code> atoms)
+                    <code>{session.sessionId}</code>
                   </dd>
                 </div>
                 <div>
-                  <dt>Destinatário enumerado</dt>
+                  <dt>Identificador da consulta</dt>
+                  <dd className="tabular-nums">
+                    <code>{preflight.requestId}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Destinatário e grupo</dt>
                   <dd>
                     <code>{preflight.actionPayload.args.recipientRole}</code> ·{" "}
                     {preflight.concentration.recipientGroupId}
                   </dd>
                 </div>
                 <div>
-                  <dt>Política consultada</dt>
-                  <dd>
-                    {preflight.policyLabel} (Epoch{" "}
-                    <span className="tabular-nums">{preflight.activationEpoch}</span>)
+                  <dt>Política e epoch ativo</dt>
+                  <dd className="tabular-nums">
+                    {preflight.policyLabel} (epoch {preflight.activationEpoch})
+                  </dd>
+                </div>
+                <div>
+                  <dt>Epochs de origem (grupo / carteira)</dt>
+                  <dd className="tabular-nums">
+                    {session.participant.groupEpoch} / {session.participant.walletEpoch}
                   </dd>
                 </div>
                 <div>
@@ -168,11 +236,17 @@ export function EvidenceDrawer({
                   </dd>
                 </div>
                 <div>
-                  <dt>Última execução</dt>
+                  <dt>Chave de idempotência</dt>
+                  <dd className="tabular-nums">
+                    <code>{execution?.idempotencyKey ?? "Não gerada (somente consulta)"}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Resultado da execução</dt>
                   <dd>
                     {execution
-                      ? `${execution.txState} · ${execution.explanationSource}`
-                      : "Nenhuma execução enviada nesta tentativa."}
+                      ? `${execution.txState} — ${execution.explanationSource}`
+                      : "Nenhuma execução submetida nesta tentativa."}
                   </dd>
                 </div>
               </dl>
@@ -185,7 +259,7 @@ export function EvidenceDrawer({
               hidden={activeTab !== "rules"}
               className={styles.panelSection}
             >
-              <dl className={styles.kvList}>
+              <dl className={styles.auditTable}>
                 <div>
                   <dt>failureMask (uint256)</dt>
                   <dd className="tabular-nums">
@@ -200,18 +274,28 @@ export function EvidenceDrawer({
                   </dd>
                 </div>
                 <div>
-                  <dt>Máximo adicional permitido</dt>
+                  <dt>Máximo adicional (maxIncomingAtoms)</dt>
                   <dd className="tabular-nums">
                     {formatAtomsParts(preflight.maxIncomingAtoms).full}{" "}
                     {preflight.actionPayload.args.asset} (<code>{preflight.maxIncomingAtoms}</code> atoms)
                   </dd>
                 </div>
+                <div>
+                  <dt>Liberação de carência (availableAt)</dt>
+                  <dd className="tabular-nums">
+                    {preflight.availableAtEpoch
+                      ? `${formatBrasiliaTimestamp(preflight.availableAtEpoch)} (${preflight.availableAtEpoch})`
+                      : "Não aplicável"}
+                  </dd>
+                </div>
               </dl>
 
               <div className={styles.subBlock}>
-                <h2 className={styles.subTitle}>Bits ativos na máscara</h2>
+                <h2 className={styles.subTitle}>Flags de regra avaliadas</h2>
                 {maskFlags.length === 0 ? (
-                  <p className={styles.mutedText}>Nenhum bit de regra falhou (failureMask = 0).</p>
+                  <p className={styles.mutedText}>
+                    Nenhum bit de falha ativo na máscara (failureMask = 0).
+                  </p>
                 ) : (
                   <ul className={styles.flagList}>
                     {maskFlags.map((flag) => (
@@ -232,32 +316,38 @@ export function EvidenceDrawer({
               className={styles.panelSection}
             >
               <p className={styles.honestyCallout}>
-                <strong>Proveniência transparente:</strong> em U10 a interface opera sobre fixtures S01. Nenhum hash de transação ou link do Etherscan é gerado sem recibo real da testnet (I10).
+                <strong>Proveniência transparente:</strong> esta instância opera em modo de simulação local. Nenhum hash de transação, bloco de execução ou link de explorador é fabricado sem recibo real confirmado na rede.
               </p>
 
-              <dl className={styles.kvList}>
+              <dl className={styles.auditTable}>
                 <div>
-                  <dt>Modo da fonte</dt>
+                  <dt>Modo e origem</dt>
                   <dd>
-                    <code>{preflight.mode}</code> (origin: <code>{preflight.origin}</code>)
+                    <code>{preflight.mode}</code> · origin: <code>{preflight.origin}</code>
                   </dd>
                 </div>
                 <div>
-                  <dt>Rede alvo configurada</dt>
+                  <dt>Rede configurada</dt>
                   <dd className="tabular-nums">
-                    {session.networkLabel} (chainId {session.chainId})
+                    {session.networkLabel} · chainId {session.chainId}
                   </dd>
                 </div>
                 <div>
-                  <dt>configHash on-chain</dt>
+                  <dt>configHash da política</dt>
                   <dd>
-                    <code>{preflight.configHash ?? "null (aguarda deploy de contrato em S02/I10)"}</code>
+                    <code>{preflight.configHash ?? "null (sem contrato implantado nesta visualização)"}</code>
                   </dd>
                 </div>
                 <div>
                   <dt>txHash observado</dt>
                   <dd>
-                    <code>{execution?.txHash ?? "null (sem envio em testnet nesta etapa)"}</code>
+                    <code>{execution?.txHash ?? "null (sem envio em testnet neste modo)"}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bloco observado</dt>
+                  <dd>
+                    <code>{execution?.blockNumber ?? "null (aguarda confirmação em rede)"}</code>
                   </dd>
                 </div>
                 <div>
@@ -268,7 +358,7 @@ export function EvidenceDrawer({
                         Abrir recibo no explorador
                       </a>
                     ) : (
-                      "Indisponível em modo fixture S01"
+                      "Indisponível em modo de simulação local"
                     )}
                   </dd>
                 </div>
@@ -282,33 +372,22 @@ export function EvidenceDrawer({
               hidden={activeTab !== "payload"}
               className={styles.panelSection}
             >
-              <p className={styles.mutedText}>
-                Payload validado contra <code>@lapllace/contracts-api/validation</code> (<code>isDemoAction</code>).
-              </p>
-              <pre className={styles.codeBlock}>
-                {JSON.stringify(
-                  {
-                    sessionId: session.sessionId,
-                    mode: preflight.mode,
-                    origin: preflight.origin,
-                    demoAction: preflight.actionPayload,
-                    preflightRequestId: preflight.requestId,
-                    failureMask: String(preflight.failureMask),
-                    primaryErrorCode: preflight.primaryError?.code ?? null,
-                    execution: execution
-                      ? {
-                          requestId: execution.requestId,
-                          idempotencyKey: execution.idempotencyKey,
-                          txState: execution.txState,
-                          txHash: execution.txHash,
-                          explorerUrl: execution.explorerUrl,
-                        }
-                      : null,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
+              <div className={styles.payloadTop}>
+                <p className={styles.mutedText}>
+                  Estrutura canônica validada por <code>isDemoAction</code>.
+                </p>
+                <button
+                  type="button"
+                  className={styles.copyButton}
+                  onClick={() => {
+                    void handleCopyJson();
+                  }}
+                >
+                  {copied ? <CheckCircleIcon size={14} /> : <CopyIcon size={14} />}
+                  <span>{copied ? "Copiado" : "Copiar JSON"}</span>
+                </button>
+              </div>
+              <pre className={styles.codeBlock}>{canonicalJson}</pre>
             </div>
           </>
         )}

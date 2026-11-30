@@ -42,66 +42,66 @@ if (!isPolicyConfig(FIXTURE_POLICY_V1)) {
 
 // Reference synthetic epoch timestamps aligned with fixtures/economic_scenarios.json (2026-11-30 BRT)
 const BASE_NOW_EPOCH = 1796016000n;
-const LOCK_BASE_EPOCH = BASE_NOW_EPOCH - 604800n - 86400n; // Released 1 day ago in normal mode
+const LOCK_BASE_EPOCH = BASE_NOW_EPOCH - 604800n - 86400n;
 const VALID_UNTIL_EPOCH = BASE_NOW_EPOCH + 30n * 86400n;
 
 function buildInitialRecipients(): RecipientOption[] {
   return [
     {
       role: "approved",
-      displayName: "Bruno · Participante P-0286",
+      displayName: "Bruno · P-0286",
       participantCode: "P-0286",
       groupId: "G-02",
       jurisdictionCode: 2,
-      jurisdictionLabel: "Jurisdição B (2)",
+      jurisdictionLabel: "Jurisdição B",
       approved: true,
       walletsCount: 2,
       walletBreakdownEurAtoms: ["100000000", "50000000"],
       eurGroupBalanceAtoms: "150000000",
       usdGroupBalanceAtoms: "110000000",
-      scenarioNote: "Aprovado, jurisdição B permitida a partir de A, saldo agregado 150,000000 EURf em 2 carteiras.",
+      scenarioNote: "Habilitado em Jurisdição B · 150,00 EURf somados em 2 carteiras.",
     },
     {
       role: "not-approved",
-      displayName: "Carla · Participante P-0312",
+      displayName: "Carla · P-0312",
       participantCode: "P-0312",
       groupId: "G-03",
       jurisdictionCode: 1,
-      jurisdictionLabel: "Jurisdição A (1)",
+      jurisdictionLabel: "Jurisdição A",
       approved: false,
       walletsCount: 1,
       walletBreakdownEurAtoms: ["40000000"],
       eurGroupBalanceAtoms: "40000000",
       usdGroupBalanceAtoms: "65000000",
-      scenarioNote: "Sem aprovação vigente no Registry de elegibilidade (caso negado em demo-transfer.json).",
+      scenarioNote: "Participante sem aprovação vigente no registro de elegibilidade.",
     },
     {
       role: "blocked-jurisdiction",
-      displayName: "Diego · Participante P-0409",
+      displayName: "Diego · P-0409",
       participantCode: "P-0409",
       groupId: "G-04",
       jurisdictionCode: 3,
-      jurisdictionLabel: "Jurisdição C (3)",
+      jurisdictionLabel: "Jurisdição C",
       approved: true,
       walletsCount: 1,
       walletBreakdownEurAtoms: ["25000000"],
       eurGroupBalanceAtoms: "25000000",
       usdGroupBalanceAtoms: "90000000",
-      scenarioNote: "Aprovado, porém em Jurisdição C — bloqueada na matriz pairsMask=1632.",
+      scenarioNote: "Habilitado em Jurisdição C — rota A → C restrita pela política ativa.",
     },
     {
       role: "concentration-target",
-      displayName: "Érica · Participante P-0518",
+      displayName: "Érica · P-0518",
       participantCode: "P-0518",
       groupId: "G-05",
       jurisdictionCode: 1,
-      jurisdictionLabel: "Jurisdição A (1)",
+      jurisdictionLabel: "Jurisdição A",
       approved: true,
       walletsCount: 2,
       walletBreakdownEurAtoms: ["180000000", "50000000"],
       eurGroupBalanceAtoms: "230000000",
       usdGroupBalanceAtoms: "140000000",
-      scenarioNote: "Aprovada, porém soma 230,000000 EURf (23,00%) em 2 carteiras. Limite restante: 20,000000 EURf.",
+      scenarioNote: "Soma 230,00 EURf (23,00%) em 2 carteiras; margem adicional de 20,00 EURf.",
     },
   ];
 }
@@ -109,28 +109,28 @@ function buildInitialRecipients(): RecipientOption[] {
 function createInitialSession(counter: number): TransferSessionState {
   const padded = String(counter).padStart(3, "0");
   return {
-    sessionId: `fixture-s01-${padded}`,
+    sessionId: `sim-${padded}`,
     mode: "development-fixture",
     origin: "fixture",
-    networkLabel: "Sepolia (alvo testnet · sem envio on-chain em U10)",
+    networkLabel: "Sepolia (rede de teste)",
     chainId: SEPOLIA_CHAIN_ID,
-    fictionalNotice: "Moedas fictícias EURf/USDf (6 decimais), sem valor monetário ou lastro real.",
+    fictionalNotice: "Ativos fictícios EURf e USDf, sem valor monetário ou lastro real.",
     expiresAtEpoch: (BASE_NOW_EPOCH + 1800n).toString(),
     participant: {
-      displayName: "Ana · Participante P-0147",
+      displayName: "Ana · P-0147",
       participantCode: "P-0147",
       groupId: "G-01",
-      walletHint: "Carteira sintética de sessão #01 (custódia local de fixture)",
+      walletHint: "Carteira de sessão simulada #01",
       jurisdictionCode: 1,
-      jurisdictionLabel: "Jurisdição A (1)",
+      jurisdictionLabel: "Jurisdição A",
       approved: true,
       validUntilEpoch: VALID_UNTIL_EPOCH.toString(),
       groupEpoch: "1",
       walletEpoch: "1",
       eurBalanceAtoms: "150000000",
       usdBalanceAtoms: "320000000",
-      eurAllowanceInfo: "Não exigida em transferência direta; separada de elegibilidade.",
-      usdAllowanceInfo: "Não exigida em transferência direta; separada de elegibilidade.",
+      eurAllowanceInfo: "Allowance ERC-20 é independente da elegibilidade cadastral.",
+      usdAllowanceInfo: "Allowance ERC-20 é independente da elegibilidade cadastral.",
       lockupBaseAtEpoch: LOCK_BASE_EPOCH.toString(),
       lockupEndsAtEpoch: (LOCK_BASE_EPOCH + 604800n).toString(),
     },
@@ -139,11 +139,11 @@ function createInitialSession(counter: number): TransferSessionState {
       USDf: "1000000000",
     },
     policy: {
-      label: `Política v1 · ${POLICY_DOMAIN_LABEL} (fixture S01)`,
+      label: `Política v1 · ${POLICY_DOMAIN_LABEL}`,
       config: FIXTURE_POLICY_V1,
       activationEpoch: "1",
       configHash: null,
-      economicCycleDays: "30 dias (janela comercial futura no Market)",
+      economicCycleDays: "30 dias (janela comercial do mercado secundário)",
     },
     recipients: buildInitialRecipients(),
   };
@@ -258,7 +258,7 @@ function evaluateFixtureRules(
       rules: [],
       concentration,
       correctiveSuggestion: {
-        label: "Restaurar condição normal da fixture",
+        label: "Restaurar simulação normal",
         patch: { condition: "normal" },
       },
       actionPayload,
@@ -293,61 +293,60 @@ function evaluateFixtureRules(
   const rules: RuleEvaluationItem[] = [
     {
       id: "eligibility",
-      name: "1. Elegibilidade no Registry",
+      name: "Elegibilidade",
       passed: eligibilityPassed,
       summary: eligibilityPassed
-        ? "Origem e destinatário com aprovação vigente"
+        ? "Origem e destinatário habilitados"
         : !originApproved || approvalExpired
-          ? "Aprovação do participante de origem expirada ou revogada"
-          : `Destinatário ${recipient.participantCode} sem aprovação vigente`,
+          ? "Habilitação do remetente expirada ou revogada"
+          : `${recipient.displayName} sem aprovação vigente`,
       detail: eligibilityPassed
-        ? `${session.participant.participantCode} (${session.participant.groupId}) e ${recipient.participantCode} (${recipient.groupId}) estão habilitados e não suspensos.`
+        ? `${session.participant.displayName} e ${recipient.displayName} possuem aprovação válida até ${formatBrasiliaTimestamp(session.participant.validUntilEpoch)}.`
         : !originApproved || approvalExpired
-          ? "O marco validUntil foi ultrapassado ou a aprovação de G-01 foi revogada na simulação. Allowance ERC-20 não substitui elegibilidade."
-          : `${recipient.displayName} está marcado como não aprovado no Registry sintético.`,
+          ? "A habilitação do grupo remetente está vencida ou revogada. Autorização de gasto não substitui aprovação cadastral."
+          : `${recipient.displayName} não está aprovado para receber ativos neste cenário.`,
       limitText: `Validade até ${formatBrasiliaTimestamp(session.participant.validUntilEpoch)}`,
-      conditionText: "Origem e destino aprovados, carteiras vinculadas e agora < validUntil.",
+      conditionText: "Origem e destino aprovados, carteiras ativas e validade vigente.",
     },
     {
       id: "jurisdiction",
-      name: "2. Jurisdição direcional",
+      name: "Jurisdição",
       passed: jurisdictionAllowed,
       summary: jurisdictionAllowed
-        ? `Par permitido (${session.participant.jurisdictionLabel} → ${recipient.jurisdictionLabel})`
-        : `Par bloqueado (${session.participant.jurisdictionLabel} → ${recipient.jurisdictionLabel})`,
+        ? `Rota permitida (${session.participant.jurisdictionLabel} → ${recipient.jurisdictionLabel})`
+        : `Rota bloqueada (${session.participant.jurisdictionLabel} → ${recipient.jurisdictionLabel})`,
       detail: jurisdictionAllowed
-        ? `A matriz allowedPairsMask=${session.policy.config.pairsMask} habilita transferências entre A e B.`
-        : `A matriz allowedPairsMask=${session.policy.config.pairsMask} bloqueia a Jurisdição C (bit ${(session.participant.jurisdictionCode * 4 + recipient.jurisdictionCode).toString()} desligado).`,
-      limitText: `Máscara v1: ${session.policy.config.pairsMask} (A↔B)`,
-      conditionText: "Nenhum grupo desconhecido (0) e par origem→destino habilitado.",
+        ? "A política vigente autoriza transferências entre as jurisdições A e B."
+        : `A matriz de jurisdições bloqueia transferências da ${session.participant.jurisdictionLabel} para a ${recipient.jurisdictionLabel}.`,
+      limitText: "Permitidas: A ↔ A, A ↔ B, B ↔ B",
+      conditionText: "Par origem → destino autorizado na matriz vigente.",
     },
     {
       id: "lockup",
-      name: "3. Carência mínima de 7 dias",
+      name: "Carência mínima",
       passed: !lockupActive,
       summary: lockupActive
-        ? `Carência ativa até ${formatBrasiliaTimestamp(lockAvailableAt)}`
-        : "Carência de 7 dias atendida",
+        ? `Bloqueada até ${formatBrasiliaTimestamp(lockAvailableAt)}`
+        : "Carência de 7 dias cumprida",
       detail: lockupActive
-        ? "Marco sintético baseAt + 604.800 s ainda não foi atingido (simulação T−1 dia). Pagamento de taxa ou penalidade não libera carência."
-        : `Liberação concluída em ${formatBrasiliaTimestamp(session.participant.lockupEndsAtEpoch)}. Receber poeira não reinicia o relógio.`,
+        ? "O prazo rígido de 7 dias ainda não venceu; taxa comercial nunca libera carência."
+        : `Prazo de 7 dias liberado desde ${formatBrasiliaTimestamp(session.participant.lockupEndsAtEpoch)}.`,
       limitText: `Prazo rígido: 7 dias (${assetPolicy.lockDurationSeconds} s)`,
-      conditionText: "agora >= baseAt[ativo][grupoOrigem] + carência.",
+      conditionText: "Tempo decorrido desde a habilitação >= carência configurada.",
     },
     {
       id: "concentration",
-      name: "4. Concentração agregada por grupo",
+      name: "Concentração por grupo",
       passed: !concentration.exceedsCap,
       summary: concentration.exceedsCap
-        ? `Excede o teto (${formatBpsPercent(concentration.afterPercentBps)} > ${formatBpsPercent(concentration.capBps)})`
-        : `Dentro do teto (${formatBpsPercent(concentration.afterPercentBps)} de ${formatBpsPercent(concentration.capBps)})`,
-      detail: `${recipient.groupId} soma ${formatAtomsParts(concentration.beforeAtoms).full} ${input.asset} em ${concentration.recipientWalletsCount} ${concentration.recipientWalletsCount === 1 ? "carteira" : "carteiras"}. Com +${formatAtomsParts(concentration.transferAtoms).full} ${input.asset}, alcança ${formatAtomsParts(concentration.afterAtoms).full} de ${formatAtomsParts(concentration.fixedSupplyAtoms).full} ${input.asset}.`,
-      limitText: `Teto ${formatBpsPercent(concentration.capBps)} (${formatAtomsParts(concentration.capAtoms).full} ${input.asset}) · Máximo adicional: ${formatAtomsParts(concentration.maxAdditionalAtoms).full} ${input.asset}`,
-      conditionText: "Se saldo agregado do destinatário aumenta, após <= floor(supplyFixa × capBps / 10.000).",
+        ? `${formatBpsPercent(concentration.afterPercentBps)} excede teto de ${formatBpsPercent(concentration.capBps)}`
+        : `${formatBpsPercent(concentration.afterPercentBps)} de ${formatBpsPercent(concentration.capBps)} permitidos`,
+      detail: `${recipient.groupId} soma ${formatAtomsParts(concentration.beforeAtoms).full} ${input.asset} em ${concentration.recipientWalletsCount} ${concentration.recipientWalletsCount === 1 ? "carteira" : "carteiras"}; após envio atinge ${formatAtomsParts(concentration.afterAtoms).full} ${input.asset}.`,
+      limitText: `Teto ${formatBpsPercent(concentration.capBps)} (${formatAtomsParts(concentration.capAtoms).full} ${input.asset}) · Restante: ${formatAtomsParts(concentration.maxAdditionalAtoms).full} ${input.asset}`,
+      conditionText: "Soma das carteiras do grupo destinatário <= teto sobre oferta fixa.",
     },
   ];
 
-  // Primary failure ordering mirrors TransferRules.sol + balance/policy checks
   let primaryError: ApiError | null = null;
   let correctiveSuggestion: CorrectiveSuggestion | null = null;
 
@@ -359,7 +358,7 @@ function evaluateFixtureRules(
       true,
     );
     correctiveSuggestion = {
-      label: "Sincronizar com política vigente (normal)",
+      label: "Sincronizar com política vigente",
       patch: { condition: "normal" },
     };
   } else if (!originApproved || approvalExpired) {
@@ -369,7 +368,7 @@ function evaluateFixtureRules(
       { groupId: session.participant.groupId, role: "origin" },
     );
     correctiveSuggestion = {
-      label: "Restaurar aprovação do remetente na fixture",
+      label: "Restaurar aprovação do remetente",
       patch: { condition: "normal" },
     };
   } else if (!recipientApproved) {
@@ -388,7 +387,7 @@ function evaluateFixtureRules(
       pairsMask: session.policy.config.pairsMask,
     });
     correctiveSuggestion = {
-      label: "Trocar para destinatário em jurisdição permitida (Bruno · B)",
+      label: "Trocar para destinatário elegível (Bruno · Jurisdição B)",
       patch: { recipientRole: "approved" },
     };
   } else if (lockupActive) {
@@ -397,10 +396,10 @@ function evaluateFixtureRules(
       requestId,
       { availableAt: lockAvailableAt, availableAtBrt: formatBrasiliaTimestamp(lockAvailableAt) },
       false,
-      `A transferência fica disponível em ${formatBrasiliaTimestamp(lockAvailableAt)}.`,
+      `A transferência fica disponível em ${formatBrasiliaTimestamp(lockAvailableAt)}. Pagamento de taxa não antecipa a carência.`,
     );
     correctiveSuggestion = {
-      label: "Avançar relógio da fixture para pós-carência",
+      label: "Avançar relógio para pós-carência",
       patch: { condition: "normal" },
     };
   } else if (concentration.exceedsCap) {
@@ -414,7 +413,7 @@ function evaluateFixtureRules(
         projectedAfterAtoms: concentration.afterAtoms,
       },
       false,
-      `A posição agregada do grupo ${recipient.groupId} ultrapassaria ${formatBpsPercent(concentration.capBps)}; máximo adicional: ${maxAllowedFormatted} ${input.asset}.`,
+      `A posição agregada do grupo ${recipient.groupId} ultrapassaria ${formatBpsPercent(concentration.capBps)}; máximo adicional permitido: ${maxAllowedFormatted} ${input.asset}.`,
     );
     if (BigInt(concentration.maxAdditionalAtoms) > 0n) {
       correctiveSuggestion = {
@@ -555,7 +554,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
           blockNumber: null,
           explorerUrl: null,
           error: makeApiError("RPC_UNAVAILABLE", reqId, { idempotencyKey }, true),
-          explanationSource: "Falha simulada antes da submissão (fixture S01).",
+          explanationSource: "Falha simulada antes da submissão da transferência.",
           balancesUpdated: false,
           updatedSession: session,
         };
@@ -573,7 +572,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
           blockNumber: null,
           explorerUrl: null,
           error: makeApiError("TX_STATUS_UNKNOWN", reqId, { idempotencyKey, reconciled: false }, true),
-          explanationSource: "Timeout simulado pós-envio (fixture S01). Nenhuma confirmação emitida.",
+          explanationSource: "Tempo limite simulado após envio. Nenhuma confirmação foi emitida.",
           balancesUpdated: false,
           updatedSession: session,
         };
@@ -587,7 +586,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
             reqId,
             { idempotencyKey, simulatedRevert: true },
             false,
-            "A execução foi revertida na verificação final de regras (simulação fixture S01).",
+            "A execução foi revertida na verificação final de regras.",
             "Saldos preservados integralmente. Revise elegibilidade e refaça a pré-verificação.",
           );
         return {
@@ -602,7 +601,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
           explorerUrl: null,
           error: revertError,
           explanationSource:
-            "Reversão simulada em modo fixture S01. Em testnet (I10), o recibo separa status de revert da explicação decodificada.",
+            "Reversão simulada na validação final do contrato; nenhum saldo foi alterado.",
           balancesUpdated: false,
           updatedSession: session,
         };
@@ -623,7 +622,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
         explorerUrl: null,
         error: null,
         explanationSource:
-          "Conclusão simulada sobre fixture S01. Recibo on-chain e link do explorador Sepolia são gerados somente após integração I10.",
+          "Transferência concluída em simulação local. Recibos em rede de teste ficam disponíveis na integração ao vivo.",
         balancesUpdated: true,
         updatedSession,
       };
@@ -647,7 +646,7 @@ export function createFixtureTransferGateway(options?: FixtureGatewayOptions): T
         explorerUrl: null,
         error: null,
         explanationSource:
-          "Reconciliação idempotente concluída na fixture S01 sem reenviar a operação.",
+          "Estado reconciliado na simulação local sem reenviar a operação.",
         balancesUpdated: true,
         updatedSession,
       };

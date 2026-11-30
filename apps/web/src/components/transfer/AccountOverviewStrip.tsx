@@ -1,4 +1,4 @@
-import { formatBrasiliaTimestamp, formatBpsPercent } from "../integration/atoms";
+import { formatBpsPercent } from "../integration/atoms";
 import type { TransferSessionState } from "../integration/transferGateway";
 import { MonetaryAmount } from "../ui/MonetaryAmount";
 import { StatusPill } from "../ui/StatusPill";
@@ -14,59 +14,42 @@ export function AccountOverviewStrip({ session, revokedSimulated }: AccountOverv
   const approved = participant.approved && !revokedSimulated;
 
   return (
-    <section aria-label="Resumo de saldos e elegibilidade" className={styles.grid}>
-      <article className={styles.card}>
-        <div className={styles.cardTop}>
-          <span className={styles.label}>Saldo fictício · EURf</span>
-          <span className={styles.unitTag}>6 decimais</span>
-        </div>
+    <section aria-label="Posição e parâmetros da conta" className={styles.strip}>
+      <div className={styles.cell}>
+        <span className={styles.label}>Saldo EURf</span>
         <p className={styles.value} data-testid="balance-eur">
           <MonetaryAmount atoms={participant.eurBalanceAtoms} asset="EURf" emphasize />
         </p>
-        <p className={styles.sub}>{participant.eurAllowanceInfo}</p>
-      </article>
+      </div>
 
-      <article className={styles.card}>
-        <div className={styles.cardTop}>
-          <span className={styles.label}>Saldo fictício · USDf</span>
-          <span className={styles.unitTag}>6 decimais</span>
-        </div>
+      <div className={styles.cell}>
+        <span className={styles.label}>Saldo USDf</span>
         <p className={styles.value} data-testid="balance-usd">
           <MonetaryAmount atoms={participant.usdBalanceAtoms} asset="USDf" emphasize />
         </p>
-        <p className={styles.sub}>{participant.usdAllowanceInfo}</p>
-      </article>
+      </div>
 
-      <article className={styles.card}>
-        <div className={styles.cardTop}>
+      <div className={styles.cell}>
+        <div className={styles.cellHeader}>
           <span className={styles.label}>Elegibilidade</span>
           <StatusPill
             tone={approved ? "ok" : "danger"}
-            label={approved ? "Habilitado" : "Expirada / Revogada"}
+            label={approved ? "Habilitado" : "Expirada"}
             compact
           />
         </div>
-        <p className={styles.metaStrong}>
+        <p className={styles.meta}>
           {participant.groupId} · {participant.jurisdictionLabel}
         </p>
-        <p className={styles.sub}>
-          Validade até {formatBrasiliaTimestamp(participant.validUntilEpoch)} · epoch{" "}
-          <span className="tabular-nums">{participant.groupEpoch}</span>
-        </p>
-      </article>
+      </div>
 
-      <article className={styles.card}>
-        <div className={styles.cardTop}>
-          <span className={styles.label}>Teto de concentração v1</span>
-          <StatusPill tone="info" label={`Epoch ${policy.activationEpoch}`} compact />
-        </div>
-        <p className={`${styles.kpiNumber} tabular-nums`}>
+      <div className={styles.cell}>
+        <span className={styles.label}>Teto por grupo</span>
+        <p className={`${styles.value} tabular-nums`}>
           {formatBpsPercent(policy.config.eur.capBps)}
         </p>
-        <p className={styles.sub}>
-          Agregado por grupo · carência rígida de 7 dias sobre supply fixa de 1.000,00 EURf/USDf.
-        </p>
-      </article>
+        <p className={styles.meta}>Carência de 7 dias cumprida</p>
+      </div>
     </section>
   );
 }

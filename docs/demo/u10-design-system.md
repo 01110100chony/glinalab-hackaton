@@ -1,32 +1,25 @@
-# Design System & Exploração Visual · U10
+# Design System · Institutional Precision (LapLlace)
 
-## 1. Comparação das direções visuais e escolha principal
+## 1. Diagnóstico do redesign e escolha de abordagem
 
-| Critério | Direção A · Deep Ocean | Direção B · Institutional Atlas | Direção C · Signal Intelligence |
-|---|---|---|---|
-| Identidade e memorabilidade | Alta: azul-marinho profundo com acento teal/esmeralda transmite custódia institucional contemporânea | Boa, porém mais próxima de portais bancários tradicionais claros | Forte para telemetria/SOC, mas tende a soar excessivamente "terminal técnico" para banca não técnica |
-| Legibilidade e contraste | Excelente em superfícies escalonadas (`#071018` → `#0D1B27` → `#132636`) com texto `#EDF5F9` | Excelente em ambientes muito iluminados | Risco de fadiga se o ciano saturado dominar superfícies |
-| Capacidade para estados complexos | Separa com precisão neutros frios (superfície) dos sinais verde/âmbar/vermelho | Boa separação semântica, menos destaque de profundidade | Verde e ciano competem visualmente com o acento principal |
-| Adequação ao LapLlace | **Escolhida como direção padrão**, alinhada à preferência do proprietário e às referências institucionais (Fireblocks, Linear, Stripe) | Incorporada conceitualmente na variante clara neutra | Elemento de precisão tabular aproveitado na tipografia monoespaçada |
+### Problemas resolvidos frente à primeira entrega
+- **Primeira dobra em `1440×900`:** a repetição de cabeçalho, banner e quatro cards altos empurrava quantidade e botão primário para fora da dobra. A nova faixa horizontal integrada e o Split Ledger colocam formulário, CTA principal e veredito de compliance inteiramente visíveis acima de `900px`.
+- **Carditis e homogeneidade:** caixas aninhadas e bordas uniformes foram substituídas por um único container operacional dividido por linha fina (`--border-hairline`) e lista plana para as quatro regras.
+- **Linguagem de produto e divulgação progressiva:** códigos internos (`U10`, `S01`, `P11`, `G3`, `I10`), rótulos em inglês e `atoms` saíram da camada primária, permanecendo acessíveis no Drawer de Auditoria Técnica e em parâmetros expansíveis.
+- **Identidade por página:** `Transferências`, `Políticas vigentes` e `Histórico operacional` possuem cabeçalhos, layouts e ações próprias, sem repetição de métricas.
 
-### Temas disponibilizados no seletor (`ThemeSwitcher`)
+### Comparação das 3 abordagens avaliadas
+1. **Split Ledger Workspace *(escolhida)*:** rail enxuta (`248px`) por capacidade, barra superior fina (`50px`) com breadcrumb + seletor discreto **Aparência**, faixa horizontal de posição e superfície unificada dividida ao meio (*Nova transferência* × *Verificação de compliance*). Equilibra foco transacional imediato e feedback determinístico em tempo real.
+2. **Focused Single-Column:** coluna única centrada para o formulário, ocultando as quatro regras atrás de abas ou painéis secundários — descartada por reduzir a compreensão imediata da elegibilidade.
+3. **Dense Operational Desk:** painel multi-bloco com histórico, regras e logs sempre abertos — descartada por reproduzir estética de dashboard administrativo genérico.
 
-1. **Deep Ocean (`deep-ocean`, padrão):** identidade autoral do LapLlace em azul-marinho profundo (`#071018` / `#0D1B27`), teal (`#2DD4BF`) e verde esmeralda para elegibilidade.
-2. **Obsidian (`obsidian-mono`):** variante monocromática escura em preto e grafite neutro (`#09090B` / `#111114` / `#F4F4F5`), preservando sinalização semântica contida apenas nos indicadores de regra/erro.
-3. **Alabaster (`alabaster-mono`):** variante monocromática clara em branco e cinza arquitetural (`#F3F4F6` / `#FFFFFF` / `#141418`), adequada a apresentações em projetor ou preferência por fundo claro.
+## 2. Tokens, paleta e tipografia
 
-## 2. Arquitetura de tokens, tipografia e acessibilidade
+- **Paleta padrão (`deep-ocean` · Institucional):** canvas `#0C1117`, rail `#0A0F14`, superfície `#131C25`, superfície elevada `#1B2733`, divisores `#1E2833` / `#263340`, controles `#60768B` (>= 3:1 WCAG 1.4.11), texto `#E9EEF4` / `#A6B3C0` / `#8897A6` (>= 4.5:1 WCAG 1.4.3), acento `#38C6B0` reservado para ações primárias e seleção ativa.
+- **Variantes neutras:** `obsidian-mono` (grafite escuro) e `alabaster-mono` (claro neutro) acessíveis pelo popover discreto **Aparência** na barra superior.
+- **Tipografia self-hosted (SIL OFL 1.1):** `Space Grotesk` (títulos), `IBM Plex Sans` (leitura e controles) e `IBM Plex Mono` (`tabular-nums` para saldos, quantidades, hashes e códigos técnicos), com avisos preservados em [`OFL-NOTICES.txt`](../../apps/web/src/app/fonts/OFL-NOTICES.txt) e decisão final de Q10 registrada com A1.
 
-- **Tokens semânticos em camadas CSS (`@layer reset, tokens, base, components, utilities`):** definidos em [`tokens.css`](../../apps/web/src/app/tokens.css) e [`globals.css`](../../apps/web/src/app/globals.css) sem reset universal (`*`) e com sincronização automática de `<meta name="color-scheme">` e `color-scheme` nativo do navegador.
-- **Fontes self-hosted (SIL OFL 1.1):** `Space Grotesk` (títulos), `IBM Plex Sans` (interface e leitura) e `IBM Plex Mono` (valores monetários tabulares, `atoms`, `configHash`, códigos de erro), carregadas via `next/font/local` sem chamadas externas em runtime. Licenças registradas em [`OFL-NOTICES.txt`](../../apps/web/src/app/fonts/OFL-NOTICES.txt).
-- **Aritmética inteira na interface:** conversões de 6 casas decimais e projeções de concentração em [`atoms.ts`](../../apps/web/src/components/integration/atoms.ts) utilizam exclusivamente `BigInt` e strings decimais canônicas (`UIntDec`).
-- **Acessibilidade (WCAG 2.2 AA):**
-  - Nunca depende apenas de cor: todo status combina ícone, texto explícito e borda de alto contraste (>= 3:1).
-  - Diálogos de confirmação e evidências usam `<dialog>` nativo com `.showModal()`, `closedby="any"` + fallback por ponteiro, reset de `returnValue` e `overscroll-behavior: contain`.
-  - Erros de entrada usam `aria-invalid` sincronizado pós-interação, `aria-describedby` dinâmico e regiões `aria-live` centralizadas (`polite` e `assertive`).
-  - Suporte nativo a teclado, `:focus-visible`, `@media (prefers-reduced-motion)` e `@media (forced-colors: active)`.
+## 3. Preparação para os próximos módulos
 
-## 3. Fronteira substituível de integração
-
-- Contratos tipados definidos em [`transferGateway.ts`](../../apps/web/src/components/integration/transferGateway.ts) reutilizando `@lapllace/contracts-api` (`DemoAction`, `ApiError`, `TransactionState`, `EvidenceOrigin`, `PolicyConfigJson`, `RECIPIENT_ROLES`).
-- Todos os dados sintéticos ficam isolados em [`transferFixtures.ts`](../../apps/web/src/components/integration/transferFixtures.ts), prontos para substituição pelo cliente HTTP real em **I10**.
+- **Mercado secundário:** estrutura de rail pronta para o módulo **Operações → Mercado secundário**, preservando tipografia tabular para cotação, deságio, spread, penalidade e líquido sem gráficos ornamentais.
+- **Análise de impacto e Governança:** rail sob **Governança** e bloco de evolução em [`ActivePolicyView.tsx`](../../apps/web/src/components/transfer/ActivePolicyView.tsx) preparam comparação ativa vs. candidata (diferenciando impacto material de renovação de consentimento) e fluxo separado proposta → revisão → ativação.

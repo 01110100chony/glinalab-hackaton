@@ -22,7 +22,7 @@ function contrastRatio(fg: string, bg: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
+test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
   test("mantém landmarks semânticos, hierarquia de headings e skip link funcional", async ({
     page,
   }) => {
@@ -34,7 +34,7 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
 
     const h1 = page.getByRole("main").getByRole("heading", { level: 1 });
     await expect(h1).toHaveCount(1);
-    await expect(h1).toHaveText("LapLlace");
+    await expect(h1).toHaveText("Transferências");
 
     const headingLevels = await page
       .locator("main h1, main h2, main h3, main h4")
@@ -56,8 +56,7 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
 
     const amountInput = page.getByLabel(/Quantidade/);
     await expect(amountInput).toHaveAttribute("aria-invalid", "false");
-    const initialDescribedBy = await amountInput.getAttribute("aria-describedby");
-    expect(initialDescribedBy).toBe("amount-hint");
+    expect(await amountInput.getAttribute("aria-describedby")).toBe("amount-hint");
 
     await amountInput.fill("0");
     await amountInput.blur();
@@ -74,10 +73,18 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
     await expect(amountInput).toHaveAttribute("aria-describedby", "amount-hint");
   });
 
-  test("suporta teclado e Escape em diálogos nativos, abas do drawer e retorno de foco", async ({
+  test("suporta teclado e Escape em diálogos nativos, abas do drawer e popover de aparência", async ({
     page,
   }) => {
     await page.goto("/");
+
+    const themeTrigger = page.getByRole("button", { name: /Preferências de aparência/ });
+    await themeTrigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(themeTrigger).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(themeTrigger).toHaveAttribute("aria-expanded", "false");
+    await expect(themeTrigger).toBeFocused();
 
     const reviewBtn = page.getByRole("button", { name: "Revisar e transferir" });
     await reviewBtn.focus();
@@ -93,7 +100,7 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
     await expect(confirmDialog).toHaveCount(0);
     await expect(reviewBtn).toBeFocused();
 
-    const detailsBtn = page.getByRole("button", { name: "Ver detalhes técnicos" });
+    const detailsBtn = page.getByRole("button", { name: "Detalhes técnicos" });
     await detailsBtn.focus();
     await page.keyboard.press("Enter");
 
@@ -119,27 +126,27 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
 
-    for (const themeLabel of ["Tema Deep Ocean", "Tema Obsidian", "Tema Alabaster"]) {
+    for (const themeLabel of ["Tema Institucional", "Tema Obsidian", "Tema Alabaster"]) {
+      await page.getByRole("button", { name: /Preferências de aparência/ }).click();
       await page.getByRole("button", { name: new RegExp(themeLabel) }).click();
 
       const samples = await page.evaluate(() => {
         const main = document.querySelector("main")!;
         const title = main.querySelector("h1")!;
         const lead = main.querySelector("p")!;
-        const card = document.querySelector("[data-testid='balance-eur']")!.closest("article")!;
+        const strip = document.querySelector("[data-testid='balance-eur']")!.parentElement!.parentElement!;
         const allButtons = Array.from(document.querySelectorAll("button"));
         const cta = allButtons.find((b) => b.textContent?.includes("Revisar")) ?? allButtons[0]!;
-        const ruleCard = document.querySelector("[data-testid='rule-row-eligibility']")!;
-        const ruleSummary = ruleCard.querySelector("p")!;
+        const ruleRow = document.querySelector("[data-testid='rule-row-eligibility']")!;
+        const ruleSummary = ruleRow.querySelector("p")!;
 
         return {
           bodyBg: getComputedStyle(document.body).backgroundColor,
           titleColor: getComputedStyle(title).color,
           leadColor: getComputedStyle(lead).color,
-          cardBg: getComputedStyle(card).backgroundColor,
+          stripBg: getComputedStyle(strip).backgroundColor,
           ctaBg: getComputedStyle(cta).backgroundColor,
           ctaColor: getComputedStyle(cta).color,
-          ruleCardBg: getComputedStyle(ruleCard).backgroundColor,
           ruleSummaryColor: getComputedStyle(ruleSummary).color,
         };
       });
@@ -147,8 +154,8 @@ test.describe("LapLlace U10 · Acessibilidade WCAG 2.2 AA", () => {
       expect(contrastRatio(samples.titleColor, samples.bodyBg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(samples.leadColor, samples.bodyBg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(samples.ctaColor, samples.ctaBg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(samples.titleColor, samples.cardBg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(samples.ruleSummaryColor, samples.ruleCardBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(samples.titleColor, samples.stripBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(samples.ruleSummaryColor, samples.stripBg)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

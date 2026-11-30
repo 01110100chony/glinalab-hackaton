@@ -1,22 +1,27 @@
-.grid {
+.strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: 1fr;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  overflow: hidden;
 }
 
-.card {
+.cell {
   display: flex;
   flex-direction: column;
-  gap: 0.4375rem;
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-default);
-  background-color: var(--bg-surface);
+  justify-content: center;
+  gap: 0.25rem;
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border-hairline);
 }
 
-.cardTop {
+.cell:last-child {
+  border-block-end: 0;
+}
+
+.cellHeader {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -24,38 +29,46 @@
 
 .label {
   font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.unitTag {
-  font-size: var(--text-xs);
+  font-weight: 500;
   color: var(--text-muted);
-  font-family: var(--font-mono-stack);
 }
 
 .value {
   font-size: var(--text-kpi);
-  color: var(--text-primary);
-  line-height: 1.2;
-}
-
-.kpiNumber {
-  font-size: var(--text-kpi);
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.2;
-}
-
-.metaStrong {
-  font-size: var(--text-md);
   font-weight: 600;
   color: var(--text-primary);
+  line-height: 1.2;
 }
 
-.sub {
+.meta {
   font-size: var(--text-xs);
-  color: var(--text-muted);
-  line-height: 1.45;
-  margin-block-start: auto;
+  color: var(--text-secondary);
+}
+
+@media (min-width: 36rem) and (max-width: 59.9375rem) {
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cell:nth-child(odd) {
+    border-inline-end: 1px solid var(--border-hairline);
+  }
+
+  .cell:nth-last-child(-n + 2) {
+    border-block-end: 0;
+  }
+}
+
+@media (min-width: 60rem) {
+  .strip {
+    grid-template-columns: 1.05fr 1.05fr 1.05fr 0.85fr;
+  }
+
+  .cell {
+    border-block-end: 0;
+  }
+
+  .cell:not(:last-child) {
+    border-inline-end: 1px solid var(--border-hairline);
+  }
 }

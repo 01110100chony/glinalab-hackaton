@@ -57,9 +57,9 @@ export function ConfirmTransferDialog({
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Confirmação explícita · Fixture S01</p>
+          <p className={styles.eyebrow}>Confirmação de operação · Simulação local</p>
           <h1 id="confirm-transfer-title" className={styles.title}>
-            Revisar transferência fictícia
+            Revisar transferência
           </h1>
         </div>
         <StatusPill tone="ok" label="Pré-verificação aprovada" compact />
@@ -67,9 +67,9 @@ export function ConfirmTransferDialog({
 
       <div className={styles.body}>
         <p className={styles.intro}>
-          Confira os dados da operação antes de concluir a simulação em{" "}
-          <strong>{session.mode === "development-fixture" ? "modo fixture local (S01)" : "testnet"}</strong>.
-          Ativos EURf e USDf não possuem valor monetário.
+          Confirme os parâmetros da operação em{" "}
+          <strong>{session.mode === "development-fixture" ? "simulação local" : "rede de teste"}</strong>.
+          EURf e USDf são ativos fictícios sem valor monetário.
         </p>
 
         <dl className={styles.summaryGrid}>
@@ -109,7 +109,7 @@ export function ConfirmTransferDialog({
           <div>
             <dt>Política consultada</dt>
             <dd className="tabular-nums">
-              Epoch {preflight.activationEpoch} · {preflight.requestId}
+              Versão {preflight.activationEpoch} · {preflight.requestId}
             </dd>
           </div>
         </dl>
@@ -118,8 +118,8 @@ export function ConfirmTransferDialog({
           <p className={styles.simAlert}>
             <strong>Simulação de borda ativa:</strong>{" "}
             {condition === "tx-timeout-unknown"
-              ? "o envio simulará timeout após broadcast (estado UNKNOWN para reconciliação)."
-              : "o envio simulará reversão na execução final (MINED_REVERT), mantendo saldos intactos."}
+              ? "o envio simulará tempo limite após submissão (confirmação incerta para reconciliação)."
+              : "o envio simulará reversão na validação final, mantendo os saldos intactos."}
           </p>
         ) : null}
       </div>
