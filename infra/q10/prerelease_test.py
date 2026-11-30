@@ -75,6 +75,20 @@ class RuntimeArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             physical_summary(fixture)
 
+    def test_attribution_evidence_distinguishes_empty_missing_and_private_values(self):
+        from prerelease import attribution_evidence, sha256
+        marker = self.root / "node_modules/client-only/index.js"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        server = self.root / "apps/web/server.js"
+        server.parent.mkdir(parents=True)
+        server.write_text('const nextConfig = {"cacheHandlers":{"demo":"private/path"},"experimental":{"optimizeCss":false}};\n')
+        evidence = attribution_evidence(self.root)
+        self.assertEqual(evidence["sha256"]["node_modules/client-only/index.js"], sha256(marker))
+        self.assertIsNone(evidence["sha256"]["node_modules/client-only/error.js"])
+        self.assertEqual(evidence["configuration"], {"customCacheHandlers": True, "optimizeCss": False})
+        self.assertNotIn("private/path", json.dumps(evidence))
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)

@@ -90,6 +90,36 @@ def smoke_summary(log):
     return result
 
 
+def attribution_evidence(runtime):
+    # Only fixed public component names and digests leave the runner.
+    bundles = json.loads((CONTROL / "infra/q10/next-server-map-inventory.json").read_bytes())["bundles"]
+    notices = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
+    paths = ["node_modules/client-only/" + name for name in ("package.json", "index.js", "error.js")]
+    paths.extend("node_modules/next/dist/compiled/next-server/" + name for name in bundles)
+    paths.extend("THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6/" + item["path"] for item in notices)
+    digests = {}
+    for name in sorted(paths):
+        path = runtime / name
+        if not path.resolve().is_relative_to(runtime.resolve()):
+            raise ValueError("invalid attribution path")
+        digests[name] = sha256(path) if not path.is_symlink() and path.is_file() else None
+    result = {"sha256": digests}
+    server = runtime / "apps/web/server.js"
+    if server.is_file():
+        for line in server.read_text(encoding="utf8").splitlines():
+            if line.startswith("const nextConfig = "):
+                try:
+                    config = json.loads(line.removeprefix("const nextConfig = ").rstrip(";"))
+                    result["configuration"] = {
+                        "customCacheHandlers": bool(config.get("cacheHandler") or config.get("cacheHandlers")),
+                        "optimizeCss": bool(config.get("experimental", {}).get("optimizeCss")),
+                    }
+                except (ValueError, AttributeError):
+                    pass
+                break
+    return result
+
+
 def physical_summary(report):
     if report["platform"] != "linux" or report["arch"] != "x64":
         raise ValueError("physical report is not Linux x64")
@@ -203,6 +233,7 @@ def prerelease(candidate, checkout, output):
             target.add(staged, arcname="runtime")
         report["runtimeTarSha256"] = sha256(archive)
         runtime = extract_runtime(archive, output / "extracted")
+        report["attributionEvidence"] = attribution_evidence(runtime)
         phases[active] = "passed"
 
         active = "physical"

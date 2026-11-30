@@ -19,3 +19,9 @@ Em Linux x64 glibc, `@img/sharp-linux-x64@0.35.6` depende opcionalmente de `@img
 ## Reprodução e negativos
 
 Extraia os bytes Git com `git cat-file blob c7f183a6d1500f8cd407db75740b022db11c0517:package-lock.json` e calcule o SHA-256 do blob. Compare `optional`, `version`, `license`, `resolved`, `integrity`, plataforma e as arestas `dependencies`, `devDependencies`, `optionalDependencies` e `peerDependencies` em `packages`. O diagnóstico local confirmou a aresta única e rejeitou quatro mutações em memória: dependência obrigatória no workspace raiz, alias npm obrigatório para sharp, variante sem flag opcional e licença copyleft nova fora da família. As 12 fixtures do checker físico passaram, incluindo a recusa de um componente excluído presente no tar. `npm run licenses:check` segue com saída 1. Esta proposta mantém o gate atual e os registros da cadeia.
+
+## Decisão de integração A1
+
+Os itens 9.5 e 13.5 do edital recebido fundamentam a manutenção do bloqueio. A ausência de sharp/libvips na extração por si só é insuficiente para aprovar os 14 registros no lockfile. Preserve o inventário e os checks de build e distribuição. Uma mudança da fronteira de aceite requer esclarecimento escrito sobre o uso na cadeia de build. O caminho técnico alternativo é demonstrar uma cadeia compatível, inclusive aquisição do compilador SWC, em instalação Linux limpa.
+
+A origem de `client-only@0.0.1` está documentada; o aceite do aviso continua pendente. A1 aceita os 19 avisos de `next-server` como evidência das fontes listadas. A revisão dos bytes distribuídos e dos demais trechos incorporados continua aberta. O relatório Linux registra separadamente hashes de cada bundle esperado, dos arquivos do marcador e dos avisos, e dois indicadores de configuração extraídos estaticamente do entrypoint. Um valor nulo indica ausência de arquivo regular no caminho esperado. A4 retira as fontes na sua worktree e A5 verifica o artefato resultante.
