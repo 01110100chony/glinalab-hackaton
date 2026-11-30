@@ -1,14 +1,14 @@
 # S02 · Sepolia e host Node
 
-Base verificada na branch `test/reliability-core`: `75e40f0eb0f1d627dc1732954b38491f7fa7d0df`. A tag `lapllace-g1-coordination-base` resolve para o mesmo commit.
+Base desta rodada `fe32a056ea21fa0751bf5ebc30b8dafb3a4be3ee`, incorporada à branch `test/reliability-core` pelo merge `089f91e`. A leitura RPC de S00 e o ensaio Anvil de A1 foram reaproveitados.
 
 | Critério | Evidência e resultado |
 |---|---|
 | RPC Sepolia | O smoke de S00 leu chain ID 11155111 e bloco 12241130, hash `0xdbc9e4ccb0054d4246ee220848f060e2043ffeb2cad2c379811b39d766fb34dc`, via PublicNode. [Evidência local](../docs/evidence/bootstrap-local.md) |
-| Conta autorizada e faucet | A atribuição não identifica um signer autorizado e o ambiente não fornece configuração de Sepolia. Faucet e saldo de teste seguem sem verificação. |
-| Deploy e manifesto | Bloqueados pela falta de signer autorizado e saldo de teste verificado. O teste Foundry de S00 observou `atomScale() == 1000000` localmente. |
+| Conta autorizada e faucet | A1 confirmou saldo de 0,2325 SepETH no endereço público `0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2` e chain ID 11155111. O keystore cifrado segue com o proprietário. A origem do faucet ainda deve constar no registro de A1. |
+| Deploy e manifesto | Procedimento e verificador preparados. O envio aguarda a estimativa de A2 e a assinatura e transmissão pelo proprietário. |
 | Smoke com endereço | Skipped. Depende do endereço do deploy confirmado. |
-| Host Node com SQLite | Node 24.14.1 e persistência SQLite local verificados. O ensaio abaixo confirmou leitura em um segundo processo. O host externo com volume autorizado segue pendente. |
+| Host Node com SQLite | Railway informado por A1, projeto `bountiful-exploration`, ambiente `production`, serviço `glinalab-hackaton`, Trial verificado, 2 vCPU, 512 MB RAM, volume em `/data`. O probe passou em dois processos locais. A validação remota aguarda A1 publicar a aplicação e disponibilizar acesso ao serviço em execução. |
 
 ## Ensaio local de deploy e persistência
 
@@ -20,11 +20,63 @@ No SHA `7d800248d5bfc5b2a82ad9567642d805d0bbbb30`, A1 implantou o `BootstrapProb
 
 Com o helper `openDatabase`, um processo Node gravou um valor sintético e encerrou. Outro processo abriu o mesmo arquivo descartável e confirmou o valor. O ensaio cobre Anvil e filesystem local. O deploy e a persistência no volume externo continuam pendentes.
 
-## Evidência pendente para A1
+## Preparar e aceitar o deploy mínimo
 
-1. O proprietário confirma o signer de teste e disponibiliza acesso seguro fora do Git, além de autorizar o faucet aplicável. Verifique chain ID 11155111 e saldo de teste antes de enviar o deploy de `contracts/src/bootstrap/BootstrapProbe.sol:BootstrapProbe` a partir da base verificada.
-2. Confirme o recibo de sucesso e o bytecode no bloco do recibo. Em caso de timeout após envio, reconcilie hash, nonce e estado antes de outro envio. Entregue a A1 rede, chain ID, número e hash do bloco do recibo, endereço do probe, hash confirmado da transação e commit fonte. Registre a origem do faucet sem dados da conta.
-3. Configure `SEPOLIA_SMOKE_CONTRACT_ADDRESS` com o endereço confirmado e rode `npm run chain:smoke`. Registre o bloco e hash observados pelo smoke e o retorno `1000000` do `eth_call`. O bloco do smoke pode ser posterior ao bloco do recibo.
-4. O proprietário identifica o host autorizado e disponibiliza acesso ao processo Node e ao volume. Configure `LAPLACE_SQLITE_PATH` sob o ponto de montagem persistente. Em banco descartável no mesmo volume, grave um valor sintético, reinicie ou recrie a instância mantendo o volume, releia o valor e registre a verificação. Observe também a resposta de `/api/health` do processo Node. Remova o banco descartável depois do ensaio.
+1. A1 e o proprietário revisam a estimativa de A2, confirmam a reserva para os demais contratos e definem quatro inteiros decimais. `$s02Gas` é o limite de unidades de gás, `$s02MaxFee` e `$s02Priority` estão em wei por gás, e `$s02Cap` é o custo máximo desta transação em wei. Reserve um único diretório de operação local, com acesso restrito ao proprietário e fora do Git, para este deploy. Preserve esse diretório durante toda a reconciliação e mantenha a conta sem envios concorrentes durante a operação.
+2. No checkout limpo do SHA que A1 aprovou, com as versões e dependências fixadas, gere o artefato. Configure `SEPOLIA_RPC_URL` com o HTTPS autorizado no ambiente local, por meio da custódia de configuração já usada pela equipe. Use o SHA integral de `git rev-parse HEAD`. Neste exemplo PowerShell, `$s02Dir` e os limites já estão preenchidos localmente. Pare se o build ou o comando `prepare` falhar.
+
+   ```powershell
+   forge build --root contracts --offline contracts/src/bootstrap/BootstrapProbe.sol
+   $s02Artifact = 'contracts/out/BootstrapProbe.sol/BootstrapProbe.json'
+   $s02Commit = git rev-parse HEAD
+   node infra/s02/deploy-probe.mjs prepare $s02Dir $s02Artifact $s02Commit $s02Gas $s02MaxFee $s02Priority $s02Cap
+   ```
+
+   `prepare` exige chain ID 11155111, compara os nonces `latest` e `pending`, estima o gás de criação, verifica o saldo atual e grava `plan.json` com os limites, nonce, endereço previsto e hashes Keccak dos bytecodes. A1 e o proprietário só avançam após conferir o plano e a estimativa conjunta.
+3. Em terminal local interativo e sem transcrição, somente o proprietário aponta `$s02Keystore` para o keystore cifrado e responde ao prompt do Cast. Use Foundry 1.10.1 ou a versão verificada por A1. Se o Cast precisar de RPC para preparar a assinatura, use `ETH_RPC_URL` com o mesmo endpoint por ambiente local. Deixe senha, arquivos de senha e chaves fora das variáveis e dos argumentos. O comando `mktx` assina localmente. Preserve sua saída restrita em arquivo separado, fora dos materiais de evidência.
+
+   ```powershell
+   $s02Plan = Get-Content -LiteralPath (Join-Path $s02Dir 'plan.json') -Raw | ConvertFrom-Json
+   $s02Bytecode = (Get-Content -LiteralPath $s02Artifact -Raw | ConvertFrom-Json).bytecode.object
+   $s02Signed = Join-Path $s02Dir 'signed.hex'
+   if (Test-Path -LiteralPath $s02Signed) { throw 'Arquivo assinado já existe' }
+   cast mktx --chain 11155111 --keystore $s02Keystore --nonce $s02Plan.nonce --gas-limit $s02Plan.gas --gas-price $s02Plan.maxFeePerGas --priority-gas-price $s02Plan.maxPriorityFeePerGas --value 0 --create $s02Bytecode > $s02Signed
+   if ($LASTEXITCODE -ne 0) { throw 'Assinatura falhou' }
+   ```
+
+4. O proprietário executa `submit` uma vez, conforme a autorização. O script confere chain ID, assinatura do endereço autorizado, criação sem valor, hash do bytecode de inicialização, nonce, teto e saldo. Em seguida grava `intent.json` de forma exclusiva com o hash calculado localmente e estado inicial `UNKNOWN`. Reconsulta a rede imediatamente antes de `eth_sendRawTransaction` e faz uma chamada sem retentativas da aplicação. Preserve a saída sanitizada ao lado do intento.
+
+   ```powershell
+   node infra/s02/deploy-probe.mjs submit $s02Dir $s02Signed | Tee-Object -FilePath (Join-Path $s02Dir 'submit.json')
+   ```
+
+5. Em timeout, resposta divergente, processo interrompido ou `UNKNOWN`, use apenas `check` com o mesmo diretório. Preserve `plan.json`, `intent.json` e cada observação com data. Um hash ausente ou nonce consumido sem recibo confirmado exige investigação com A1. Consulte transação pelo hash, recibo, nonces e estado do endereço previsto; se o nonce avançou com outro hash, identifique a transação que o ocupou antes de decidir qualquer ação. Mantenha o envio bloqueado enquanto houver dúvida, inclusive se o RPC ficar indisponível.
+
+   ```powershell
+   $s02Observation = 'check-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '.json'
+   node infra/s02/deploy-probe.mjs check $s02Dir | Tee-Object -FilePath (Join-Path $s02Dir $s02Observation)
+   ```
+
+   `CONFIRMED` exige a transação de criação esperada, recibo de sucesso, endereço previsto, pelo menos duas confirmações observadas e bloco canônico. O script compara o hash do bytecode implantado com o artefato e valida `eth_call` de `atomScale()` no bloco do recibo. `REVERTED`, `REORG_UNKNOWN`, `PENDING` e os demais estados intermediários saem com código 2. Erro de validação ou de leitura sai com código 1. Use os logs sanitizados e o JSON confirmado como evidência e exclua `signed.hex` do pacote de evidência. Após a confirmação, configure `SEPOLIA_SMOKE_CONTRACT_ADDRESS` e execute `npm run chain:smoke` como leitura separada. O bloco desse segundo smoke pode ser posterior ao do recibo.
+
+## Verificar persistência no Railway
+
+A1 providencia o serviço publicado, acesso autenticado ao ambiente certo para abrir shell na instância em execução, leitura dos metadados de instância/deploy e permissão de leitura e escrita apenas no diretório descartável do teste em `/data`. A1 coordena com o responsável do serviço a troca de instância mantendo o volume. O teste pode ser operado por A1 com sua sessão autorizada e chave SSH local registrada. A validação ocorre via SSH na instância, pois `railway shell` abre um shell local com variáveis do serviço. [Railway SSH](https://docs.railway.com/cli/ssh) · [Variáveis](https://docs.railway.com/variables)
+
+1. Use o comando SSH copiado do painel do serviço, ou execute `railway ssh --project <ID do projeto bountiful-exploration> --environment production --service glinalab-hackaton --deployment-instance <instância A>` na CLI autenticada. Obtenha `infra/s02/sqlite-probe.mjs` do commit revisado e disponibilize a mesma versão por cópia autorizada para `/tmp/s02-sqlite-probe.mjs` nas duas instâncias. Confira o SHA-256 do script e registre a versão do Node, ID da instância e ID do volume pelo painel. Nunca divulgue o ambiente completo.
+2. Na instância A, rode `test "$RAILWAY_VOLUME_MOUNT_PATH" = /data` e `awk '$5 == "/data" { found = 1 } END { exit !found }' /proc/self/mountinfo`. Pare se algum check falhar. Gere um UUID v4 com `node -e 'console.log(require("node:crypto").randomUUID())'` e guarde o UUID para a segunda sessão. Execute `node /tmp/s02-sqlite-probe.mjs write /data <UUID>` e guarde o JSON. O probe cria exclusivamente `/data/lapllace-s02-probe-<UUID>/probe.sqlite`, grava um marcador sintético e fecha o arquivo. [Volume em runtime](https://docs.railway.com/volumes)
+3. Encerre a sessão. A1 reinicia ou recria a instância mantendo o mesmo volume. Confirme no painel que o processo anterior terminou, registre o evento e abra outra sessão na instância B. Repita a verificação da montagem do passo 2. Execute `node /tmp/s02-sqlite-probe.mjs verify /data <mesmo UUID>`. O comando abre o arquivo em modo somente leitura e exige o mesmo marcador. Compare `runId` e `markerSha256` dos dois resultados. Dois comandos no mesmo contêiner servem apenas como ensaio local de processos separados.
+4. Na instância B, confira Node e `/api/health` no processo local do serviço, sem expor endpoint adicional. Por exemplo, execute `node -e 'const u="http://127.0.0.1:"+process.env.PORT+"/api/health"; fetch(u,{signal:AbortSignal.timeout(8000)}).then(async r=>{const {status,schemaVersion}=await r.json(); console.log(JSON.stringify({http:r.status,status,schemaVersion})); if(!r.ok||status!=="ok"||schemaVersion!=="1")process.exitCode=1;}).catch(()=>{console.error("health indisponível");process.exitCode=1;})'`. Registre apenas HTTP, status e versão retornada. Depois de preservar as evidências, remova o arquivo específico `/data/lapllace-s02-probe-<UUID>/probe.sqlite` e use `rmdir` nesse diretório. O probe não utiliza `LAPLACE_SQLITE_PATH` nem expõe escrita por HTTP.
+
+## Verificações desta rodada
+
+| Comando ou etapa | Resultado |
+|---|---|
+| `forge build --root contracts --offline contracts/src/bootstrap/BootstrapProbe.sol` | Passou em extração do SHA `fe32a05`, solc 0.8.39, Foundry 1.10.1. O artefato trouxe bytecodes de criação e runtime. O compilador avisou sobre paths absolutos nos metadados; preserve o artefato local. |
+| `node --experimental-test-module-mocks --test --test-isolation=none infra/s02/deploy-probe.test.mjs` | 3/3 com Node 24.14.1 e viem 2.58.8 em cópia idêntica dos scripts. Cobertura de rede incorreta, limites, nonce, signer divergente, timeout, duplicidade, reversão, reorganização e prova de bytecode e escala. O runner padrão com subprocesso retornou `spawn EPERM`; a opção `--test-isolation=none` executou os mocks no próprio processo. |
+| `node infra/s02/sqlite-probe.mjs write <raiz isolada> <UUID>`, depois `verify` em outro processo | Passou. UUID `b75456b4-1520-406f-b4fc-a3bee2f57150`, SHA-256 do marcador `cdd900bbd0a27192610c29a02d588f528dbe471f4d7bd29363728cfb449fd332` nos dois processos. Leitura antes da gravação e gravação repetida recusadas. Hash SQLite e arquivo sentinela apontado por `LAPLACE_SQLITE_PATH` idênticos antes e depois da leitura. |
+| Novo deploy Anvil | Skipped. Reutilizado o ensaio de A1 acima. |
+| Assinatura do proprietário, transmissão Sepolia, recibo real, manifesto confirmado e `npm run chain:smoke` com endereço | Skipped nesta rodada. Dependem da estimativa de A2, assinatura e execução do proprietário. |
+| SSH, recriação de instância, leitura em `/data` e health do Railway | Skipped nesta rodada. A1 controla publicação, acesso e janela de recriação. |
 
 G0 permanece aberto. O acompanhamento de Q10 segue em atribuição própria.
