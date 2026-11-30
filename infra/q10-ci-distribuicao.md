@@ -86,4 +86,15 @@ A1 verificou no Railway a instância existente em `production`, deploy anterior 
 
 O smoke da extração, com Node 24.14.1 e SQLite descartável, retornou 200 em `/`, `/api/health` e um chunk estático. `POST /api/demo-sessions` retornou 201 com fonte `synthetic` e criou o banco isolado. Os logs da inicialização não registraram download de SWC. O teste cobre os arquivos da extração Windows e não comprova persistência no Railway, conformidade dos sete manifests, runtime Linux ou transferência real.
 
-O gate atual de licenças segue bloqueante. A entrega exige revisar os avisos pendentes, validar a árvore standalone Linux do commit exato, com os assets de U10 quando integrado, e repetir o smoke no host.
+### Ensaio Linux
+
+A1 extraiu o SHA `afd160c301da50db51f3c3612a3e4e4c3585f137`, instalou com `npm ci` e montou o standalone em Linux amd64, Node 24.14.1 e npm 11.11.0. O build usou a imagem oficial Node fixada em `sha256:e484ae3f1e3c378021c967fd42254f343c302a9263e412280eac32bf5bca7008` como ferramenta de ensaio.
+
+- SHA-256 de `runtime.tar`: `ffae2dc85b1912860973dee919f3d0086b266b3122a6390e89d9caafd00c23bc`.
+- SHA-256 de `runtime-inventory.json`: `aa08c8dd4ca358220804ef4bde629cb16cecef5e7d5f45c90100fbd401c360ea`.
+- Inventário com 65 manifests, zero binários nativos/WASM e sete pendências de licença ou aviso.
+- Em outro contêiner, sem rede e com limite de 536.870.912 bytes (512 MiB), `node scripts/smoke-web-runtime.mjs <runtime>` passou. Health, página e asset retornaram 200. Lease sintético retornou 201. Após reiniciar o processo sobre o mesmo SQLite descartável, a segunda tentativa retornou 503 de pool ocupado, confirmando persistência local.
+
+O gate de licenças segue bloqueante. A entrega exige revisar os sete avisos, validar o pacote Linux do commit de entrega com os assets de U10 e repetir o smoke no Railway. A imagem Node do ensaio identifica a ferramenta usada, e o digest de runtime identifica o payload da aplicação testado.
+
+Na revisão dos avisos, `npm pack --ignore-scripts` localizou `LICENSE.md` nos três tarballs publicados das versões observadas de `@edge-runtime/cookies`, `@edge-runtime/ponyfill` e `@edge-runtime/primitives`. A cópia vendorizada de `busboy` fornece o texto MIT em `LICENSE` apesar do manifest incompleto. Os tarballs de `@next/env@16.4.6` e `client-only@0.0.1` declaram MIT e não trazem texto próprio. A cópia vendorizada de `string-hash` declara CC0-1.0 e não traz aviso ou versão. Complete as atribuições, confira as versões e vincule as fontes ao pacote refeito antes de aprovar.
