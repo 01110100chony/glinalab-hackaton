@@ -7,6 +7,7 @@ import {
 } from "viem";
 import { administrator, chainId, eligibility, planDigest, policy } from "./g1-register-groups-evidence.mjs";
 import { configurationCap, configurationSteps, finalRegistration } from "./g1-configure-groups-plan.mjs";
+import { linkPhase } from "./g1-link-wallets-plan.mjs";
 import { readRegistryAbi } from "./g1-seed-plan.mjs";
 
 const roles = ["sender", "approved", "not-approved", "blocked-jurisdiction", "concentration-target", "reserve"];
@@ -179,6 +180,13 @@ async function checkGroup(rpc, abi, step, block, expected) {
   expected.epoch === 0n ? "O grupo precisa estar vazio no snapshot." : "Estado ou marcos do grupo divergem do esperado.");
 }
 
+async function checkWallet(rpc, abi, step, block, linked) {
+  const state = await call(rpc, abi, eligibility.address, "walletState", block, [step.wallet]);
+  const groupId = linked ? step.groupId : `0x${"0".repeat(64)}`;
+  requireThat(equalHex(state.groupId, groupId) && state.suspended === false && state.epoch === (linked ? 1n : 0n),
+    linked ? "Vínculo da carteira diverge do esperado." : "A carteira precisa estar sem vínculo no snapshot.");
+}
+
 function intentFields(step, txHash) {
   return { chainId, planKeccak256: planDigest, order: step.order, nonce: step.envelope.nonce, hash: txHash, status: "UNKNOWN" };
 }
@@ -226,10 +234,13 @@ async function verifyReceipt(rpc, abi, step, intent, head) {
     equalHex(log.transactionHash, intent.hash) && equalHex(log.blockHash, receipt.blockHash) &&
     rpcNumber(log.blockNumber) === included, "Evento do registro ausente ou sem vínculo com o recibo.");
   const after = step.after ?? registered;
-  const event = decodeEventLog({ abi, eventName: "GroupConfigured", topics: log.topics, data: log.data });
-  requireThat(event.eventName === "GroupConfigured" && equalHex(event.args.groupId, step.groupId) &&
-    matchesGroup(event.args, after), "GroupConfigured diverge do esperado.");
-  await Promise.all([checkRuntime(rpc, eligibility, receipt.blockNumber), checkGroup(rpc, abi, step, receipt.blockNumber, after)]);
+  const eventName = step.wallet ? "WalletLinked" : "GroupConfigured";
+  const event = decodeEventLog({ abi, eventName, topics: log.topics, data: log.data });
+  requireThat(event.eventName === eventName && equalHex(event.args.groupId, step.groupId) &&
+    (step.wallet ? equalHex(event.args.wallet, step.wallet) : matchesGroup(event.args, after)), `${eventName} diverge do esperado.`);
+  const effects = [checkRuntime(rpc, eligibility, receipt.blockNumber), checkGroup(rpc, abi, step, receipt.blockNumber, after)];
+  if (step.wallet) effects.push(checkWallet(rpc, abi, step, receipt.blockNumber, true));
+  await Promise.all(effects);
   if (!await canonical(rpc, receipt) || !equalHex((await blockAt(rpc, head.number)).hash, head.hash)) {
     return { ...evidence, status: "UNKNOWN", reason: "REORG" };
   }
@@ -237,11 +248,12 @@ async function verifyReceipt(rpc, abi, step, intent, head) {
     ...evidence, status: "CONFIRMED", blockNumber: included.toString(), blockHash: receipt.blockHash,
     confirmations: (latest - included + 1n).toString(), groupId: step.groupId, epoch: after.epoch.toString(),
     baseAt: { EUR: step.eur.toString(), USD: step.usd.toString() }, gasUsed: used.toString(),
+    ...(step.wallet ? { wallet: step.wallet, walletEpoch: "1" } : {}),
     effectiveGasPrice: effective.toString(), costWei: (used * effective).toString(),
   };
 }
 
-async function preflight(rpc, abis, step, previous, directory, cap, anchor) {
+async function preflight(rpc, abis, step, previous, directory, cap, anchor, groups) {
   const envelope = step.envelope;
   const head = await blockAt(rpc, "latest");
   await checkNonce(rpc, envelope.nonce);
@@ -270,7 +282,9 @@ async function preflight(rpc, abis, step, previous, directory, cap, anchor) {
     rpc("eth_getBlockByNumber", ["pending", false]),
     checkControl(rpc, abis.eligibility, eligibility, "administrator", current),
     checkControl(rpc, abis.policy, policy, "proposer", current),
-    checkGroup(rpc, abis.eligibility, step, current, step.after ? registered : emptyGroup),
+    ...(groups ?? [step]).map(group => checkGroup(rpc, abis.eligibility, group, current,
+      step.wallet ? group.after ?? registered : step.after ? registered : emptyGroup)),
+    ...(step.wallet ? [checkWallet(rpc, abis.eligibility, step, current, false)] : []),
   ]);
   requireThat(equalHex(active.configHash, policy.configHash) && active.activationEpoch === 1n,
     "Política ativa ou epoch diverge da evidência.");
@@ -324,19 +338,25 @@ async function writeIntent(directory, step, intent) {
 }
 
 export function run(rpc, options) {
-  return runPhase(rpc, options, false);
+  return runPhase(rpc, options, 1, 6, (_plan, _abi, registrations) => ({ steps: registrations, cap: batchMaxWei }));
 }
 
 export function runConfiguration(rpc, options) {
-  return runPhase(rpc, options, true);
+  return runPhase(rpc, options, 7, 11, (plan, abi, registrations) => ({
+    steps: configurationSteps(plan, abi, registrations), cap: configurationCap,
+    anchor: { ...finalRegistration, step: registrations.at(-1) },
+  }));
 }
 
-async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, configure) {
-  const [first, last] = configure ? [7, 11] : [1, 6];
+export function runLinks(rpc, options) {
+  return runPhase(rpc, options, 12, 19, linkPhase);
+}
+
+async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, first, last, buildPhase) {
   requireThat(Number.isInteger(order) && order >= first && order <= last && typeof directory === "string" &&
     ["preflight", "submit", "check"].includes(mode), `Use um único passo de ${first} a ${last} e um modo válido.`);
   const registrations = validateReviewedPlan(plan, abis.eligibility);
-  const steps = configure ? configurationSteps(plan, abis.eligibility, registrations) : registrations;
+  const { steps, cap, anchor: phaseAnchor, groups } = buildPhase(plan, abis.eligibility, registrations);
   const index = order - first;
   const step = steps[index];
   await checkChain(rpc);
@@ -355,9 +375,9 @@ async function runPhase(rpc, { mode, plan, abis, order, directory, raw }, config
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const anchor = configure && index === 0 ? finalRegistration : undefined;
-  const previous = anchor ? registrations.at(-1) : steps[index - 1];
-  const result = await preflight(rpc, abis, step, previous, directory, configure ? configurationCap : batchMaxWei, anchor);
+  const anchor = index === 0 ? phaseAnchor : undefined;
+  const previous = anchor?.step ?? steps[index - 1];
+  const result = await preflight(rpc, abis, step, previous, directory, cap, anchor, anchor ? groups : undefined);
   if (mode === "preflight") return result;
 
   const intent = intentFields(step, keccak256(raw));
@@ -408,7 +428,7 @@ export function runConfigurationCli() {
   return runCli(runConfiguration, /^(?:[7-9]|1[01])$/, "7..11");
 }
 
-async function runCli(operation, acceptedOrder, range) {
+export async function runCli(operation, acceptedOrder, range) {
   try {
     const [mode, planFile, order, directory, signedFile, ...extra] = process.argv.slice(2);
     requireThat(acceptedOrder.test(order) && planFile && directory && extra.length === 0 &&
