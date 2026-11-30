@@ -226,6 +226,11 @@ test("shares verification and admission across the G1 routes and reconciles afte
   assert.equal(unknown.status, 202);
   assert.equal(response.code, "TX_STATUS_UNKNOWN");
   assert.deepEqual(response.details, { status: "UNKNOWN", txHash });
+  const lookup = (owner: string) => http.getAttempt(new Request("https://demo.test/api/demo-actions", {
+    headers: { cookie: owner, "Idempotency-Key": "attempt" },
+  }));
+  assert.equal((await (await lookup(cookie)).json()).txHash, txHash);
+  assert.equal((await lookup(anotherCookie)).status, 404);
   assert.equal((await runtime.postAction(action(cookie, "attempt"))).status, 202);
   assert.deepEqual(counters(), { sends: 1, preparations: 1 });
   assert.equal(seedConfirmationReads(), 1);

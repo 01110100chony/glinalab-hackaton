@@ -253,6 +253,11 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
       return (ready?.actions ?? offlineTransferHttp).postAction(request);
     },
 
+    async getAttempt(request: Request) {
+      const ready = await getReady();
+      return (ready?.actions ?? offlineTransferHttp).getAttempt(request);
+    },
+
     async getTransaction(request: Request, hash: string) {
       const ready = await getReady();
       return (ready?.actions ?? offlineTransferHttp).getTransaction(request, hash);

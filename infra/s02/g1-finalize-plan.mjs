@@ -42,9 +42,13 @@ export function initializedRuntime(artifact, bindings) {
   return `0x${runtime.toString("hex")}`;
 }
 
-export function finalizePlan(links, artifact, snapshot) {
+export function verifyFrozenTokenArtifact(artifact) {
   requireThat(keccak256(artifact.bytecode.object) === creationHash &&
     keccak256(toHex(JSON.stringify(artifact.abi))) === abiHash, "Artefato de criação ou ABI difere da cópia congelada.");
+}
+
+export function finalizePlan(links, artifact, snapshot) {
+  verifyFrozenTokenArtifact(artifact);
   const reviewedAssets = snapshot.assets;
   requireThat(reviewedAssets?.length === 2, "Revisão dos dois tokens ausente.");
   const { envelope } = links[0];

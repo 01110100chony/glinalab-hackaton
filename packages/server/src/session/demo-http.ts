@@ -19,6 +19,7 @@ export function createDemoHttp(config?: Config) {
   }
   return {
     createDemoSession: g1.createDemoSession,
+    getAttempt: g1.getAttempt,
     getOffers: market.getOffers,
     async preflight(request: Request) {
       return await marketAction(request) ? market.preflight(request) : g1.preflight(request);

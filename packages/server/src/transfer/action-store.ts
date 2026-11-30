@@ -197,6 +197,13 @@ export function openTransferActionStore(path: string) {
       });
     },
 
+    findByKey({ token, instanceId, key }: Lease & { key: string }) {
+      const lease = lookupActiveRealLease(database, token, Date.now());
+      if (lease?.kind !== "real" || lease.instanceId !== instanceId) return null;
+      const row = byKey.get(lease.tokenHash, route, hash(key)) as ActionRow | undefined;
+      return row?.instance_id === instanceId ? snapshot(row) : null;
+    },
+
     findByHash({ token, instanceId, txHash }: Lease & { txHash: Hash32 }) {
       if (typeof txHash !== "string" || !transactionHashPattern.test(txHash)) return null;
       const lease = lookupActiveRealLease(database, token, Date.now());
