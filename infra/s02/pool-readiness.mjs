@@ -96,7 +96,9 @@ async function verifyState(rpc, instance, artifacts, block, timestamp) {
     }
   }
   for (const operation of instance.operations.filter(op => op.kind === "funding")) {
-    need(quantity(await rpc("eth_getBalance", [operation.to, block])) >= operation.value, "Crédito nativo menor que o funding.");
+    const reserve = operation.id === "funding:sender" ? instance.usage.senderWei : instance.usage.sellerWei;
+    need(operation.value >= reserve && quantity(await rpc("eth_getBalance", [operation.to, block])) >= operation.value,
+      "Crédito nativo menor que o funding ou que a reserva de uso do ator.");
   }
   const token = instance.targets.EURf.address;
   const sender = instance.seed.find(step => step.id === "link:sender").verify.wallet;
@@ -112,11 +114,26 @@ async function verifyState(rpc, instance, artifacts, block, timestamp) {
   }
 }
 
-/** Read-only reconciliation of one host. Call with the host produced by the complete global inventory. */
-export async function verifyPoolHost(rpc, host, evidence, artifacts) {
-  verifyKeys(evidence, ["chainId", "hostId", "blockNumber", "blockHash", "receipts"]);
-  need(host.instances.length > 0 && evidence.chainId === chainId && evidence.hostId === host.hostId,
-    "Host ou rede da evidência diverge.");
+function selectInstances(profile, publicIds) {
+  const isPublic = profile.profile === "public" || profile.profile === "banca";
+  if (!isPublic) {
+    need(publicIds === undefined, "QA e ensaio ficam fora de PUBLIC_INSTANCE_IDS.");
+    return { isPublic, instances: profile.instances };
+  }
+  need(typeof publicIds === "string" && publicIds.trim() !== "", "Informe PUBLIC_INSTANCE_IDS para a janela pública.");
+  const ids = publicIds.split(",").map(item => item.trim());
+  const available = new Set(profile.instances.map(({ instanceId }) => instanceId));
+  need(new Set(ids).size === ids.length && ids.every(id => available.has(id)),
+    "PUBLIC_INSTANCE_IDS contém repetição ou instância fora do perfil selecionado.");
+  return { isPublic, instances: profile.instances.filter(({ instanceId }) => ids.includes(instanceId)) };
+}
+
+/** Read-only reconciliation of one service profile from the global inventory. */
+export async function verifyPoolHost(rpc, profile, evidence, artifacts, publicIds) {
+  verifyKeys(evidence, ["chainId", "serviceId", "profile", "blockNumber", "blockHash", "receipts"]);
+  const { isPublic, instances } = selectInstances(profile, publicIds);
+  need(instances.length > 0 && evidence.chainId === chainId && evidence.serviceId === profile.serviceId &&
+    evidence.profile === profile.profile, "Serviço, perfil ou rede da evidência diverge.");
   need(quantity(await rpc("eth_chainId")) === BigInt(chainId), "RPC fora de Sepolia.");
   const height = uint(evidence.blockNumber, 64);
   const blockHash = hash32(evidence.blockHash);
@@ -125,9 +142,9 @@ export async function verifyPoolHost(rpc, host, evidence, artifacts) {
     quantity(child.number) === height + 1n && same(child.parentHash, blockHash) && !same(child.hash, blockHash),
   "Snapshot canônico precisa de confirmação adicional.");
   const at = { blockHash, requireCanonical: true };
-  verifyKeys(evidence.receipts, host.instances.map(({ instanceId }) => instanceId));
+  verifyKeys(evidence.receipts, instances.map(({ instanceId }) => instanceId));
   const used = new Set();
-  for (const instance of host.instances) {
+  for (const instance of instances) {
     const receipts = evidence.receipts[instance.instanceId];
     verifyKeys(receipts, instance.operations.map(({ id }) => id));
     let previous = 0n;
@@ -145,19 +162,21 @@ export async function verifyPoolHost(rpc, host, evidence, artifacts) {
 
   const manifest = json({
     schemaVersion: "1", chainId, blockNumber: height.toString(), blockHash,
-    instances: host.instances.map(({ instanceId, targets }) => ({ instanceId, targets })),
+    instances: instances.map(({ instanceId, targets }) => ({ instanceId, targets })),
   });
   const manifestSha256 = createHash("sha256").update(manifest, "utf8").digest("hex");
-  const candidate = { chainId, instances: host.catalog.instances.map(row => ({ ...row, status: "ready" })) };
+  const selected = new Set(instances.map(({ instanceId }) => instanceId));
+  const candidate = { chainId, instances: profile.catalog.instances.filter(row => selected.has(row.instanceId))
+    .map(row => ({ ...row, status: "ready" })) };
   const transport = custom({ request: ({ method, params }) => rpc(method, params) }, { retryCount: 0 });
   const check = await verifyG1Manifest(validateRealPoolCatalog(candidate), Buffer.from(manifest, "utf8"), manifestSha256, transport);
   need(check.ok, `Verificador do manifesto recusou a prontidão (${check.code}).`);
   return {
-    catalog: host.access === "public" ? candidate : host.catalog, manifest, manifestSha256,
+    catalog: isPublic ? candidate : profile.catalog, manifest, manifestSha256, isPublic,
     evidence: {
-      hostId: host.hostId, access: host.access, status: "verified-deployment",
+      serviceId: profile.serviceId, profile: profile.profile, status: "verified-deployment",
       blockNumber: height.toString(), blockHash, receipts: evidence.receipts,
-      markets: host.instances.filter(row => row.market).map(({ instanceId, market }) => ({
+      markets: instances.filter(row => row.market).map(({ instanceId, market }) => ({
         instanceId, address: market.address, codeHash: market.codeHash, status: "verified-deployment",
       })),
     },
@@ -187,15 +206,15 @@ function readOnly(endpoint) {
 if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
-    need(args.length === 5, "Uso: pool-readiness.mjs <inventory.json> <artifacts.json> <host-role> <evidence.json> <new-output-dir>");
+    need(args.length === 5, "Uso: pool-readiness.mjs <inventory.json> <artifacts.json> <perfil> <evidence.json> <new-output-dir>");
     const [inventory, artifactsFile, role, evidenceFile, directory] = args;
     const { hosts, artifacts } = await readPlanInputs(inventory, artifactsFile);
-    need(Object.hasOwn(hosts, role), "Papel de host inválido.");
+    need(Object.hasOwn(hosts, role), "Perfil inválido.");
     const evidence = parseG1Json(await readFile(evidenceFile));
-    const result = await verifyPoolHost(readOnly(process.env.SEPOLIA_RPC_URL), hosts[role], evidence, artifacts);
+    const result = await verifyPoolHost(readOnly(process.env.SEPOLIA_RPC_URL), hosts[role], evidence, artifacts, process.env.PUBLIC_INSTANCE_IDS);
     await mkdir(directory, { mode: 0o700 });
     await writeHost(directory, role, {
-      [hosts[role].access === "public" ? "catalog.json" : "catalog.reserved.json"]: result.catalog, "manifest.json": result.manifest,
+      [result.isPublic ? "catalog.json" : "catalog.reserved.json"]: result.catalog, "manifest.json": result.manifest,
       "manifest.sha256": result.manifestSha256 + "\n", "evidence.json": result.evidence,
     });
   } catch (error) {
