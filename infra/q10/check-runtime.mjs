@@ -53,22 +53,27 @@ function componentRoot(path) {
 }
 
 export function attributionFindings(directory, info, record, hashes, notices, nextManifestSha256) {
-  const issues = [];
+  const issues = reviewedContentFindings("reviewed-package", directory, record, hashes, notices, nextManifestSha256);
   if (info.name !== record.name || info.version !== record.manifestVersion || info.declaredLicense !== record.declaredLicense) {
     issues.push({ code: "reviewed-package-identity-mismatch", path: directory + packageManifest });
   }
+  return issues;
+}
+
+function reviewedContentFindings(code, directory, record, hashes, notices, nextManifestSha256) {
+  const issues = [];
   if (nextManifestSha256 !== reviewed.nextManifestSha256) {
-    issues.push({ code: "reviewed-package-next-mismatch", path: directory });
+    issues.push({ code: code + "-next-mismatch", path: directory });
   }
   for (const [path, digest] of Object.entries(record.files)) {
-    if (hashes.get(path) !== digest) issues.push({ code: "reviewed-package-file-mismatch", path: directory + "/" + path });
+    if (hashes.get(path) !== digest) issues.push({ code: code + "-file-mismatch", path: directory + "/" + path });
   }
   for (const path of hashes.keys()) {
-    if (!Object.hasOwn(record.files, path)) issues.push({ code: "reviewed-package-file-unexpected", path: directory + "/" + path });
+    if (!Object.hasOwn(record.files, path)) issues.push({ code: code + "-file-unexpected", path: directory + "/" + path });
   }
   for (const [path, digest] of Object.entries(record.notices)) {
     const staged = stagedNotices + "/" + path;
-    if (notices.get(staged) !== digest) issues.push({ code: "reviewed-package-notice-mismatch", path: staged });
+    if (notices.get(staged) !== digest) issues.push({ code: code + "-notice-mismatch", path: staged });
   }
   return issues;
 }
@@ -148,8 +153,6 @@ export async function auditRuntime(directory, references = repo) {
     while (parent.length >= boundary.length && !physicalPackages.has(parent)) parent = dirname(parent);
     if (!physicalPackages.has(parent) || parent.length < boundary.length) unknown.add(boundary);
   }
-  for (const path of unknown) block("unknown-component", path);
-
   const packageNotices = new Map();
   for (const [path, { sha256 }] of files) {
     if (componentRoot(path) && (noticeName.test(path.split("/").at(-1)) || /\.legal\.[^/]+$/iu.test(path))) {
@@ -264,15 +267,36 @@ export async function auditRuntime(directory, references = repo) {
   }
 
   const reviewedAttributions = [];
+  const nextManifestSha256 = files.get("node_modules/next/package.json")?.sha256;
+  const componentHashes = (directory) => {
+    const prefix = directory + "/";
+    return new Map(entries.filter(([name]) => name.startsWith(prefix))
+      .map(([name]) => [name.slice(prefix.length), files.get(name)?.sha256]));
+  };
+  for (const [directory, record] of Object.entries(reviewed.bundles)) {
+    const hashes = componentHashes(directory);
+    if (!hashes.size) continue;
+    const issues = reviewedContentFindings("reviewed-bundle", directory, record, hashes, verifiedNotices, nextManifestSha256);
+    findings.push(...issues);
+    if (issues.length) continue;
+    unknown.delete(directory);
+    reviewedAttributions.push({
+      path: directory,
+      name: record.name,
+      version: record.sourceVersion,
+      license: record.license,
+      vendored: record.vendored,
+      notices: Object.keys(record.notices).map((name) => stagedNotices + "/" + name),
+    });
+  }
+  for (const path of unknown) block("unknown-component", path);
+
   for (const [path, info] of packages) {
     const directory = dirname(path);
     const record = reviewed.packages[directory];
     if (record) {
       const prefix = directory + "/";
-      const hashes = new Map(entries.filter(([name]) => name.startsWith(prefix))
-        .map(([name]) => [name.slice(prefix.length), files.get(name)?.sha256]));
-      const issues = attributionFindings(directory, info, record, hashes, verifiedNotices,
-        files.get("node_modules/next/package.json")?.sha256);
+      const issues = attributionFindings(directory, info, record, componentHashes(directory), verifiedNotices, nextManifestSha256);
       findings.push(...issues);
       const localNoticesMatch = info.notices.every((notice) => !invalidNotices.has(prefix + notice));
       if (!issues.length && localNoticesMatch && !unconfirmed.has(path) && indexedPackages.has(path)) {

@@ -158,8 +158,28 @@ export function openTransferActionStore(path: string) {
   `);
   const setPending = database.prepare("UPDATE demo_leases SET pending = ? WHERE token_hash = ?");
 
+  function persistedReservation(tokenHash: string, keyHash: string, bodyHash: string) {
+    const existing = byKey.get(tokenHash, route, keyHash) as ActionRow | undefined;
+    if (!existing) return null;
+    if (existing.body_hash !== bodyHash) return { ok: false as const, code: "IDEMPOTENCY_CONFLICT" as const };
+    return { ok: true as const, created: false, action: snapshot(existing) };
+  }
+
   return {
     close: () => database.close(),
+
+    /** Reads a scoped idempotency result before the executor calls preflight. */
+    lookupReservation({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }) {
+      if (typeof idempotencyKey !== "string" || idempotencyKey.trim().length === 0 ||
+          !isDemoAction(input) || input.action !== "TRANSFER") {
+        return { ok: false as const, code: "INVALID_INPUT" as const };
+      }
+      const lease = lookupActiveRealLease(database, token, Date.now());
+      if (lease?.kind !== "real" || lease.instanceId !== instanceId) {
+        return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+      }
+      return persistedReservation(lease.tokenHash, hash(idempotencyKey), hash(JSON.stringify(canonicalTransfer(input))));
+    },
 
     /** Only a newly created reservation may initiate the future submission path. */
     reserve({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }) {
@@ -175,11 +195,8 @@ export function openTransferActionStore(path: string) {
         if (lease?.kind !== "real" || lease.instanceId !== instanceId) {
           return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         }
-        const existing = byKey.get(lease.tokenHash, route, keyHash) as ActionRow | undefined;
-        if (existing) {
-          if (existing.body_hash !== bodyHash) return { ok: false as const, code: "IDEMPOTENCY_CONFLICT" as const };
-          return { ok: true as const, created: false, action: snapshot(existing) };
-        }
+        const existing = persistedReservation(lease.tokenHash, keyHash, bodyHash);
+        if (existing) return existing;
         if (lease.pending || pendingForInstance.get(SEPOLIA_CHAIN_ID, instanceId)) {
           return { ok: false as const, code: "TX_STATUS_UNKNOWN" as const };
         }
@@ -215,7 +232,7 @@ export function openTransferActionStore(path: string) {
     },
 
     /** Trusted metadata only. Receipt observations must already be verified by the caller. */
-    record(update: Update) {
+    record(update: Update, activeLease?: Lease) {
       const { requestId, state } = update;
       const nonce = checkedUint64(update.nonce);
       const txHash = checkedHash(update.txHash);
@@ -234,6 +251,12 @@ export function openTransferActionStore(path: string) {
       return atomic(database, () => {
         const row = byRequestId.get(requestId) as ActionRow | undefined;
         if (!row) throw new Error("Unknown action request");
+        if (activeLease) {
+          const lease = lookupActiveRealLease(database, activeLease.token, Date.now());
+          if (state !== "SIGNED" || lease?.kind !== "real" || !lease.pending ||
+              lease.tokenHash !== row.lease_token_hash || lease.instanceId !== row.instance_id ||
+              activeLease.instanceId !== row.instance_id) throw new Error("Active transfer lease required");
+        }
         if (row.state !== "CREATED" && (row.nonce !== nonce || row.tx_hash !== txHash)) {
           throw new Error("Transaction metadata does not match the reserved action");
         }

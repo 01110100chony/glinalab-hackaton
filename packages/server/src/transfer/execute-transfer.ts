@@ -1,0 +1,106 @@
+import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
+import type { DemoAction } from "@lapllace/contracts-api";
+import { isDemoAction } from "@lapllace/contracts-api/validation";
+import { transferDraft, verifySignedTransfer } from "../../../chain/src/transfer-envelope.ts";
+import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
+import type { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
+import type { openTransferActionStore } from "./action-store.ts";
+
+type Store = ReturnType<typeof openTransferActionStore>;
+type Deployment = Parameters<typeof createTransferPreflight>[2];
+type Serialized = Parameters<typeof verifySignedTransfer>[0];
+type Transfer = Extract<DemoAction, { action: "TRANSFER" }>;
+type ExecutionDependencies = Readonly<{
+  // The controller binds this reader to the same verified deployment.
+  preflight: ReturnType<typeof createTransferPreflight>;
+  nonce: (sender: Deployment["sender"]) => Promise<number>;
+  prepare: (draft: TransferDraft, limits: TransferFeeLimits) => Promise<Serialized>;
+  submit: (serialized: Serialized) => Promise<string>;
+  limits: TransferFeeLimits;
+}>;
+
+const failure = (
+  code: "INVALID_INPUT" | "NOT_AUTHORIZED" | "SNAPSHOT_UNAVAILABLE" | "RPC_UNAVAILABLE" | "TX_STATUS_UNKNOWN",
+  requestId?: string,
+) => ({ kind: "error" as const, code, ...(requestId ? { requestId } : {}) });
+
+/** Internal service. Only a controller may pass an authenticated lease, a
+ * verified deployment, and the injected preparation/transport dependencies.
+ */
+export function createTransferExecutor(
+  store: Pick<Store, "lookupReservation" | "reserve" | "record" | "findByHash">,
+  binding: Readonly<Deployment & { chainId: typeof SEPOLIA_CHAIN_ID; instanceId: string }>,
+  dependencies: ExecutionDependencies,
+) {
+  const { chainId, instanceId, manifestHash, sender } = binding;
+  const targets = { EURf: binding.targets.EURf.address, USDf: binding.targets.USDf.address };
+  const recipients = { ...binding.recipients };
+  const limits = Object.freeze({ ...dependencies.limits });
+  const { preflight, nonce, prepare, submit } = dependencies;
+
+  return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown }) => {
+    if (!isDemoAction(request.input) || request.input.action !== "TRANSFER") return failure("INVALID_INPUT");
+    if (chainId !== SEPOLIA_CHAIN_ID || request.instanceId !== instanceId) return failure("NOT_AUTHORIZED");
+
+    const { asset, recipientRole, amountAtoms } = request.input.args;
+    const input: Transfer = Object.freeze({ action: "TRANSFER", args: Object.freeze({ asset, recipientRole, amountAtoms }) });
+    const reservation = { token: request.token, instanceId, idempotencyKey: request.idempotencyKey, input };
+    let requestId: string | undefined;
+    let signed: { requestId: string; nonce: string; txHash: Awaited<ReturnType<typeof verifySignedTransfer>> } | undefined;
+    try {
+      const replay = store.lookupReservation(reservation);
+      if (replay) return replay.ok
+        ? { kind: "existing" as const, action: replay.action }
+        : { kind: "error" as const, code: replay.code };
+
+      const observation = await preflight(input);
+      if (!observation.ok) return failure(observation.code);
+      if (observation.chainId !== chainId || observation.origin !== "eth_call" ||
+          observation.snapshot.manifestHash.toLowerCase() !== manifestHash.toLowerCase() ||
+          observation.asset !== asset || observation.recipientRole !== recipientRole ||
+          observation.amountAtoms !== amountAtoms ||
+          observation.materialResult.allowed !== (observation.materialResult.failureMask === "0") ||
+          (!observation.materialResult.allowed && (observation.execution.allowed || observation.execution.code !== "TRANSFER_RESTRICTED")) ||
+          (observation.materialResult.allowed && !observation.execution.allowed && observation.execution.code !== "BALANCE_TOO_LOW")) {
+        return failure("SNAPSHOT_UNAVAILABLE");
+      }
+      if (!observation.materialResult.allowed || !observation.execution.allowed) {
+        return { kind: "denied" as const, observation };
+      }
+
+      const result = store.reserve(reservation);
+      if (!result.ok) return { kind: "error" as const, code: result.code };
+      if (!result.created) return { kind: "existing" as const, action: result.action };
+      requestId = result.action.requestId;
+
+      const draft = transferDraft(sender, targets[asset], recipients[recipientRole], amountAtoms, await nonce(sender));
+      const serialized = await prepare(draft, limits);
+      const txHash = await verifySignedTransfer(serialized, draft, limits);
+      const metadata = { requestId, nonce: String(draft.nonce), txHash };
+      const recorded = store.record({ ...metadata, state: "SIGNED" }, reservation);
+      if (!recorded.applied) return { kind: "existing" as const, action: recorded.action };
+      signed = metadata;
+
+      // Durable SIGNED is the one-time gate. Never call submit on a replay.
+      const returnedHash = await submit(serialized);
+      const state = typeof returnedHash === "string" && returnedHash.toLowerCase() === txHash ? "BROADCAST" : "UNKNOWN";
+      return { kind: "attempted" as const, action: store.record({ ...metadata, state }).action };
+    } catch {
+      if (!signed) return failure("SNAPSHOT_UNAVAILABLE", requestId);
+
+      // An exception after crossing the transport boundary must retain the fence.
+      try {
+        return { kind: "attempted" as const, action: store.record({ ...signed, state: "UNKNOWN" }).action };
+      } catch {
+        // A concurrent reconciler may already have recorded a terminal receipt.
+        try {
+          const action = store.findByHash({ token: reservation.token, instanceId, txHash: signed.txHash });
+          if (action?.receipt) return { kind: "attempted" as const, action };
+        } catch {
+          // Storage is unavailable. SIGNED is durable and still reconciliable.
+        }
+        return failure("TX_STATUS_UNKNOWN", signed.requestId);
+      }
+    }
+  };
+}
