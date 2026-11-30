@@ -341,3 +341,47 @@ O replay local em cópia Windows confirmou 99 avisos no inventário, incluindo o
 O job `142123943227` processou `d8ff3a75935e5d0f4b4e3a54c3bb93c9209dd053` em Linux x64. Comparei o conjunto exato de 26 caminhos do resumo com os pinos. Conferiram os quatro bundles, os 19 avisos e os dois arquivos regulares de `client-only`. `error.js` veio como `null` no relatório de arquivo regular. A configuração serializada indicou `customCacheHandlers=false` e `optimizeCss=false`. As correspondências dos bytes observados ficam confirmadas. A atribuição integral de `next-server` e o aviso autêntico de `client-only` seguem sob revisão. [Pinos dos bundles](q10/next-server-map-inventory.json) · [Pinos dos avisos](q10/next-server-attribution-evidence.json) · [Resumo hospedado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46496850481/job/142123943227)
 
 O tar `dc48175f8ad5db265acecd2ec79b1cf7d166ad9532db3a07eced972face4962e` gerou inventário `8933baa8d760305b43db6e67faf2064f36f6e561078c3f0a4711615957cda363` e digest de conteúdo `b06ba622b5e40f6e8eeae13b11f7a5327b8bb7f1c894c4433925a75c9797377d`. Foram 65 pacotes, 99 avisos, 18 fontes, zero nativos e 21 achados. O smoke, incluindo SQLite após reinício, passou sob 512 MiB com pico de 89.923.584 bytes e zero OOM kills. Os gates físico e do lockfile falharam. Esse run comprova o tar da instalação padrão. O [experimento de build sem sharp/libvips](q10-build-without-sharp.md) cobre separadamente a árvore usada para compilar.
+
+## Receita de pré-release e decisão por componente · 961d26f
+
+O [run de integração 46510729472](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472) verificou `961d26f67e8edc615720f7840c0cc4cc23f4950b`. O job `offline` passou build, 16 testes Playwright, 77 testes Foundry e os dois passos dedicados de Anvil. O job `licenses` falhou independentemente. Esse workflow de integração não produziu o tar da pré-release. O candidato Linux mais recente com inventário, smoke e medição **é d8ff3a7**, descrito acima. [Job offline](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472/job/142173008013) · [Job licenses](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46510729472/job/142173008115)
+
+Use a mesma revisão para o controle de pré-release e para as fontes do candidato, em dois checkouts Linux x64, com Node 24.14.1, npm 11.11.0, Python 3.12+ e Docker cgroup v2 autorizado. Rode o comando abaixo uma vez por SHA depois de A1 fixar o candidato e confirmar o executor. O primeiro SHA abaixo é a base desta revisão. Troque-o pelo SHA congelado de entrega. A imagem do smoke está fixada em `prerelease.py`. O comando pode baixar a imagem fixada e resolver dependências do npm no executor. O smoke usa rede desabilitada e SQLite descartável.
+
+```sh
+set -eu
+sha=961d26f67e8edc615720f7840c0cc4cc23f4950b
+control=/caminho/do/checkout-controle
+candidate=/caminho/do/checkout-candidato
+test "$(git -C "$control" rev-parse HEAD)" = "$sha"
+test "$(git -C "$candidate" rev-parse HEAD)" = "$sha"
+test -z "$(git -C "$control" status --porcelain --untracked-files=no)"
+out=$(mktemp -d)
+printf 'Evidência Q10 em %s/result\n' "$out"
+python3 -B "$control/infra/q10/prerelease.py" "$sha" "$out/result" "$candidate"
+```
+
+Conserve `release-report.json` como síntese compartilhável e as evidências completas no executor. Se a etapa falhar, retenha o relatório e o código de saída original. A publicação exige `eligible: true` com todos os gates em `passed`. Checks `skipped` indicam ausência de prova.
+
+| Gate | Evidência do mesmo SHA |
+|---|---|
+| `source` | SHA em HEAD e no PAX do archive, digest de fonte, digest do lockfile, plataforma e versões. |
+| `lockfile` | `private-logs/lockfile.log` e `private-logs/lockfile.stderr` registram o inventário npm e os achados. `src/package-lock.json`, no archive fixado, registra as arestas Next → sharp → variantes, versões, SRI e licenças. O resultado é independente da extração. |
+| `install`, `build`, `stage` | Logs privados de cada etapa. Build standalone e empacotador fixados pelo checkout, incluindo notices originais. |
+| `archive`, `physical` | `runtime.tar`, `extracted/runtime/runtime-inventory.json`, `private-logs/physical.log` com o conjunto por caminho e pinos publicados em `attributionEvidence`. Confirme digests do tar, conteúdo e inventário. O tar rejeita caminhos sensíveis e escapes. |
+| `smoke`, `memory` | Health, raiz, chunk estático, lease e segunda concessão após reinício com o mesmo SQLite. Requer `200/200/200/201/503`, 536.870.912 bytes, swap zero, pico abaixo ou igual ao limite e zero OOM kills. O volume real tem evidência própria. |
+
+### Decisões para integração
+
+| Componente | Decisão verificável e responsável |
+|---|---|
+| WOFF2 | A base ainda tem 18 arquivos e `next/font/local` referencia os 18 em `apps/web/src/app/layout.tsx`. A4 deve substituir as três famílias por pilhas do sistema e retirar os imports/referências e os 18 assets do candidato com A1. Preserve os créditos auditados e as licenças aplicáveis a qualquer byte que ainda acompanhe a entrega. A5 verifica zero WOFF2, inclusive por assinatura, na extração do tar, e que o smoke alcança a página e o chunk. A publicação de fontes OFL exigiria decisão expressa sobre o edital. [Origem e termos OFL](q10-notice-sources.md) |
+| `client-only@0.0.1` | Mantenha os dois achados até obter aviso de origem aplicável ou revisão expressa da distribuição dos dois arquivos idênticos ao tarball. A proposta alternativa de A1 é avaliar uma publicação upstream com o aviso completo ou um ajuste revisável no consumidor Styled JSX e nos aliases de ambiente. Qualquer troca exige preservar resolução padrão e recusa sob a condição de servidor, os testes de carga com e sem o marcador e novo tar. [Bytes e autoria publicada](q10-notice-sources.md#decisão-pendente-sobre-os-bytes-do-marcador) |
+| `next-server` | O Linux `d8ff3a7` confirmou quatro hashes de bundles e 19 avisos, com handlers customizados e otimização Critters desativados. A1 deve exigir a revisão dos trechos remanescentes classificados como `src/` ou um inventário upstream de atribuições que cubra os mesmos quatro digests. Só depois registrar caminho e conjunto exato de avisos no verificador e testar recusa de bundle, aviso ou configuração divergente. [Evidência por arquivo](#correspondências-físicas-no-run-46496850481) |
+| Opcionais e lockfile | A1 manteve as 14 ocorrências bloqueantes. Para um gate verde sob a política atual, avaliar uma distribuição Next com o edge opcional removido no manifesto upstream, com pacote fixado, regeneração pelo npm e diff de grafo revisável por A1. A1 deve monitorar manutenção e avisos desse pacote. Exigir instalação limpa, verificação do lockfile, zero componentes físicos vedados e smoke do novo SHA. A variante com omissão conserva a resolução e é só evidência de filesystem. [Arestas e decisão A1](q10-optional-decision.md) |
+
+### Experimento Linux sem instalação de sharp
+
+O [run 46498984756](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46498984756/job/142131471101) já executou o experimento para `e83e357435198b1f2fa22e20474dab5b1e1ceb63`. Terminou em `build-and-audit-passed` com 837, 838 e 899 manifests nas três inspeções. O resultado preserva a resolução de sharp no lockfile. O SHA-256 do entrypoint standalone foi `62f624b91dd84069cde439a1716febb37b341b9358a54811ad12fb18de3ce872`. Essa variante carece de tar, check físico completo e smoke/memória. A base e o artefato do run de integração permanecem evidências separadas. [Experimento e insumos fixados](q10-build-without-sharp.md)
+
+A reprodução local no Windows parou em `sourceStep: platform`, saída 1, com as demais fases `skipped`. O archive local da base tem SHA-256 `725d416b05da9402e74373621455768ef82b12d40c9869fbdccf530bd6a6896b`. Passaram 13 fixtures Python da pré-release e do experimento e 12 fixtures do checker físico. `npm run licenses:check` repetiu a saída 1 com 14 ocorrências. A pré-release integral da base depende do executor Linux. Nenhum workflow adicional foi disparado nesta rodada.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { verifyMatrix } from "./q12-acceptance-matrix.ts";
+import { type EvidenceCase, verifyMatrix } from "./q12-acceptance-matrix.ts";
 
 const hash = (digits: number) => "0x" + digits.toString(16).padStart(64, "0");
 const candidateSha = "a".repeat(40);
@@ -93,4 +93,38 @@ test("keeps an I10 preflight-only refusal as incomplete real evidence", () => {
     contextA: { ...fixture.contextA, publicReceipt: null }, contextB: { ...fixture.contextB, publicReceipt: null },
   };
   assert.equal(verifyMatrix({ candidateSha, cases: [entry] }).results[fixture.id], "local-or-incomplete");
+});
+
+function dualDenial(id: "I10-denied" | "I20-revoked"): EvidenceCase {
+  const fixture = marketCase(false);
+  return {
+    ...fixture,
+    id,
+    origin: "sepolia",
+    chain: { ...fixture.chain, id: "11155111" },
+    clientOutcome: "PREFLIGHT_DENIED",
+    transfer: id === "I10-denied" ? { token: "EURf", from: "seller", to: "buyer", amountAtoms: "10", delegated: false } : undefined,
+    contextA: { ...fixture.contextA, browserObserved: true },
+    contextB: { ...fixture.contextB, browserObserved: true },
+    refresh: undefined,
+    uiDenial: {
+      origin: "eth_call", allowed: false, uiSubmissions: 0, reason: "ELIGIBILITY_CHANGED",
+      blockHash: fixture.before.blockHash, blockNumber: fixture.before.blockNumber,
+      configHash: fixture.before.policy.configHash, activationEpoch: fixture.before.policy.activationEpoch,
+    },
+    revertEvidence: "chain-outside-ui",
+  };
+}
+
+test("requires UI simulation and separate chain revert evidence for both negative cases", () => {
+  for (const id of ["I10-denied", "I20-revoked"] as const) {
+    const entry = dualDenial(id);
+    const result = (value: EvidenceCase) => verifyMatrix({ candidateSha, cases: [value] }).results[id];
+    assert.equal(result(entry), "observed-sepolia");
+    assert.equal(result({ ...entry, revertEvidence: undefined }), "local-or-incomplete");
+    assert.equal(result({ ...entry, uiDenial: undefined, clientOutcome: "MINED_REVERT" }), "local-or-incomplete");
+    assert.throws(() => result({ ...entry, uiDenial: { ...entry.uiDenial!, blockHash: hash(555) } }));
+    assert.throws(() => result({ ...entry, uiDenial: { ...entry.uiDenial!, uiSubmissions: 1 as 0 } }), /must not submit/u);
+    assert.throws(() => result({ ...entry, receipt: { ...entry.receipt!, status: "success" } }));
+  }
 });
