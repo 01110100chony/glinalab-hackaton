@@ -396,6 +396,8 @@ A reprodução da extração Windows histórica, com o conjunto de avisos recomp
 |---|---|
 | `client-only-awaiting-review` e `package-license-text-missing`, em `node_modules/client-only/package.json` | A origem e o conteúdo estão identificados. Exigir aviso MIT aplicável à edição 0.0.1 ou mudança revisada da dependência e do consumidor. A publicação no npm, o RFC e o MIT genérico de React ou Next não identificam o titular aplicável a esse pacote. |
 | `unknown-component`, em `node_modules/next/dist/compiled/next-server` | Os avisos já têm vínculo com os trechos identificados. Exigir prova suficiente para os demais trechos incorporados e os destinos ativos de imports configuráveis, além da configuração e hashes do novo tar. Com essa prova, o checker pode reconhecer somente o conjunto revisado. |
+| `font-awaiting-ofl-review`, 18 vezes | A base ainda referencia WOFF2. A4/A1 precisam entregar a substituição por fontes do sistema e a retirada dos bytes do candidato. Retenha os avisos e a proveniência auditada. |
+| 14 ocorrências do lockfile | Exigir a nova origem de Next sem a aresta opcional para sharp e conferir o grafo regenerado por A1. Ausência no build experimental e no tar histórico não remove entradas do grafo. A base f083758 mantém o SHA-256 de lockfile `b937aaf87610a502c3e01865b5af110bbc988918f37d67bc3c215da285a590f5`. |
 
 ## Pré-release do Next materializado em `b6ac0b5`
 
@@ -412,8 +414,8 @@ O candidato `b6ac0b5b3a58eb70d64fa999ca5c87440efc6884` passou `licenses` e `offl
 | Achados bloqueantes | 36 `font-awaiting-ofl-review`, `client-only-awaiting-review` e `package-license-text-missing` para o mesmo marcador, e `unknown-component` para `next-server`. |
 
 Validei a correspondência das fontes com a tag e os externos resolvíveis no snapshot Linux histórico. O job de `b6ac0b5` fornece os hashes e flags de configuração da extração real. A consulta de artefatos do run retornou zero, então a inspeção local dos destinos externos usa o snapshot histórico. As fixtures verificam separadamente um JS alterado no mesmo caminho, um aviso alterado e um arquivo extra, sem liberar a atribuição. No próximo SHA integrado, verificar ausência de WOFF2, preservar os avisos aplicáveis e executar o inspetor sobre a extração real para obter os destinos por bundle. [Origens por bundle e condições de aceite](q10-notice-sources.md#correspondência-das-fontes-por-bundle-em-b6ac0b5)
-| `font-awaiting-ofl-review`, 18 vezes | A base ainda referencia WOFF2. A4/A1 precisam entregar a substituição por fontes do sistema e a retirada dos bytes do candidato. Retenha os avisos e a proveniência auditada. |
-| 14 ocorrências do lockfile | Exigir a nova origem de Next sem a aresta opcional para sharp e conferir o grafo regenerado por A1. Ausência no build experimental e no tar histórico não remove entradas do grafo. A base f083758 mantém o SHA-256 de lockfile `b937aaf87610a502c3e01865b5af110bbc988918f37d67bc3c215da285a590f5`. |
+
+A próxima pré-release roda o inspetor com `--runtime-evidence` sobre a extração que será testada. O campo `nextServerExternals` registra a resolução por bundle e o SHA-256 de cada arquivo encontrado. Imports não literais, ausentes ou externos à extração recebem estados explícitos. Use o resultado para verificar os avisos e as condições de carregamento. A elegibilidade segue sujeita ao check físico.
 
 A revisão do smoke confirmou que a admissão lazy com desafio e origem é da composição provisionada. A pré-release usa o host offline, sem signer, manifesto ou RPC. No teste direto desse contrato, GET de desafio retornou 204, sem cookie e sem criar SQLite. O POST explícito criou a lease sintética com 201. Reabrir o host no mesmo SQLite preservou a ocupação e o novo POST devolveu 503/`SNAPSHOT_UNAVAILABLE`. Assim o smoke original continua compatível com a base. Esse teste local não mede o processo Next, cgroup ou duração em Linux.
 
