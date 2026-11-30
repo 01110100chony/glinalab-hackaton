@@ -22,6 +22,8 @@ Com o helper `openDatabase`, um processo Node gravou um valor sintético e encer
 
 ## Preparar e aceitar o deploy mínimo
 
+O preflight de 30/11 observou o bloco Sepolia `12242365` (`0xaad443be91a6aa2569f671aba78a58fc6436376c6b82d2066c9cbef4c5ca3d5e`) via PublicNode. O RPC devolveu saldo de `232500000000000000` wei, nonces `latest` e `pending` iguais a zero e base fee de 8 wei. A criação isolada estimou 823.296 unidades de gás. O plano para assinatura usa nonce 0, limite de 1.029.120 gás, taxa máxima de 18 wei/gás e prioridade máxima de 2 wei/gás, com custo máximo de 18.524.160 wei. O endereço previsto `0x76315D187f8b98041Ad7A192387c0e669C44af2b` estava vazio nessa leitura. [Preflights G1](../docs/evidence/s02-gas.md)
+
 1. A1 e o proprietário revisam a estimativa de A2, confirmam a reserva para os demais contratos e definem quatro inteiros decimais. `$s02Gas` é o limite de unidades de gás, `$s02MaxFee` e `$s02Priority` estão em wei por gás, e `$s02Cap` é o custo máximo desta transação em wei. Reserve um único diretório de operação local, com acesso restrito ao proprietário e fora do Git, para este deploy. Preserve esse diretório durante toda a reconciliação e mantenha a conta sem envios concorrentes durante a operação.
 2. No checkout limpo do SHA que A1 aprovou, com as versões e dependências fixadas, gere o artefato. Configure `SEPOLIA_RPC_URL` com o HTTPS autorizado no ambiente local, por meio da custódia de configuração já usada pela equipe. Use o SHA integral de `git rev-parse HEAD`. Neste exemplo PowerShell, `$s02Dir` e os limites já estão preenchidos localmente. Pare se o build ou o comando `prepare` falhar.
 
