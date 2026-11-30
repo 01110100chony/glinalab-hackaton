@@ -35,5 +35,50 @@ No bloco Sepolia `12242111` (`0x457781341028e80e7744883764a76100f72317c05df2d9f7
 ### Validação da criação do Market
 
 - A2 e A1 reproduziram `out of gas` na 15ª chamada do `eth_simulateV1` do Anvil, com validação ativa. As 14 chamadas anteriores passaram. A1 repetiu a criação em bloco simulado separado, sem explicitar a flag `--enable-tx-gas-limit` e com 45 milhões no campo `gas` em ensaios distintos. A falha do simulador persistiu.
-- A1 executou as 14 operações de preparação em uma instância descartável Anvil, chain ID **31337**, em loopback. O `eth_estimateGas` sobre o estado local retornou **27.225.355** para a criação do Market. A transação local produziu recibo de sucesso, consumiu **27.225.355** e deixou bytecode no endereço esperado. A divergência observada está na rota de simulação em lote desse ensaio. A causa interna do simulador permanece em aberto.
+- A1 executou as 14 operações de preparação em uma instância descartável Anvil, chain ID **31337**, em loopback. O `eth_estimateGas` sobre o estado local retornou **27.225.355** para a criação do Market. A transação local produziu recibo de sucesso, consumiu **27.225.355** e deixou bytecode no endereço esperado. A investigação complementar de A2 determinou a causa da divergência na seção abaixo.
 - O Market tem 20.105 bytes de initcode com argumentos e 17.376 bytes de runtime. A estimativa de criação da Sepolia continua obrigatória após deploy das dependências, com bytecode, argumentos, nonces, estado, preço e limites reais. Nenhuma transação foi enviada a Sepolia neste ensaio. O protocolo de metering multidimensional detalha os limites de execução e de estado. [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) · [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825)
+
+## Diagnóstico Glamsterdam e orçamento revisado
+
+Sepolia ativou Glamsterdam em 06/10/2026 às 13:53:36 UTC, época 353024 e slot 11296768. A2 comparou a cadeia após a ativação com Forge/Anvil 1.10.1 (`7c15a1d`), Anvil configurado como Amsterdam, motor evm2 `35aa328` e Solc 0.8.39 compilando para Cancun com 200 runs. O alvo Cancun limita a geração de opcodes. O executor determina a cobrança. A inspeção confirmou os parâmetros de Amsterdam usados nos ensaios, com implementações distintas entre Anvil, Geth e Erigon. [Anúncio da Ethereum Foundation](https://blog.ethereum.org/2026/09/17/glamsterdam-testnet-announcement) · [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773)
+
+| EIP | Efeito na medição |
+|---|---|
+| 8007 | Índice das propostas de repricing. |
+| 8037 e 7825 | A criação de conta, slots e código consome gás de estado. O teto de 16.777.216 aplica-se à dimensão de execução sob Amsterdam. O campo `gas` total tem teto de 4.294.967.295 e ambas as dimensões são limitadas pela capacidade do bloco. |
+| 8038 | Aumenta o acesso frio a contas para 3.000, mantém 2.100 para slots frios e 100 para acessos quentes e cobra adicionais de primeira escrita. |
+| 7954 | O código Geth consultado define 65.536 bytes de runtime e 131.072 de initcode para Amsterdam. O Market cabe inclusive nos limites anteriores de 24.576 e 49.152. |
+
+[EIP-8007](https://eips.ethereum.org/EIPS/eip-8007) · [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) · [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825) · [EIP-8038](https://eips.ethereum.org/EIPS/eip-8038) · [EIP-7954](https://eips.ethereum.org/EIPS/eip-7954) · [Parâmetros Geth 9dffe6e9](https://github.com/ethereum/go-ethereum/blob/9dffe6e9/params/protocol_params.go)
+
+### Causa e confirmação
+
+O `eth_simulateV1` do Anvil tem teto cumulativo de 50.000.000 unidades por requisição, compartilhado entre os blocos simulados. As 14 chamadas anteriores consumiram 34.952.178 pelo contador total do RPC. A chamada de criação recebeu apenas 15.047.822, abaixo do teto de execução, sem reservatório inicial de estado. O valor coincide com o gás do erro. Sobre o estado já semeado localmente, a criação isolada passou em `eth_estimateGas`, `eth_call` e `eth_simulateV1` com validação e limite original. O trace registrou seis consultas bem-sucedidas aos tokens. O depósito dos 17.376 bytes de código corresponderia, pelo modelo da EIP-8037 e CPSB 1.530, a 26.585.280 unidades de estado. Esse cálculo é uma parcela teórica. As respostas do RPC não expuseram a divisão por dimensão. [Backend Anvil 7c15a1d](https://github.com/foundry-rs/foundry/blob/7c15a1dd0ca75f2b4d6d7961ac55aacbe5cf6378/crates/anvil/src/eth/backend/mem/mod.rs)
+
+| Bytecode do Market | Bytes | SHA-256 |
+|---|---:|---|
+| Criação sem argumentos | 19.753 | `418f4ba134d6f5d41fdc7a6d7703fe3a8812d909273d4a278be29cac5189c1db` |
+| Argumentos ABI codificados | 352 | `9a6e2d575ad5d5ea868b3a54f97091af587f8f1327faf7f14807d39199eb332f` |
+| Initcode completo | 20.105 | `fc2a7b52a6fcacfd198f69132a040b10e0b1e2368715690cbcf63825f53b711e` |
+| Runtime inicializado | 17.376 | `9d6a23a53a9d3fc3babb84f3c8b019fbd4c2c8890ec1245f3dc5d663929a3deb` |
+
+### Dois RPCs Sepolia e orçamento
+
+PublicNode (Geth 1.17.9) e 1RPC (Erigon 3.8.2) retornaram **27.442.597** unidades e runtime inicializado idêntico para o mesmo payload, remetente, nonce, bloco e overrides de dependências sintéticas. O bloco foi o `12242111`, com o hash conferido antes e depois. O PublicNode sem overrides retornou `InvalidPair()`, coerente com os endereços vazios observados. O controle sem overrides no 1RPC recebeu HTTP 429. Para o `BootstrapProbe`, ambas as leituras `eth_call` retornaram o mesmo runtime de 393 bytes. A estimativa PublicNode retornou 823.296 e a de 1RPC ficou indisponível. A diferença de 217.242 unidades entre a criação local e a estimativa pública sintética não foi atribuída a um componente específico.
+
+- O total esperado das 20 operações é de 67.310.659 unidades, usando medições quando disponíveis. A 10 wei por gás, equivale a 0,00000000067310659 SepETH. Nenhuma despesa em Sepolia foi observada.
+- A1 aceita a projeção conservadora de A2 para orçamento, com margem de 25% por operação, maxFeePerGas de 18 wei (duas vezes a base de 8 mais tip de 2) e reserva adicional de 423.574 unidades para quatro saídas. O total de **85.046.120 unidades** tem teto de **0,00000000153083016 SepETH** a 18 wei ou **0,08504612 SepETH** a 1 gwei hipotético. Para N cenários, `1.029.120 + N × 84.017.000`. Vendedor e comprador precisam de gás nas próprias carteiras. Funding, nova provisão e operações adicionais estão fora desse orçamento.
+- A incompatibilidade observada é da chamada em lote. As evidências não indicam alteração no Solidity. O Market continua sem broadcast até passar por estimativa isolada em Sepolia com os registries e tokens reais, bytecode, argumentos, nonce e taxas atualizados. Confirme a identidade dos contratos e os limites de execução e estado antes da assinatura manual. G1 usa probe, registries e tokens, sem Market.
+
+## Preflights independentes de G1 em Sepolia
+
+A1 atualizou o plano do `BootstrapProbe` pela RPC PublicNode. A estimativa continua em **823.296** unidades, nonce 0, teto 1.029.120, tarifa máxima de 18 wei por gás e teto de custo de 18.524.160 wei. O plano usa o artefato de `07f1074`, contrato sem argumentos, valor zero e assinatura manual do proprietário.
+
+A1 também usou os artefatos de C10/C11 e o tuple da fixture `policy-v1.json` para estimar separadamente as criações abaixo. As duas chamadas tiveram bloco canônico fixado `12242205` (`0x617e57c4a8b73fcd973b28a0cc5cba154ad19858144c4b9d77c89bf7ea881f8a`), tarifa máxima de 18 wei por gás e prioridade de 2 wei. O administrador e o proponente do cenário estimado usam o endereço público autorizado. O saldo observado foi de 0,2325 SepETH.
+
+| Contrato | Estimativa RPC | Limite com margem | Custo máximo em wei |
+|---|---:|---:|---:|
+| EligibilityRegistry | 4.464.117 | 5.580.147 | 100.442.646 |
+| PolicyRegistry | 5.072.825 | 6.341.032 | 114.138.576 |
+
+Os registros usam `eth_estimateGas` sobre criações independentes a partir do mesmo bloco e hash rechecado. Antes de assinar, reestime a transação específica com nonce e taxas atualizadas. O token depende dos registries implantados e vinculados aos grupos reais do cenário. O Market não faz parte desta validação de G1. Nenhuma transação em Sepolia foi assinada ou enviada por A1.

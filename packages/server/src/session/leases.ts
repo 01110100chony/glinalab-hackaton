@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import type { DemoSessionRequest } from "@lapllace/contracts-api";
 import { openDatabase } from "../database.ts";
@@ -24,6 +25,29 @@ type VerifiedRealInstance = Readonly<{
 
 function requireInsert(changes: number | bigint) {
   if (changes !== 1) throw new Error("Incomplete real lease reservation");
+}
+
+/** Read only. A missing or incompatible store is an operational failure. */
+export function resolveActiveLease(path: string, token: string, now = Date.now()) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  using database = new DatabaseSync(path, { readOnly: true });
+  const row = database.prepare(`
+    SELECT r.instance_id AS real_id
+    FROM demo_leases l
+    LEFT JOIN demo_real_instances r
+      ON r.chain_id = ? AND l.instance_id = 'real:' || r.chain_id || ':' || r.instance_id
+    WHERE l.token_hash = ? AND l.expires_at > ?
+  `).get(SEPOLIA_CHAIN_ID, digest(token), now);
+  if (!row) return null;
+  if (typeof row.real_id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(row.real_id)) {
+    return { kind: "unsupported" as const };
+  }
+  const addresses = database.prepare(`
+    SELECT address FROM demo_real_addresses
+    WHERE chain_id = ? AND instance_id = ? AND is_controller = 0
+    ORDER BY address
+  `).all(SEPOLIA_CHAIN_ID, row.real_id).map(({ address }) => String(address));
+  return { kind: "real" as const, instanceId: row.real_id, addresses };
 }
 
 export function openLeaseStore(path: string) {

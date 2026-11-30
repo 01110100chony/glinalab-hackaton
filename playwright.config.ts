@@ -19,6 +19,10 @@ export default defineConfig({
   webServer: {
     command: "npm run start --workspace @lapllace/web -- --hostname 127.0.0.1 --port 3187",
     url: baseURL + "/api/health",
-    env: { NEXT_TELEMETRY_DISABLED: "1", LAPLACE_SQLITE_PATH: join(sqliteDir, "leases.sqlite") },
+    env: {
+      NEXT_TELEMETRY_DISABLED: "1",
+      LAPLACE_TEST_FIXTURES: "1",
+      LAPLACE_SQLITE_PATH: join(sqliteDir, "leases.sqlite"),
+    },
   },
 });
