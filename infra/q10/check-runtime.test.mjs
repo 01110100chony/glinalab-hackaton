@@ -144,9 +144,10 @@ test("preserves the empty client-only marker and blocks marker and font review",
   has(await check(), "client-only-marker-missing");
 });
 
-test("binds each of the six audited payloads to its complete notice set", () => {
+test("binds each audited payload to its complete notice set", () => {
   assert.deepEqual(Object.values(reviewed.packages).map(({ name }) => name).sort(), [
-    "@edge-runtime/cookies", "@edge-runtime/ponyfill", "@edge-runtime/primitives", "@next/env", "busboy", "string-hash",
+    "@edge-runtime/cookies", "@edge-runtime/ponyfill", "@edge-runtime/primitives", "@next/env", "busboy", "bytes",
+    "cookie", "nanoid", "p-queue", "path-to-regexp", "string-hash", "strip-ansi",
   ]);
   for (const [directory, record] of Object.entries(reviewed.packages)) {
     const { info, hashes, notices } = reviewedFixture(record);
@@ -212,4 +213,15 @@ test("rejects an adulterated manifestless image detector with an unsubstantiated
   has(result, "reviewed-bundle-notice-mismatch", stagedNotices + "/image-size@1.2.1/LICENSE");
   has(result, "unknown-component", directory);
   assert.deepEqual(result.reviewedAttributions, []);
+});
+
+test("requires the exact transitive notice for the whole p-queue copy", () => {
+  const directory = "node_modules/next/dist/compiled/p-queue";
+  const record = reviewed.packages[directory];
+  const { info, hashes, notices } = reviewedFixture(record);
+  const notice = stagedNotices + "/next-server@16.4.6/npm/p-finally@1.0.0/LICENSE";
+  assert.ok(record.vendored.includes("p-finally@1.0.0"));
+  assert.ok(notices.delete(notice));
+  has({ findings: attributionFindings(directory, info, record, hashes, notices, reviewed.nextManifestSha256) },
+    "reviewed-package-notice-mismatch", notice);
 });

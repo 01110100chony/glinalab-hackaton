@@ -115,6 +115,124 @@
       "notices": {
         "string-hash@1.1.3/CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
       }
+    },
+    "node_modules/next/dist/compiled/bytes": {
+      "name": "bytes",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "3.1.1",
+      "license": "MIT",
+      "vendored": [],
+      "files": {
+        "index.js": "158614bd5c930d17c40f37db8a1df4ce6b0fe4da246540f70e270f9443c8b604",
+        "LICENSE": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85",
+        "package.json": "f67cda9a406b0173dd8bce3165b246a7461f0b6aa8b1db5d773a8d858e618e0d"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/bytes@3.1.1/LICENSE": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    },
+    "node_modules/next/dist/compiled/cookie": {
+      "name": "cookie",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "0.4.1",
+      "license": "MIT",
+      "vendored": [],
+      "files": {
+        "index.js": "928fee7843a634a6aceabbfa4e15767a5a4d2dd10ec3e2e4484e99ec1b32171e",
+        "LICENSE": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+        "package.json": "202616a73f282bc2c6243db8781e044d0fa1090d15b0a35eea88431ebcb8ac84"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/cookie@0.4.1/LICENSE": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    },
+    "node_modules/next/dist/compiled/nanoid": {
+      "name": "nanoid",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "3.1.32",
+      "license": "MIT",
+      "vendored": [],
+      "files": {
+        "index.cjs": "ce0fb513497a77f593620a317411cdc5fbf3578e06b374313fccb72d02cbde1b",
+        "LICENSE": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987",
+        "package.json": "9383f87d5189f73399e60c5b9666fe4930f35ba304355e3555c74f5d9d2ff006"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/nanoid@3.1.32/LICENSE": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    },
+    "node_modules/next/dist/compiled/p-queue": {
+      "name": "p-queue",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "6.6.2",
+      "license": "MIT",
+      "vendored": [
+        "eventemitter3@4.0.7",
+        "p-timeout@3.2.0",
+        "p-finally@1.0.0"
+      ],
+      "files": {
+        "index.js": "04f9cf1b9a11d26f0b944e090e6bf56de765d69db73a7a0201af0e46d3bfc7d9",
+        "LICENSE": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+        "package.json": "50f88936a3223c57edfde9e3844e932e20501f49403a761ec210b39d565bc2a6"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/p-queue@6.6.2/LICENSE": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+        "next-server@16.4.6/npm/eventemitter3@4.0.7/LICENSE": "3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf",
+        "next-server@16.4.6/npm/p-timeout@3.2.0/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/npm/p-finally@1.0.0/LICENSE": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    },
+    "node_modules/next/dist/compiled/path-to-regexp": {
+      "name": "path-to-regexp",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "6.3.0",
+      "license": "MIT",
+      "vendored": [],
+      "files": {
+        "index.js": "2ec41abbe53eda0f9e0f224ea91e457214c22f8cb56693c8c4880c76ab5e7ced",
+        "LICENSE": "4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25",
+        "package.json": "5bf6a22265a08b61b2ab9e05a77cea0dd0f078dd086d17769a2c5b4f93a7426a"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/path-to-regexp@6.3.0/LICENSE": "4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    },
+    "node_modules/next/dist/compiled/strip-ansi": {
+      "name": "strip-ansi",
+      "manifestVersion": null,
+      "declaredLicense": "MIT",
+      "sourceVersion": "6.0.0",
+      "license": "MIT",
+      "vendored": [
+        "ansi-regex@5.0.1"
+      ],
+      "files": {
+        "index.js": "c1df80d046f468fa59fa6465db680fd03d9338b2365ac23e56a48b96e591076d",
+        "LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "package.json": "a3005e66c096be0df65ecba459ee8cd1aabb39970615eed0e73f5b7cb8ae5672"
+      },
+      "notices": {
+        "next-server@16.4.6/npm/strip-ansi@6.0.0/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/npm/ansi-regex@5.0.1/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
     }
   },
   "bundles": {
