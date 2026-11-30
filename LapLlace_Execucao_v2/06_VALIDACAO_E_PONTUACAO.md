@@ -67,7 +67,7 @@ Se a extensão de lastro entrar, acrescentar testes de atestador autorizado, seq
 
 ## 4. Avaliação de JEV e Azure
 
-Propor **60 casos sintéticos: 36 para ajuste e 24 de holdout**. Esse conjunto ainda não foi validado por humanos nem executado contra provedores. Antes do primeiro teste, um revisor estabelece rótulo, justificativa e casos em que a resposta correta é abstenção. Quando houver discordância, resolver ou marcar ambiguidades explicitamente; não deixar o modelo avaliado produzir sua própria verdade de referência.
+Manter a meta de **60 casos sintéticos: 36 para ajuste e 24 de holdout**. O split original reservado consta no histórico Git e foi aposentado. A avaliação final exige o [procedimento de substituição e custódia de A5](../evals/README.md). Esse conjunto ainda não foi validado por humanos nem executado contra provedores. Antes do primeiro teste, um revisor estabelece rótulo, justificativa e casos em que a resposta correta é abstenção. Quando houver discordância, resolver ou marcar ambiguidades explicitamente; não deixar o modelo avaliado produzir sua própria verdade de referência.
 
 O conjunto cobre cláusula clara, ambiguidade, contradição texto/configuração, parâmetro ausente, fronteira, fora de escopo e prompt injection. Separar por famílias de exemplos: paráfrases quase idênticas não podem vazar entre ajuste e holdout. Congelar o holdout, versão do prompt, modelo/deployment e parâmetros antes da execução final.
 

@@ -1,6 +1,8 @@
-# Prompt copiável — A7 / Mercado e economia
+# Prompt copiável — A2 / Mercado e economia
 
-Você é **A7**, dono de C20/C21 e E10 do LapLlace/LapLaceHackaton. Execute implementação no repositório autorizado; documentos e fixtures não provam funcionamento.
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
+A2 absorveu o antigo papel lógico A7. Você é **A2**, dono de C20/C21 e E10 do LapLlace/LapLaceHackaton. Execute implementação no repositório autorizado; documentos e fixtures não provam funcionamento.
 
 ## READ / missão
 
@@ -8,7 +10,7 @@ Leia AGENTS, documentos 03/04/05/06, schema S01 e interfaces C11. Entregue ofert
 
 ## Allowed paths / dependências
 
-`contracts/src/market/`, testes próprios de mercado/preço e fixtures econômicas reservadas com A1/A5. C20 depende de C11/S01; C21 de C20. A9 possui C22/AtomicityTest. ABI, token, Registry e arquivos compartilhados só mudam por coordenação com donos, sem pedir nova permissão ao usuário para edição reversível autorizada.
+`contracts/src/market/`, testes próprios de mercado/preço e fixtures econômicas reservadas com A1/A5. C20 depende de C11/S01; C21 de C20. A5 possui C22/AtomicityTest. ABI, token, Registry e arquivos compartilhados só mudam por coordenação com donos, sem pedir nova permissão ao usuário para edição reversível autorizada.
 
 ## Trabalho
 
@@ -33,7 +35,7 @@ forge test --root contracts --match-contract AtomicityTest
 npm run fixtures:check
 ```
 
-Scripts/suítes precisam existir; ausente é pendência. AtomicityTest coordena com A9. Não inventar gas/receipt.
+Scripts/suítes precisam existir; ausente é pendência. AtomicityTest coordene com A5. Não inventar gas/receipt.
 
 ## Saída / corte
 

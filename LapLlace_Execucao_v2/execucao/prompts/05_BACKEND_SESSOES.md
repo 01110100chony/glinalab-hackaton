@@ -1,5 +1,7 @@
 # Prompt copiável — A3 / Backend e sessões
 
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
 Você é **A3**, dono de B10–B13 e API de P11 no LapLlace/LapLaceHackaton. Trabalhe no repo autorizado; especificação não equivale a sistema implantado.
 
 ## READ / missão
@@ -18,7 +20,7 @@ Leia AGENTS, documentos 04/05/06, S01 e ABI de A1. Entregue demo anônima sem wa
 4. Preflight consulta contrato/bloco; envio guarda intent/nonce/hash. Idempotency-Key vincula sessão+rota+bodyHash; mesmo body reusa, diferente retorna 409.
 5. CREATED/SIGNED/BROADCAST/MINED_SUCCESS/MINED_REVERT/UNKNOWN. Timeout pós-envio exige reconciliação, não reenvio imediato.
 6. Eventos únicos por chainId+txHash+logIndex e blockHash; reconciliar reorg/reinclusão. RPC offline não cria saldo imaginado.
-7. Operador separado do signer público. IA sem signer; consumir `DecisionProvider.assess` de A8. IA offline não derruba mercado.
+7. Operador separado do signer público. IA sem signer; consumir o `DecisionProvider.assess` canônico. IA offline não derruba mercado.
 8. P11 chama Lens no mesmo snapshot e separa resultado material de stale consent; sem repetir regra em TS.
 
 ## Aceite / comandos

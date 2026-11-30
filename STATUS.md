@@ -1,45 +1,45 @@
 # LapLlace · Estado de execução
 
-S00/S01 entregues para revisão a partir do pacote v2. O caminho crítico imediato é C10 → C11/C12, S02 → B10/B11 e U10, convergindo em I10. O preparo offline de B10 pode começar com S01; sua entrega completa depende de S02. As provas deste ciclo ficam em [bootstrap local](docs/evidence/bootstrap-local.md).
+S00/S01 permanecem em `review`. [Evidência local](docs/evidence/bootstrap-local.md) registra build, probe e checks. A base comum é `lapllace-g1-coordination-base`. Antes de vincular, o proprietário confirma A2, A3 e A5 abertos nas worktrees corretas.
 
-As alocações abaixo preservam os papéis e os IDs do [backlog canônico](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). A1 integra e revisa as interfaces. Sessão A2 cobre A2/A6/A7. Sessão A3 cobre A3/A8. Sessão A4 cobre A4. Sessão A5 cobre A5/A9. Cada sessão tem uma tarefa ativa e nenhuma delegação adicional.
+Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C10, B10 offline e U10 avançam em paralelo a S02. Q10 segue para a mesma sessão A5 no próximo ciclo.
 
-| ID | Dependências | Função lógica → sessão | Estado | Aceite e saída | Verificação | Corte |
+| ID | Dependências | Sessão responsável | Estado | Aceite e saída | Verificação | Corte |
 |---|---|---|---|---|---|---|
-| S00 P0 | — | A1+A5 → A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
-| S01 P0 | S00 | A1 → A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
-| S02 P0 | S00 | A5 → A5 | pronta, deploy pendente | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave | `npm run chain:smoke` | N |
-| C10 P0 | S01 | A2 → A2 | pronta | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
-| C11 P0 | C10 | A6 → A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
-| C12 P0 | C11 | A9 → A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
-| B10 P0 | S01/S02 | A3 → A3 | preparo liberado | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
-| B11 P0 | C11/B10 | A3 → A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
-| U10 P0 | S01 | A4 → A4 | pronta | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
-| I10 P0 | C12/B11/U10 | A1 → A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
-| C20 P0 | C11/S01 | A7 → A2 | TODO | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
-| C21 P0 | C20 | A7 → A2 | TODO | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
-| C22 P0 | C21 | A9 → A5 | TODO | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
-| B12 P0 | C21/B11 | A3 → A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
-| B13 P0 | B12 | A3 → A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
-| U11 P0 | B12/U10 | A4 → A4 | TODO | preço por parcela, duas partes, ações e histórico; sinalizar sem reserva | `npm run test:e2e` | N |
-| I20 P0 | C22/B13/U11 | A1 → A1 | TODO | fluxo completo e revogação não liquidam parcialmente; acessível em testnet | `npm run test:e2e` + suíte contracts | N |
-| Q10 P0 | S01 contínua | A5 → A5 | TODO | lockfile, notices, inventário, nada copyleft incorporado ou secreto | `npm run licenses:check` | N |
-| Q11 P0 | I10/I20 | A5 → A5 | TODO | duas sessões não interferem; limite de gas, RPC lento e refresh tratados | `npm run test:e2e` | N |
-| Q12 P0 | I20 | A9 → A5 | TODO | revisão independente dos invariantes; falhas críticas fechadas | `forge test --root contracts` | N |
-| P10 P1 | I20 | A2 → A2 | TODO | ativo/candidato no mesmo contexto; preview sequencial de todas as pernas | `forge test --root contracts --match-contract PolicyComparisonTest` | G3 |
-| P11 P1 | P10 | A3+A4 → A3+A4 | TODO | casos afetados, snapshot, dedup de oferta, stale consent separado; revisão | `npm run test:e2e` | G3 |
-| P12 P1 | P10 | A2+A9 → A2+A5 | TODO | candidata imutável; activation baseHash/role; relatório não é prova automática | `forge test --root contracts --match-contract PolicyChangeTest` | G3 |
-| AI10 P1 | S00, paralelo | A8 → A3 | TODO | identificar host/deployment; uma chamada real e falhas; nenhuma chave em log | `npm run test:providers` + spike sintético | IA |
-| AI11 P1 | AI10 | A8 → A3 | TODO | DecisionProvider canônico, schema, timeout/recusa/disabled; Azure gerador separado | `npm run test:providers` | IA |
-| AI12 P1 | AI11/P10 | A9 → A5 | TODO | revisar rótulos, congelar, medir 60 casos propostos sem vazamento; relatar erros | `npm run evals -- --split holdout` | IA |
-| Q20 P1 | I20 | A9 → A5 | TODO | conservação/atomicidade/uniqueness em sequências; publicar seeds/runs | `forge test --root contracts --match-contract SystemInvariantTest` | Preservar antes de extras |
-| Q21 P1 | I20 | A4+A5 → A4+A5 | TODO | testar 3–5 pessoas; tempos/erros/feedback consentido, sem fabricar porcentagens | roteiro humano de 06 | Preservar antes de extras |
-| E10 P1 | C21 | A7+A5 → A2+A5 | TODO | cenário favorável/desfavorável, arredondamento e sensibilidade reproduzíveis | `npm run fixtures:check` | versão mínima obrigatória |
-| E11 P1 | Q20 | A5 → A5 | TODO | registrar configuração, gas por função e limites, sem estimativa de preço real | `forge snapshot --root contracts` | Cortar gráfico; manter dado se obtido |
-| L10 P2 | G2/G3/G4 aprovados | A2 → A2 | TODO | atestação sintética, validade/nonce/cobertura e pause de mint testados | suíte dedicada a definir antes de começar | P2, fora da entrega padrão |
-| F10 P0 | I20/Q10/Q12 | A1+A5 → A1+A5 | TODO | matriz liga requisitos a arquivos/hash/logs reais; declarações de IA/licenças | revisão checklist 06 | N |
-| F11 P0 | F10 | A4 → A4 | TODO | roteiro<=175s, preço e prova legíveis, links públicos, dados fictícios | cronômetro + navegador anônimo | N |
-| F12 P0 | F11 | líder humano → líder humano | TODO | todos campos, composição/D09/check-in, selo; registro antes do prazo | revisão humana; sem envio por este pacote | N |
+| S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
+| S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
+| S02 P0 | S00 | A5 | pronta para vincular | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
+| C10 P0 | S01 | A2 | pronta para vincular | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
+| C11 P0 | C10 | A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
+| C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
+| B10 P0 | S01/S02 | A3 | preparo offline pronto para vincular; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
+| B11 P0 | C11/B10 | A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
+| U10 P0 | S01 | A4 | pronta para handoff manual | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
+| I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
+| C20 P0 | C11/S01 | A2 | TODO | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
+| C21 P0 | C20 | A2 | TODO | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
+| C22 P0 | C21 | A5 | TODO | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
+| B12 P0 | C21/B11 | A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
+| B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
+| U11 P0 | B12/U10 | A4 | TODO | preço por parcela, duas partes, ações e histórico; sinalizar sem reserva | `npm run test:e2e` | N |
+| I20 P0 | C22/B13/U11 | A1 | TODO | fluxo completo e revogação não liquidam parcialmente; acessível em testnet | `npm run test:e2e` + suíte contracts | N |
+| Q10 P0 | S01 contínua | A5 | próximo ciclo de A5 | lockfile, notices, inventário, nada copyleft incorporado ou secreto; CI hospedada e investigação dos opcionais LGPL sharp/libvips | `npm run licenses:check` | N |
+| Q11 P0 | I10/I20 | A5 | TODO | duas sessões não interferem; limite de gas, RPC lento e refresh tratados | `npm run test:e2e` | N |
+| Q12 P0 | I20 | A5 | TODO | revisão independente dos invariantes; falhas críticas fechadas | `forge test --root contracts` | N |
+| P10 P1 | I20 | A2 | TODO | ativo/candidato no mesmo contexto; preview sequencial de todas as pernas | `forge test --root contracts --match-contract PolicyComparisonTest` | G3 |
+| P11 P1 | P10 | A3+A4 | TODO | casos afetados, snapshot, dedup de oferta, stale consent separado; revisão | `npm run test:e2e` | G3 |
+| P12 P1 | P10 | A2+A5 | TODO | candidata imutável; activation baseHash/role; relatório não é prova automática | `forge test --root contracts --match-contract PolicyChangeTest` | G3 |
+| AI10 P1 | S00, paralelo | A3 | TODO | identificar host/deployment; uma chamada real e falhas; nenhuma chave em log | `npm run test:providers` + spike sintético | IA |
+| AI11 P1 | AI10 | A3 | TODO | DecisionProvider canônico, schema, timeout/recusa/disabled; Azure gerador separado | `npm run test:providers` | IA |
+| AI12 P1 | AI11/P10 | A5 | bloqueado até custódia reservada confirmada | revisar rótulos, congelar, medir 36 dev e 24 novos casos reservados sem vazamento; relatar erros | runner de holdout no ambiente reservado | IA |
+| Q20 P1 | I20 | A5 | TODO | conservação/atomicidade/uniqueness em sequências; publicar seeds/runs | `forge test --root contracts --match-contract SystemInvariantTest` | Preservar antes de extras |
+| Q21 P1 | I20 | A4+A5 | TODO | testar 3–5 pessoas; tempos/erros/feedback consentido, sem fabricar porcentagens | roteiro humano de 06 | Preservar antes de extras |
+| E10 P1 | C21 | A2+A5 | TODO | cenário favorável/desfavorável, arredondamento e sensibilidade reproduzíveis | `npm run fixtures:check` | versão mínima obrigatória |
+| E11 P1 | Q20 | A5 | TODO | registrar configuração, gas por função e limites, sem estimativa de preço real | `forge snapshot --root contracts` | Cortar gráfico; manter dado se obtido |
+| L10 P2 | G2/G3/G4 aprovados | A2 | TODO | atestação sintética, validade/nonce/cobertura e pause de mint testados | suíte dedicada a definir antes de começar | P2, fora da entrega padrão |
+| F10 P0 | I20/Q10/Q12 | A1+A5 | TODO | matriz liga requisitos a arquivos/hash/logs reais; declarações de IA/licenças | revisão checklist 06 | N |
+| F11 P0 | F10 | A4 | TODO | roteiro<=175s, preço e prova legíveis, links públicos, dados fictícios | cronômetro + navegador anônimo | N |
+| F12 P0 | F11 | líder humano | TODO | todos campos, composição/D09/check-in, selo; registro antes do prazo | revisão humana; sem envio por este pacote | N |
 
 Os paths e entregas detalhadas estão no plano 05 e nos prompts de `execucao/prompts/`. `review` exige revisão de outra pessoa ou sessão antes de `verified`. Os comandos de etapas posteriores ganham cobertura funcional ao longo da implementação.
 
@@ -47,7 +47,7 @@ Os paths e entregas detalhadas estão no plano 05 e nos prompts de `execucao/pro
 
 | Gate | Marco BRT | Estado e critério |
 |---|---|---|
-| G0 | Bootstrap | Build e probe local, confirmação de rede por RPC. Abertos deploy mínimo, faucet e host externo (S02), inventário de distribuição (Q10) e revisão. |
+| G0 | Bootstrap | Build e probe local, confirmação de rede por RPC. Abertos faucet, deploy mínimo e host persistente (S02), CI hospedada e investigação da distribuição LGPL (Q10), além de revisão. |
 | G1 | 30/11 20h | I10 pendente. Regras on-chain, transfer e transferFrom, agregação por grupo e UI anônima em testnet. Suspender IA e ensaio se falhar. |
 | G2 | 01/12 20h | I20 pendente. Oferta, proposta, aceite integral, preço, evidência e rollback. Suspender diferenciais se falhar. |
 | G3 | 02/12 16h | Ensaio ativo/candidato no mesmo snapshot e avaliador. Cortar ensaio avançado se falhar. |
@@ -55,4 +55,4 @@ Os paths e entregas detalhadas estão no plano 05 e nos prompts de `execucao/pro
 | G4 | 03/12 12h | Congelar recursos, validação crítica, acesso anônimo e roteiro. Priorizar defeitos de atomicidade e de política. |
 | Submissão | 04/12 18h (meta interna) | Prazo de 23h59 BRT no edital recebido. F12 pertence ao líder humano. |
 
-As datas vêm do pacote local recebido. O arquivo de holdout já está no histórico do pacote; nenhum resultado ou conteúdo foi copiado para esta fase. A1 só integra diffs vinculados a SHA e evidências. Revisão de C12/C22/Q12/AI12 pela sessão A5 continua separada da implementação de blockchain e IA.
+As datas vêm do pacote local recebido. O holdout original no histórico é inelegível para teste cego. A5 prepara um conjunto substituto em custódia privada conforme [protocolo de avaliação](evals/README.md). A1 integra commits acompanhados de evidência e revisa entregas de A5.

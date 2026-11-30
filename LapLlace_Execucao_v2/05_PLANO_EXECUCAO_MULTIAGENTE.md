@@ -2,7 +2,9 @@
 
 **Planejamento em 29/11/2026. Fuso: America/Sao_Paulo.** Prazo oficial do PDF recebido: **04/12/2026, 23h59**; meta interna: **04/12, 18h** [E01, 9.3 e Anexo II]. Não há repositório, código, credenciais, deploy ou equipe humana efetivamente inspecionados. Planejar como início do projeto; aproveitar trabalho existente somente depois de revisão do diff e dos testes.
 
-## 1. Ordem das próximas horas
+[ADR 0002](../docs/adr/0002-topologia-operacional.md) substituiu a topologia original de nove papéis. A1/A2/A3/A5 usam Orca. A4 opera manualmente no Antigravity oficial. [STATUS](../STATUS.md) é o backlog vigente; [ownership](../docs/operations/OWNERSHIP.md) fixa paths e worktrees.
+
+## 1. Sequência original de bootstrap
 
 1. **0–45 min:** integrador lê 01/03/04, registra ADRs e abre repositório próprio. Define as quatro regras, agrupamento, unidades, estados, preço, erros, papéis e ownership. Copia `execucao/AGENTS.md` para a raiz, preservando instruções já existentes se houver.
 2. **45–120 min:** scaffold, lockfiles, contratos de interface e fixtures; primeiro contrato compila; página pública vazia responde; spike de RPC/testnet e acesso ao host. Em paralelo, identificar o host dos créditos JEV e um deployment Azure, sem colocar chave no chat.
@@ -11,7 +13,7 @@
 
 Uma rodada curta de divergência adicional só é útil se revelar um bloqueio novo. Este pacote já escolheu uma tese. Não gastar o primeiro dia reabrindo stack, nome, logo ou desafio sem evidência material.
 
-## 2. Cinco frentes e nove agentes lógicos
+## 2. Mapeamento histórico dos papéis lógicos
 
 Agentes são funções de trabalho; não são nove participantes inscritos. O edital permite de uma a quatro pessoas por equipe, cada pessoa em apenas uma composição definitiva [E01, 5.5/7.1]. As cinco contas informadas não autorizam compartilhar credenciais, contornar quota ou misturar identidades. Usar cada acesso conforme sua autorização; paralelismo real depende do ambiente e do integrador.
 
@@ -64,7 +66,7 @@ flowchart TD
   Q --> F
 ```
 
-O spike de IA pode acontecer em paralelo à base; ele não está no caminho de I10/I20. O avanço para P10 depende de I20 aprovado. Não juntar nove branches divergentes em 03/12: integrar um comportamento real todos os dias.
+O spike de IA pode acontecer em paralelo à base; ele não está no caminho de I10/I20. O avanço para P10 depende de I20 aprovado. Integrar um comportamento real todos os dias até o congelamento.
 
 ## 5. Roadmap por dia e gates
 
@@ -83,6 +85,8 @@ O spike de IA pode acontecer em paralelo à base; ele não está no caminho de I
 Se o início efetivo ocorrer depois da noite de 29/11, manter prazos externos e cortar extras. Não comprimir validação para acomodar lastro, múltiplos pares ou IA. Janelas do edital úteis para dúvidas: 30/11 10–12h, 02/12 18–19h, 03/12 19–21h e 04/12 18–21h; confirmar comunicados posteriores. Não há mentoria prevista para 01/12 [E01, 8.5].
 
 ## 6. Backlog executável
+
+Esta tabela preserva os donos e critérios do plano original. Sessões, estado e custódia de AI12 seguem STATUS e o ownership atuais.
 
 Legenda de cortes: **N** = não cortar, reduzir apresentação/automação; **G3** = cortar se ensaio falhar; **IA** = retirar do produto se spike/eval falhar; **P2** = não iniciar antes de gates aprovados. Todos os itens começam em **TODO**, exceto a preparação documental já fornecida. Aceite inclui revisão de outro agente. Os IDs de teste de 04/06 devem ser vinculados aos logs reais.
 
@@ -127,46 +131,16 @@ Subtarefas que precisem tocar arquivo alheio devolvem uma proposta de diff ao do
 
 ## 7. Git, worktrees e revisão
 
-Criar um commit inicial coerente antes de abrir worktrees. Cada task usa branch única a partir de um SHA conhecido. Exemplos para um repositório já inicializado:
-
-```bash
-git worktree add ../lapllace-token -b feat/c11-token main
-git worktree add ../lapllace-market -b feat/c20-market main
-git worktree add ../lapllace-server -b feat/b10-server main
-git worktree add ../lapllace-web -b feat/u10-web main
-git worktree add ../lapllace-qa -b test/q12-independent main
-```
-
-Worktrees compartilham o repositório local, não credenciais, sessões de modelo ou mudanças não commitadas. Em máquinas distintas, usar clones e branches no remoto autorizado. Não construir automação entre contas para contornar limites. Não fazer force-push nem sobrescrever trabalho concorrente. O agente faz PR pequeno com problema, mudança, comportamento, testes realmente executados e limitações. A1 integra depois da revisão independente e reexecuta o slice.
-
-`AGENTS.md` e prompts prontos estão em `execucao/`. Cada prompt contém objetivo, dependências, paths, aceite, comando, entrega e corte. A questão de “permissão para alterar interface” é coordenação entre agentes e dono, não um pedido automático ao usuário quando o escopo já está autorizado.
+Use as worktrees de [ownership](../docs/operations/OWNERSHIP.md) e a base informada por A1. A4 usa sua worktree Git independente com o aplicativo oficial operado pelo proprietário. A1 revisa e integra o diff testado.
 
 ## 8. Handoff obrigatório
 
-```yaml
-task_id: C21
-status: review # TODO, doing, blocked, review, verified, merged
-base_commit: preencher_com_SHA_real
-branch: feat/c21-settlement
-commit: preencher_somente_se_existir
-changed_paths: []
-behavior_delivered: []
-tests_run:
-  - command: preencher_com_comando_real
-    result: passed_failed_or_skipped
-    evidence_path: caminho_do_log
-interfaces_changed: []
-known_limits: []
-blockers: []
-next_ready_tasks: []
-```
-
-Não usar `done` para mock, arquivo que compila sem teste da regra, inferência em replay ou deployment apenas local. Se teste falhar, conservar saída e reduzir a alegação. Se não puder executar por falta de chave, separar testes offline aprovados de smoke pendente.
+Use o YAML e os papéis do [protocolo vigente](../docs/operations/ORCHESTRATION.md). Vincule estados, comandos e evidências reais ao ID do backlog.
 
 ## 9. Rotina de integração e contingência
 
-Duas sincronizações curtas por dia: cada dono informa commit, comportamento verificável, teste, bloqueio e próxima dependência. O integrador mantém `STATUS.md`, uma prioridade do caminho crítico e um plano de corte. Uma falha crítica interrompe novos extras; não interrompe documentação ou UX que possam continuar independentemente.
+O Orca desperta A1 para handoffs, perguntas e escalonamentos dos workers Codex. A4 devolve o handoff pelo proprietário. STATUS registra a revisão, a integração e os cortes.
 
 Se a testnet falhar, verificar endpoint/chainId e um RPC alternativo da **mesma rede**, sem migração multichain tardia. Se pool de sessões esgotar, oferecer fila curta e reposição segura; evidências são apoio, nunca substituto do gate interativo. Não compartilhar carteira de outro visitante. Se IA falhar, revisão manual. Se ensaio falhar, mercado convencional completo. Se o núcleo falhar em 02/12, todo esforço restante vai para correção, acesso e evidência; vídeo não substitui demo funcional.
 
-**Primeira atribuição concreta:** A1/S01, A5/S00+S02, A2/C10, A6/C11 após interface, A7/C20 contra schema, A3/B10, A4/U10, A8/AI10 paralelo e A9/C12+casos críticos. Despachar conforme slots realmente disponíveis, com um único dono de integração.
+**Primeira rodada vigente:** C10/A2, preparo offline de B10/A3, U10/A4 por handoff manual e S02/A5, com Q10 na fila de A5. Os próximos IDs seguem [STATUS.md](../STATUS.md).

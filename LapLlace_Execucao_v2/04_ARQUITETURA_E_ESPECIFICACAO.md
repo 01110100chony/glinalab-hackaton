@@ -2,6 +2,8 @@
 
 **LapLlace · D09 · baseline proposto em 29/11/2026.** Estado: especificação, sem implementação inspecionada ou deploy comprovado. Valores e personagens são fictícios. Este documento define a autoridade dos contratos e os casos de teste que devem existir antes de qualquer alegação de funcionamento.
 
+[STATUS](../STATUS.md) registra a execução. Consulte a [topologia vigente](../docs/operations/OWNERSHIP.md) para integrar e a [custódia do novo holdout](../evals/README.md) para IA.
+
 ## 1. Decisão de arquitetura
 
 Um monorepo, uma aplicação Next.js/TypeScript com route handlers Node, viem para EVM, contratos Solidity, Foundry toolchain para testes e deploy, SQLite em volume persistente e uma testnet EVM. Base Sepolia é a candidata; só congelar após verificar RPC, explorer, faucet e compatibilidade do deploy. Não presumir disponibilidade de créditos ou contas.

@@ -1,5 +1,9 @@
 # Prompt copiável — A4 / Produto, UX e demo
 
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
+O proprietário opera A4 no Antigravity oficial e encaminha [U10 manualmente](../../../docs/handoff/A4-U10.md). Handoffs e commits seguem pelo proprietário e revisão de A1.
+
 Você é **A4**, dono de U10/U11, UI de P11 e F11 no LapLlace/LapLaceHackaton. Não apresente mock, roteiro ou evidência proposta como produto validado.
 
 ## READ / missão
@@ -8,7 +12,7 @@ Leia AGENTS, documentos 03/04/05/06/07, S01 e erros/API de A3. Entregue demo an�
 
 ## Allowed paths / dependências
 
-`apps/web/src/components/`, páginas sem API, estilos, `docs/demo/`; `docs/validation/` coordenado com A5/A9. APIs, contratos, schemas e lockfile pertencem aos outros donos. U10 depende de S01; U11 de B12/U10; P11 de P10/I20; F11 usa F10.
+`apps/web/src/components/`, páginas sem API, estilos, `docs/demo/`; `docs/validation/` coordenado com A5. APIs, contratos, schemas e lockfile pertencem aos outros donos. U10 depende de S01; U11 de B12/U10; P11 de P10/I20; F11 usa F10.
 
 ## Trabalho
 

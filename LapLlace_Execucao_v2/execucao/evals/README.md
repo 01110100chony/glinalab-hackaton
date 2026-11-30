@@ -2,6 +2,8 @@
 
 **Estado: 60 casos sintéticos escritos; zero avaliações de modelo realizadas; zero rótulos validados por humanos.** Estes arquivos não representam resultados, feedback de usuários, operação regulada ou desempenho comprovado. Cada linha carrega `label_provenance: synthetic_generated_unvalidated`, `execution_status: not_run`, `status: needs_review`, `authoritative: false` e `human_review_required: true`.
 
+> O inventário, os exemplos e a conferência abaixo descrevem o conjunto original v2. O split reservado consta no histórico compartilhado e fica inelegível para teste cego. Use o [protocolo atual de A5](../../../evals/README.md) para criar e custodiar o novo holdout. A3 usa somente dev pelo comando da raiz.
+
 ## 1. Inventário real
 
 | Categoria | dev.jsonl | holdout.jsonl | Rota provisória |

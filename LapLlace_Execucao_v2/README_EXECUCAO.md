@@ -2,6 +2,8 @@
 
 **Hacklab Glina 2026 — Desafio 09. Preparado em 29/11/2026.**
 
+A operação no repositório usa [cinco sessões](../docs/operations/OWNERSHIP.md). A4 recebe handoffs manuais no Antigravity oficial. Consulte [STATUS.md](../STATUS.md) para o estado, [AGENTS.md](../AGENTS.md) para regras compartilhadas e [o protocolo Orca](../docs/operations/ORCHESTRATION.md) para os agentes Codex.
+
 ## Decisão
 
 Construir um mercado EURf/USDf fictício, com quatro regras no token e negociação completa. Perseguir um diferencial: **ensaiar o efeito de mudanças de política nas negociações abertas, usando o mesmo avaliador Solidity da execução**. TypeScript/Next.js/viem coordena a aplicação; Jev ajuda na triagem semântica e Azure sugere casos revisados, quando houver acesso e benefício comprovados. Lastro, motor Rust independente, multichain e runtime triplo de modelos ficam fora da entrega padrão.
@@ -10,13 +12,13 @@ Construir um mercado EURf/USDf fictício, com quatro regras no token e negociaç
 
 1. [03_PROPOSTA_FINAL.md](03_PROPOSTA_FINAL.md) — tese, público, economia, escopo e limites.
 2. [04_ARQUITETURA_E_ESPECIFICACAO.md](04_ARQUITETURA_E_ESPECIFICACAO.md) — domínio, regras, estados, contratos, segurança, simulação e testes.
-3. [05_PLANO_EXECUCAO_MULTIAGENTE.md](05_PLANO_EXECUCAO_MULTIAGENTE.md) — cinco frentes, nove funções de agente, backlog, cronograma e gates.
+3. [05_PLANO_EXECUCAO_MULTIAGENTE.md](05_PLANO_EXECUCAO_MULTIAGENTE.md) — backlog, cronograma e gates; a topologia original de nove papéis foi substituída.
 4. [AGENTS.md](execucao/AGENTS.md) e `execucao/prompts/` — instruções de trabalho e prompts por responsabilidade.
 5. [06_VALIDACAO_E_PONTUACAO.md](06_VALIDACAO_E_PONTUACAO.md) — o que precisa de prova, evals, usuários e checklist.
 
 Para conferir a fundamentação: [01_DIAGNOSTICO_E_BENCHMARK.md](01_DIAGNOSTICO_E_BENCHMARK.md), [02_ALTERNATIVAS_E_DECISAO.md](02_ALTERNATIVAS_E_DECISAO.md) e [08_FONTES_E_DECISOES.md](08_FONTES_E_DECISOES.md). Para preparar apresentação: [07_PITCH_E_DEMO.md](07_PITCH_E_DEMO.md).
 
-## O que existe e o que ainda precisa ser feito
+## O que foi entregue no pacote de 29/11
 
 | Estado | Conteúdo |
 |---|---|
@@ -24,7 +26,7 @@ Para conferir a fundamentação: [01_DIAGNOSTICO_E_BENCHMARK.md](01_DIAGNOSTICO_
 | Verificável no pacote | Integridade de arquivos, JSON, contas econômicas e coerência documental; resultado da conferência final em `VERIFICACAO_DO_PACOTE.md` |
 | Não produzido | Aplicação, repositório remoto, contratos compilados/deployados, APIs autenticadas, resultado de IA, testes de usuários, vídeo ou submissão |
 
-Não confundir a conferência de uma especificação com testes do produto. Não transformar os cenários de nota 79/91/70 em previsão; bônus condicional +10 é separado. Evals: 36 exemplos de desenvolvimento e 24 holdout, ainda sujeitos a revisão de rótulos; agentes que ajustam prompts não devem ler o holdout antes do freeze. A divisão é operacional, não barreira de segurança criptográfica.
+Não confundir a conferência de uma especificação com testes do produto. Não transformar os cenários de nota 79/91/70 em previsão; bônus condicional +10 é separado. O pacote trouxe 36 casos dev e 24 casos originalmente reservados. O [novo protocolo de avaliação](../evals/README.md) aposenta a reserva antiga por estar no histórico Git. O manifesto e a verificação do pacote referem-se à versão importada em `6d00b5d`.
 
 ## Prazos e cortes
 

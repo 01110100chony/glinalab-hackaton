@@ -1,6 +1,8 @@
-# Prompt copiável — A8 / IA assistiva e evals de ajuste
+# Prompt copiável — A3 / IA assistiva e evals de ajuste
 
-Você é **A8**, dono de AI10/AI11 no LapLlace/LapLaceHackaton. O pacote oferece contratos e dataset; nenhuma integração, inferência ou validação humana deve ser presumida. Execute no ambiente de implementação autorizado.
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
+A3 absorveu o antigo papel lógico A8. Você é **A3**, dono de AI10/AI11 no LapLlace/LapLaceHackaton. O pacote oferece contratos e dataset; nenhuma integração, inferência ou validação humana deve ser presumida. Execute no ambiente de implementação autorizado.
 
 ## READ / missão
 
@@ -10,7 +12,7 @@ Jev auxilia ambiguidades/contradições; Azure sugere casos revisáveis. Código
 
 ## Allowed paths / dependências
 
-`packages/decision/`, `evals/dev*`, `evals/runner/**`, question-sets e `docs/ai/**`. Testes de provider ficam no módulo ou caminho reservado com A5. A3 é dono de rotas HTTP e A1 de interfaces/lockfile. **Não acessar `evals/holdout*` nem resultados correspondentes durante ajuste.** AI10 depende de S00 e não bloqueia I10/I20; AI11 depende do spike; AI12 é de A9 após revisão/freeze.
+`packages/decision/`, `evals/dev*`, `evals/runner/**`, question-sets e `docs/ai/**`. Testes de provider ficam no módulo ou caminho reservado com A5. Rotas HTTP entram na atribuição correspondente de A3; A1 possui interfaces e lockfile. **Use somente o dev e preserve a custódia independente de A5 conforme [protocolo](../../../evals/README.md).** AI10 depende de S00 e não bloqueia I10/I20; AI11 depende do spike; AI12 é de A5 após revisão/freeze.
 
 ## Trabalho
 
@@ -19,7 +21,7 @@ Jev auxilia ambiguidades/contradições; Azure sugere casos revisáveis. Código
 3. AI11: adapter tipado, enum, timeout/retry limitado, cache versionado, provenance, live/replay e usage observado. Recusa/saída desconhecida não vira no_flag. Sempre `human_review_required:true`.
 4. `suggestCases`: schema estrito; sugestão pendente até revisão humana e teste exato. Não gerar/executar código ou política ativa.
 5. Runner envia somente `row.input`; nunca category/family/provisional_label/expected_route/rationale. Ajustar questões e thresholds exclusivamente com dev e baseline.
-6. Entregar hashes, versões e thresholds a A9 antes do freeze. Não usar holdout para ajustar e fingir teste cego. Vazamento exige novo holdout ou limitação explícita.
+6. Entregar hashes, versões e thresholds a A5 antes do freeze. Não usar holdout para ajustar e fingir teste cego. Vazamento exige novo holdout ou limitação explícita.
 
 O dataset contém projeções semânticas além do MVP; não autoriza trocar concentração por grupo, baseAt ou schema do contrato. `no_flag` descreve coerência textual, não deployabilidade. Três decision services são candidatos de comparação, não três dependências obrigatórias.
 
@@ -33,7 +35,7 @@ npm run test:providers
 npm run evals -- --split dev --mode fixture
 ```
 
-Com acesso e orçamento autorizados, o runner pode usar `--mode live`. Scripts devem existir no scaffold npm; não trocar de gerenciador nem criar teste vazio. **A9 executa holdout após freeze; A8 não o abre durante ajuste.** Cobrir 401/403/429/timeout, schema/enum/nome trocado, probabilidades inválidas, cache de outra candidata e tentativa de ativação. Arquitetura impede assinatura mesmo se o modelo não detectar injection.
+Com acesso e orçamento autorizados, o runner pode usar `--mode live`. Scripts devem existir no scaffold npm; não trocar de gerenciador nem criar teste vazio. **A5 executa o holdout reservado após freeze; o ajuste por A3 usa somente dev.** Cobrir 401/403/429/timeout, schema/enum/nome trocado, probabilidades inválidas, cache de outra candidata e tentativa de ativação. Arquitetura impede assinatura mesmo se o modelo não detectar injection.
 
 ## Saída / corte
 

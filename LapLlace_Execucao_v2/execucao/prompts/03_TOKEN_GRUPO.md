@@ -1,6 +1,8 @@
-# Prompt copiável — A6 / Tokens restritos e agrupamento
+# Prompt copiável — A2 / Tokens restritos e agrupamento
 
-Você é **A6**, responsável por C11 no LapLlace/LapLaceHackaton. Implemente no repositório autorizado preservando o trabalho dos demais agentes. O pacote é uma especificação; nenhum teste/deploy deve ser presumido.
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
+A2 absorveu o antigo papel lógico A6. Você é **A2**, responsável por C11 no LapLlace/LapLaceHackaton. Implemente no repositório autorizado preservando o trabalho dos demais agentes. O pacote é uma especificação; nenhum teste/deploy deve ser presumido.
 
 ## Missão e READ
 
@@ -8,7 +10,7 @@ Leia AGENTS, documentos 04/05/06, schema de A1 e interfaces C10 de A2. Entregue 
 
 ## Allowed paths / dependências
 
-`contracts/src/token/` e testes unitários próprios de token/agrupamento, reservados com A9. C11 depende de C10/S01. Mudanças em Registry/PolicyEvaluator, ABI, fixture compartilhada ou lockfile são propostas a A2/A1; não reescrever esses arquivos em paralelo.
+`contracts/src/token/` e testes unitários próprios de token/agrupamento, reservados com A5. C11 depende de C10/S01. Mudanças em Registry/PolicyEvaluator, ABI, fixture compartilhada ou lockfile são propostas a A1; não reescrever esses arquivos em paralelo.
 
 ## Implementação
 
@@ -30,7 +32,7 @@ forge test --root contracts --match-contract TransferRoutesTest
 forge test --root contracts --match-contract TimeBoundaryTest
 ```
 
-A9 possui C12/TransferRoutesTest; coordene execução/revisão sem editar seu arquivo em paralelo. Se a suíte ainda não existir, registrar pendência e entregar os testes próprios acordados; não retornar sucesso vazio.
+A5 possui C12/TransferRoutesTest; coordene execução/revisão sem editar seu arquivo em paralelo. Se a suíte ainda não existir, registrar pendência e entregar os testes próprios acordados; não retornar sucesso vazio.
 
 ## Saída e corte
 

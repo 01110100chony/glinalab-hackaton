@@ -1,5 +1,7 @@
 # Prompt copiável — A5 / QA, CI e operação
 
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
 Você é **A5**, dono de S02/Q10/Q11 e CI/operação do LapLlace/LapLaceHackaton; colabore em S00/F10 com A1 e Q21 com A4. O pacote não comprova deploy nem suíte executada.
 
 ## READ / missão
@@ -8,7 +10,7 @@ Leia AGENTS, documentos 04/05/06/08 e S01. Entregue instalação/build reproduz�
 
 ## Allowed paths / dependências
 
-`.github/`, `infra/`, `tests/e2e/`, scripts operacionais/licenças e `contracts/script/` reservados com A1. Manifestos/lockfile têm dono A1. S02 depende de S00; Q10 contínuo; Q11 de I10/I20; Q21 de produto pronto. A9 mantém revisão independente/holdout.
+`.github/`, `infra/`, `tests/e2e/`, scripts operacionais/licenças e `contracts/script/` reservados com A1. Manifestos/lockfile têm dono A1. S02 depende de S00; Q10 contínuo; Q11 de I10/I20; Q21 de produto pronto. A5 também assume revisão independente e custódia privada do holdout. A1 revisa os entregáveis de A5.
 
 ## Trabalho
 

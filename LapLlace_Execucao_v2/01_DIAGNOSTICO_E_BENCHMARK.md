@@ -121,7 +121,7 @@ Em todas as linhas, “cobertura planejada” não significa “cobertura implem
 | ID | Fonte / requisito | Classe | Evidência / checagem | Lacuna e ação |
 |---|---|---|---|---|
 | S01 | E p.2, 4.2: um desafio registrado | E-obrigatório | D09 na equipe definitiva | Confirmar na plataforma; agentes lógicos não são participantes |
-| S02 | E p.2, 5.5 e p.3, 7.1: uma equipe por pessoa; 1–4 participantes | E-obrigatório | Composição definitiva | Nove agentes e cinco contas não equivalem a nove pessoas inscritas |
+| S02 | E p.2, 5.5 e p.3, 7.1: uma equipe por pessoa; 1–4 participantes | E-obrigatório | Composição definitiva | No plano original, nove agentes e cinco contas não equivaliam a nove pessoas inscritas. Cinco sessões substituíram essa topologia |
 | S03 | E p.3, 7.3: composição/desafio/página às 23h59 04/12 | E-obrigatório | Registro final da plataforma | Mudanças posteriores sem efeito; preservar membro com check-in |
 | S04 | E p.3–4, 9.2: nome e resumo | E-obrigatório | Campos completos e concisos | Preparar texto; não colar catálogo de stack |
 | S05 | E p.3–4, 9.2/9.2-A(b): vídeo público ou slides | E-obrigatório | Link no campo vídeo; abre anonimamente | Vídeo <=3 min recomendado; slides/overlength afetam Apresentação, não desclassificam por duração sozinha |

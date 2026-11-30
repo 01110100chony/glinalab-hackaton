@@ -22,7 +22,7 @@ As alternativas têm o **mesmo P0**: quatro regras, transferências direta e del
 | D. Atestações de cobertura e pausa de emissão | Operador que acompanha emissão contra custódia simulada | Demonstra déficit, validade de atestação e proteção da emissão | Extensão explicitamente descrita em E02/E03; não é invenção por si | 12–20 horas, incluindo testes | Nova fronteira de confiança; emissão dinâmica conflita com denominador fixo de concentração; reduz tempo de UX |
 | E. Comprovante portátil de pré-autorização | Integrador que quer conferir decisão antes de enviar uma transação | Vincula intenção, prazo e versão a uma evidência verificável | Preflight e controles de transação já são estabelecidos | 12–18 horas | Assinaturas, replay e expiração aumentam complexidade; comprovante nunca substitui revalidação |
 
-As horas são **orçamentos de planejamento**, não produtividade medida ou promessa. Nove agentes não convertem trabalho sequencial em nove vezes menos tempo. O primeiro incremento funcional deve confirmar ou invalidar o orçamento.
+As horas são **orçamentos de planejamento**, não produtividade medida ou promessa. Nove agentes não convertem trabalho sequencial em nove vezes menos tempo. Os nove papéis desse cálculo histórico foram distribuídos entre cinco sessões conforme [ownership](../docs/operations/OWNERSHIP.md). O primeiro incremento funcional deve confirmar ou invalidar o orçamento.
 
 ### Pontuação ilustrativa de alternativas
 

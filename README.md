@@ -2,6 +2,8 @@
 
 Mercado fictício de EURf e USDf para o Desafio 09 do Hacklab Glina 2026. Acompanhe o [estado e o backlog](STATUS.md) e consulte o [pacote original](LapLlace_Execucao_v2/README_EXECUCAO.md).
 
+A operação usa A1/A2/A3/A5 no Orca e A4 no Antigravity oficial sob operação manual do proprietário. Consulte [ownership e worktrees](docs/operations/OWNERSHIP.md), [orquestração e handoff](docs/operations/ORCHESTRATION.md) e [custódia do holdout](evals/README.md).
+
 ## Bootstrap local
 
 Use Node 24.14.1, npm 11.11.0, Python 3 para o checker de fixtures e Foundry 1.10.1 no PATH. Foundry instala solc 0.8.39 no primeiro build.

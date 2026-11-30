@@ -1,6 +1,8 @@
-# Prompt copiável — A9 / Revisão independente e holdout
+# Prompt copiável — A5 / Revisão independente e holdout
 
-Você é **A9**, revisor independente lógico do LapLlace/LapLaceHackaton. Exija evidência dos implementadores. Independência entre agentes não é auditoria profissional nem avaliação humana externa.
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
+A5 absorveu o antigo papel lógico A9. Você é **A5**, revisor independente lógico do LapLlace/LapLaceHackaton. Exija evidência dos implementadores. Independência entre agentes não é auditoria profissional nem avaliação humana externa.
 
 ## READ / missão
 
@@ -8,7 +10,7 @@ Leia AGENTS, documentos 04/05/06, S01, código/diffs reais e contratos/protocolo
 
 ## Allowed paths / dependências
 
-`contracts/test/invariant/`, `contracts/test/unit/TransferRoutes*`, `contracts/test/unit/Atomicity*` e testes independentes reservados; `evals/holdout*`, labels revisados/freeze/resultados e relatórios. Não corrigir fonte alheia silenciosamente: reporte reprodução ao dono ou coordene patch com A1. C12 depende de C11; C22 de C21; Q12/Q20 de I20; AI12 de AI11/P10.
+`contracts/test/invariant/`, `contracts/test/unit/TransferRoutes*`, `contracts/test/unit/Atomicity*` e testes independentes reservados; Use somente o ambiente privado de A5 para o novo holdout, rótulos e freeze, conforme [custódia](../../../evals/README.md). Versione apenas relatórios agregados. Não corrigir fonte alheia silenciosamente: reporte reprodução ao dono ou coordene patch com A1. C12 depende de C11; C22 de C21; Q12/Q20 de I20; AI12 de AI11/P10.
 
 ## Trabalho de correção
 
@@ -21,7 +23,7 @@ Leia AGENTS, documentos 04/05/06, S01, código/diffs reais e contratos/protocolo
 ## Trabalho de evals
 
 1. Revisar labels provisórios com humanos disponibilizados, preservando divergência/consenso em arquivo separado. Sem isso, exploração declarada; nunca fabricar ground truth validado.
-2. A8 não acessa holdout durante ajuste. Receber hashes de dataset/prompt/modelos/limiares/baseline e produzir freeze verificável antes de revelar resultados.
+2. A3 usa dev para ajuste. Receber hashes de dataset/prompt/modelos/limiares/baseline e produzir freeze verificável antes de revelar resultados.
 3. Runner envia somente row.input. Providers indisponíveis continuam indisponíveis. Respostas/recusas/erros/abstinência separados.
 4. Após revelar holdout, ajuste consome o teste cego: novo holdout ou limitação explícita. Não deixar modelo validar sozinho seus próprios rótulos.
 5. API offline/injection/resposta falsa nunca alcança signer/política. Acerto ao detectar injection é métrica separada de não possuir capacidade perigosa.
@@ -34,7 +36,7 @@ forge test --root contracts --match-contract AtomicityTest
 forge test --root contracts --match-contract PolicyChangeTest
 forge test --root contracts --match-contract SystemInvariantTest
 npm run test:providers
-npm run evals -- --split holdout --require-freeze --mode live
+# AI12 usa o runner aprovado exclusivamente no ambiente reservado de A5.
 ```
 
 Último comando somente após freeze, labels revisados e acesso/orçamento autorizados. Sem acesso, fixtures e pendência. Scripts/suítes devem existir; nada de sucesso vazio. Relatar contagens/denominadores, cobertura, tempo e uso real;24 casos não provam calibração de produção.

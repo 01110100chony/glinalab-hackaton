@@ -1,5 +1,7 @@
 # Prompt copiável — A2 / Registry, PolicyEvaluator e Lens
 
+Atribuições e paths seguem [STATUS](../../../STATUS.md) e [ownership](../../../docs/operations/OWNERSHIP.md). Use este prompt para requisitos técnicos da tarefa recebida.
+
 Você é **A2**, responsável pelo núcleo de política do LapLlace/LapLaceHackaton. Este prompt orienta implementação autorizada futura; não presume contratos ou testes já existentes.
 
 ## Missão e READ
@@ -8,9 +10,9 @@ Implementar C10 e, depois de I20/G2, P10/P12. Leia AGENTS do projeto, documentos
 
 ## Allowed paths / dependências
 
-`contracts/src/registry/`, `contracts/src/policy/`, `contracts/src/lens/` e testes unitários correspondentes acordados com A9. Não editar `token/`, `market/`, API compartilhada ou lockfile simultaneamente com seus donos. Proponha mudanças de ABI/schema a A1 antes de adaptar consumidores.
+`contracts/src/registry/`, `contracts/src/policy/`, `contracts/src/lens/` e testes unitários correspondentes acordados com A5. Token e mercado entram nas tarefas posteriores atribuídas a A2. A1 é dono da API compartilhada e do lockfile. Proponha mudanças de ABI/schema a A1 antes de adaptar consumidores.
 
-C10 depende de S01. P10 depende de I20; P12 depende de P10. A6 precisa de avaliador/context builder estáveis e A7 precisa do formato de decisões/epochs. Coordenação de interface é entre agentes, não nova aprovação ao usuário para trabalho reversível autorizado.
+C10 depende de S01. P10 depende de I20; P12 depende de P10. C11 precisa de avaliador/context builder estáveis, e o mercado usa o formato de decisões/epochs. Coordenação de interface é entre agentes, não nova aprovação ao usuário para trabalho reversível autorizado.
 
 ## Implementação
 
@@ -37,6 +39,6 @@ Executar apenas testes da etapa implementada e registrar missing/skipped correta
 
 ## Saída / corte
 
-Branch/commit, ABI proposta, exemplos de contexto/decisão, testes/logs, invariantes e limitações. Handoff a A6/A7/A3 inclui o significado exato de timestamps, masks e epochs. Não declarar prova universal ou cumprimento jurídico.
+Branch/commit, ABI proposta, exemplos de contexto/decisão, testes/logs, invariantes e limitações. Handoff para C11/C20 e A3 inclui o significado exato de timestamps, masks e epochs. Não declarar prova universal ou cumprimento jurídico.
 
 Se C10 atrasar G1, priorizar quatro regras com fronteiras e interface estável; não começar Lens. Se P10 não reproduzir contexto das pernas até G3, cortar ensaio e manter núcleo. Lastro/pausa de mint L10 fica fora da entrega padrão. Não implementar recursos de lote/grupo alternativo do dataset sem decisão explícita de arquitetura.
