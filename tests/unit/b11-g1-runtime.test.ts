@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, keccak256, recoverTransactionAddress, serializeTransaction } from "viem";
@@ -10,6 +10,8 @@ import type { Abi, Address, Hex } from "viem";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createG1Runtime } from "../../packages/server/src/session/g1-runtime.ts";
+import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
+import type { G1SignerBinding } from "../../packages/server/src/session/g1-runtime.ts";
 import { createDemoHttp } from "../../packages/server/src/session/demo-http.ts";
 
 
@@ -288,4 +290,213 @@ test("records an observed receipt after expiry and restart without resubmitting"
   assert.equal(db.prepare("SELECT state FROM demo_transfer_actions").get()?.state, "MINED_SUCCESS");
   assert.equal(db.prepare("SELECT pending FROM demo_leases").get()?.pending, 0);
   assert.deepEqual(counters(), { sends: 1, preparations: 1 });
+});
+
+function setupHost(t: TestContext, rpcChainId?: string) {
+  const fixture = setup(t, rpcChainId);
+  const { config } = fixture;
+  const root = dirname(config.databasePath);
+  const privateDir = join(root, "private");
+  const volumeRoot = join(root, "volume");
+  mkdirSync(privateDir);
+  mkdirSync(volumeRoot);
+  const databasePath = join(volumeRoot, "g1.sqlite");
+  const markerPath = join(volumeRoot, ".lapllace-g1-volume");
+  const configPath = join(privateDir, "host.json");
+  const catalogPath = join(privateDir, "catalog.json");
+  const manifestPath = join(privateDir, "manifest.json");
+  const volumeId = "fixture-volume-id-001";
+  const privateUrl = "https://invalid.example/auth/fixture-credential";
+  writeFileSync(databasePath, "");
+  writeFileSync(markerPath, volumeId + "\n");
+  writeFileSync(catalogPath, JSON.stringify(config.privateCatalog));
+  writeFileSync(manifestPath, config.manifestBytes);
+  const limits = {
+    ...Object.fromEntries(Object.entries(config.execution.fees).map(([key, value]) => [key, String(value)])),
+    maxAmountAtoms: "1", maxActions: 1, windowMs: 60_000,
+  };
+  const file = { schemaVersion: "1", catalogPath, manifestPath, manifestSha256: config.expectedSha256, volumeId, limits };
+  writeFileSync(configPath, JSON.stringify(file));
+  const env = { LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: configPath, LAPLACE_G1_RPC_URL: privateUrl, LAPLACE_SQLITE_PATH: databasePath };
+  const provisioned: string[] = [];
+  const signerProvider = {
+    async resolveSigner(binding: G1SignerBinding) {
+      assert.ok(Object.isFrozen(binding));
+      assert.equal(binding.chainId, "11155111");
+      const signer = config.execution.signers.find(({ instanceId }) => instanceId === binding.instanceId);
+      assert.ok(signer);
+      assert.equal(binding.address, signer.address);
+      assert.equal(binding.keyRef, signer.keyRef);
+      provisioned.push(binding.instanceId);
+      return signer;
+    },
+    submit: config.execution.submit,
+  };
+  const deps = { volumeRoot, transport: config.transport, signerProvider, pageSize: 1 };
+  return { ...fixture, env, deps, provisioned, file, configPath, databasePath, markerPath, volumeId, privateUrl };
+}
+
+async function closed(response: Response) {
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual({ ...await response.json(), requestId: null }, {
+    requestId: null, action: "CREATE_DEMO_SESSION", code: "SNAPSHOT_UNAVAILABLE",
+    message: "Serviço de demonstração indisponível.", retryable: true, details: {},
+  });
+}
+
+test("host construction is inert and the default mode exposes only the synthetic lease", async (t) => {
+  const { env, deps, provisioned, calls } = setupHost(t);
+  const off = createG1Host({ LAPLACE_SQLITE_PATH: env.LAPLACE_SQLITE_PATH, LAPLACE_G1_CONFIG_PATH: "missing" }, deps);
+  assert.equal(readFileSync(env.LAPLACE_SQLITE_PATH).length, 0);
+  assert.deepEqual(await off.status(), { status: "offline" });
+  const cookie = await session(await off.http.createDemoSession(post("demo-sessions", requestBody)), "synthetic");
+  assert.equal((await off.http.preflight(post("preflight", transfer, cookie))).status, 503);
+  assert.equal((await off.http.postAction(action(cookie, "off"))).status, 503);
+  assert.deepEqual(await off.reconcileOnce(), { status: "offline" });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(provisioned, []);
+  const invalid = createG1Host({ ...env, LAPLACE_G1_MODE: "REAL" }, deps);
+  assert.deepEqual(await invalid.status(), { status: "blocked", code: "INVALID_MODE" });
+  await closed(await invalid.http.createDemoSession(post("demo-sessions", requestBody)));
+});
+
+test("host blocks verification, provisioning and volume failures before any lease or submission", async (t) => {
+  const digest = setupHost(t);
+  writeFileSync(digest.configPath, JSON.stringify({ ...digest.file, manifestSha256: "0".repeat(64) }));
+  const chain = setupHost(t, "0x1");
+  const missing = setupHost(t);
+  const mismatch = setupHost(t);
+  const unreadable = setupHost(t);
+  const lostDatabase = setupHost(t);
+  unlinkSync(lostDatabase.databasePath);
+  const badVolume = setupHost(t);
+  writeFileSync(badVolume.markerPath, "wrong-persistent-volume");
+  const redirect = setupHost(t);
+  redirect.env.LAPLACE_G1_RPC_URL = "http://unavailable.invalid/private";
+  const badConfig = setupHost(t);
+  writeFileSync(badConfig.configPath, JSON.stringify(badConfig.file).replace(
+    '"maxActions":1', '"maxActions":2,"maxActions":1',
+  ));
+  const badDatabase = setupHost(t);
+  writeFileSync(badDatabase.databasePath, "invalid sqlite bytes ".repeat(70));
+  for (const { fixture, deps, code, untouched } of [
+    { fixture: digest, deps: digest.deps, code: "DIGEST_MISMATCH", untouched: true },
+    { fixture: chain, deps: chain.deps, code: "WRONG_CHAIN", untouched: true },
+    { fixture: missing, deps: { ...missing.deps, signerProvider: undefined }, code: "PROVIDER_UNAVAILABLE", untouched: true },
+    { fixture: unreadable, deps: { ...unreadable.deps, signerProvider: {
+      ...unreadable.deps.signerProvider, async resolveSigner() { throw new Error(unreadable.privateUrl); },
+    } }, code: "PROVIDER_UNAVAILABLE", untouched: true },
+    { fixture: mismatch, deps: { ...mismatch.deps, signerProvider: {
+      ...mismatch.deps.signerProvider, async resolveSigner(binding: G1SignerBinding) {
+        return { ...await mismatch.deps.signerProvider.resolveSigner(binding), address: unverified.instance.accounts.sender.address };
+      },
+    } }, code: "SIGNER_MISMATCH", untouched: true },
+    { fixture: badVolume, deps: badVolume.deps, code: "VOLUME_UNAVAILABLE", untouched: true },
+    { fixture: redirect, deps: { ...redirect.deps, transport: undefined }, code: "TRANSPORT_UNAVAILABLE", untouched: true },
+    { fixture: badConfig, deps: badConfig.deps, code: "CONFIG_UNAVAILABLE", untouched: true },
+    { fixture: lostDatabase, deps: lostDatabase.deps, code: "VOLUME_UNAVAILABLE", untouched: false },
+    { fixture: badDatabase, deps: badDatabase.deps, code: "SQLITE_UNAVAILABLE", untouched: false },
+  ]) {
+    const host = createG1Host(fixture.env, deps);
+    await closed(await host.http.createDemoSession(post("demo-sessions", requestBody)));
+    assert.deepEqual(await host.status(), { status: "blocked", code });
+    assert.deepEqual(await host.reconcileOnce(), { status: "blocked", code });
+    if (untouched) assert.equal(readFileSync(fixture.databasePath).length, 0);
+    assert.deepEqual(fixture.counters(), { sends: 0, preparations: 0 });
+  }
+  assert.deepEqual(digest.calls, []);
+  assert.deepEqual(digest.provisioned, []);
+  assert.deepEqual(chain.calls, ["eth_chainId"]);
+  assert.deepEqual(chain.provisioned, []);
+  assert.deepEqual(missing.calls, []);
+  assert.deepEqual(badVolume.calls, []);
+  assert.equal(existsSync(lostDatabase.databasePath), false);
+});
+
+test("host binds the same persistent pool, guards volume loss and reconciles on restart without resending", async (t) => {
+  const fixture = setupHost(t);
+  const { env, deps, calls, provisioned, counters, include, databasePath, markerPath, volumeId } = fixture;
+  const host = createG1Host(env, deps);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(provisioned, []);
+  const [response, status] = await Promise.all([host.http.createDemoSession(post("demo-sessions", requestBody)), host.status()]);
+  assert.deepEqual(status, { status: "ready" });
+  const body = await response.clone().text();
+  const cookie = await session(response);
+  assert.deepEqual(provisioned, [first.instance.instanceId, second.instance.instanceId]);
+  for (const privateValue of [databasePath, first.instance.accounts.sender.keyRef, first.instance.accounts.sender.address, fixture.privateUrl, cookie.split("=")[1]]) {
+    assert.equal(body.includes(privateValue), false);
+  }
+  const secondCookie = await session(await host.http.createDemoSession(post("demo-sessions", requestBody)));
+  assert.equal((await host.http.preflight(post("preflight", transfer, cookie))).status, 200);
+  assert.equal((await host.http.postAction(action(cookie, "attempt"))).status, 202);
+  assert.equal((await host.http.postAction(action(cookie, "attempt"))).status, 202);
+  assert.equal((await host.http.postAction(action(secondCookie, "pending"))).status, 503);
+  assert.deepEqual(counters(), { sends: 1, preparations: 2 });
+
+  const turn = host.reconcileOnce();
+  assert.deepEqual(await host.reconcileOnce(), { status: "busy" });
+  const page = await turn;
+  assert.equal(page.status, "scanned");
+  assert.ok("nextAfter" in page && page.nextAfter);
+  assert.deepEqual(page.waiting, { RECEIPT_UNAVAILABLE: 1 });
+  const next = await host.reconcileOnce();
+  assert.ok("waiting" in next);
+  assert.deepEqual(next.waiting, { AWAITING_SIGNED_METADATA: 1 });
+  assert.deepEqual(await host.reconcileOnce(), { status: "scanned", scanned: 0, recorded: 0, waiting: {}, nextAfter: null });
+
+  {
+    using database = openDatabase(databasePath);
+    database.exec("UPDATE demo_leases SET expires_at = 0");
+    assert.equal(database.prepare("SELECT count(*) AS total FROM demo_leases WHERE pending = 1").get()?.total, 2);
+  }
+  unlinkSync(markerPath);
+  await closed(await host.http.createDemoSession(post("demo-sessions", requestBody)));
+  writeFileSync(markerPath, volumeId);
+  assert.deepEqual(await host.status(), { status: "blocked", code: "VOLUME_UNAVAILABLE" });
+
+  include();
+  const reopened = createG1Host(env, deps);
+  const observed = await reopened.reconcileOnce();
+  assert.ok("recorded" in observed && observed.recorded === 1);
+  const exhausted = await reopened.http.createDemoSession(post("demo-sessions", requestBody));
+  assert.equal(exhausted.status, 503);
+  assert.match((await exhausted.json()).message, /ocupadas/);
+  assert.deepEqual(counters(), { sends: 1, preparations: 2 });
+  assert.equal(fixture.seedConfirmationReads(), 2);
+  assert.equal((await reopened.http.getTransaction(new Request("https://demo.test/api/transactions/" + txHash, {
+    headers: { cookie },
+  }), txHash)).status, 401);
+  using database = openDatabase(databasePath);
+  assert.equal(database.prepare("SELECT state FROM demo_transfer_actions WHERE tx_hash = ?").get(txHash)?.state, "MINED_SUCCESS");
+  assert.equal(database.prepare("SELECT count(*) AS total FROM demo_leases WHERE pending = 1").get()?.total, 1);
+  assert.equal(database.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 2);
+  assert.equal(database.prepare("SELECT count(*) AS total FROM demo_leases WHERE token_hash = ?").get(cookie.split("=")[1])?.total, 0);
+});
+
+test("host checks the volume again after a request body finishes", async (t) => {
+  const { env, deps, databasePath, markerPath } = setupHost(t);
+  const host = createG1Host(env, deps);
+  assert.deepEqual(await host.status(), { status: "ready" });
+  let start!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => { start = resolve; });
+  const bodyMayFinish = new Promise<void>((resolve) => { release = resolve; });
+  const request = post("demo-sessions", requestBody);
+  const original = request.json.bind(request);
+  request.json = async () => {
+    start();
+    await bodyMayFinish;
+    return original();
+  };
+  const response = host.http.createDemoSession(request);
+  await started;
+  unlinkSync(markerPath);
+  release();
+  await closed(await response);
+  assert.deepEqual(await host.status(), { status: "blocked", code: "VOLUME_UNAVAILABLE" });
+  using database = openDatabase(databasePath);
+  assert.equal(database.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 0);
 });

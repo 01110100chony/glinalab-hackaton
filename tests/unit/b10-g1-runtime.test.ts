@@ -131,7 +131,18 @@ function setup(t: TestContext, rpcChainId = "0xaa36a7") {
     },
   }, { retryCount: 0 });
   return {
-    config: { mode: "real" as const, databasePath, privateCatalog, manifestBytes, expectedSha256, transport },
+    config: {
+      mode: "real" as const, databasePath, privateCatalog, manifestBytes, expectedSha256, transport,
+      execution: {
+        signers: [first, second].map(({ instance }) => ({
+          instanceId: instance.instanceId, address: instance.accounts.sender.address, keyRef: instance.accounts.sender.keyRef,
+          prepare: async () => { assert.fail("Preflight must not prepare an envelope"); },
+        })),
+        submit: async () => { assert.fail("Preflight must not submit an envelope"); },
+        fees: { maxGas: 50_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 2n, maxCostWei: 400_000n },
+        maxAmountAtoms: 1n, maxActions: 1, windowMs: 60_000,
+      },
+    },
     calls,
     seedConfirmationReads: () => seedConfirmationReads,
   };
