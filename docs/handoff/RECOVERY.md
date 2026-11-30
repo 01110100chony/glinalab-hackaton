@@ -12,9 +12,9 @@ Run `run_36c015ebe447`. Confirme branch, HEAD e arquivos locais antes de alterar
 ## A3 · B10 · Revisão do lease offline
 
 - `A3-BACKEND`, `feat/backend-core`, HEAD `60acd9bda565363832819f9e038cc89bb159128d`. O lease SQLite, pool sintético, cookie e testes estão em `packages/server/src/session/leases.ts`, `apps/web/src/app/api/demo-sessions/route.ts` e `tests/api/demo-sessions.test.ts`. Há um `debug.log` local, fora da entrega.
-- O handoff comprovou smoke SQLite. Typecheck/build falharam naquela instalação incompleta e Playwright encerrou com `spawn EPERM`. A revisão de A1 usa cópia isolada com SQLite descartável.
+- O handoff comprovou smoke SQLite. Typecheck/build falharam naquela instalação incompleta e Playwright encerrou com `spawn EPERM`. A1 conferiu o SHA `60acd9b` em cópia isolada com SQLite descartável. Passaram `npm ci --no-audit --no-fund --offline`, `npm run typecheck`, `npm run build` e `npm run test:api` (3/3).
 - Na revisão, alinhe `expiresAt` do JSON ao formato v1, segundos UTC como string decimal. Preserve o `Date` usado no cookie. Garanta que a disputa HTTP seja repetível sobre banco descartável por execução. Mantenha as fronteiras e casos existentes. Entregue somente o delta corretivo e o resultado de typecheck, build e suíte API. S02 ainda condiciona pool real, aceite integral de B10 e início de B11.
-- Task offline `task_5f4a23ff5fb1`, dispatch `ctx_e952bacf04e9` concluído pelo worker e encaminhado à revisão. Uma eventual atribuição posterior deve tratar somente pendências de revisão.
+- Task offline `task_5f4a23ff5fb1`, dispatch `ctx_e952bacf04e9` concluído pelo worker. O follow-up `task_1ef02ff52f01`, dispatch `ctx_c009dc362c11`, cobre somente as pendências de revisão.
 
 ## A5 · Q10 · Consolidar a investigação de distribuição
 
