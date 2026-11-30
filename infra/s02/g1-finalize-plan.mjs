@@ -4,14 +4,16 @@ import { administrator, eligibility, policy } from "./g1-register-groups-evidenc
 const supply = 1000000000n;
 const fundingWei = 296976000000000n;
 const fundingGas = 259239n;
-export const finalizationCap = 3378815493094240n;
+export const finalizationCap = 3402113596821936n;
 const reviewedTokens = [
   {
-    name: "EURf", gas: 15429394n, bytes: 12717, hash: "0x0925805d03c2956f44ff795223618db709df1218439fc9396fd994969c34e021",
+    name: "EURf", gas: 15547074n, rehearsalGas: 15429394n, bytes: 12717,
+    hash: "0x0925805d03c2956f44ff795223618db709df1218439fc9396fd994969c34e021",
     units: [150n, 100n, 50n, 40n, 25n, 180n, 50n, 405n],
   },
   {
-    name: "USDf", gas: 15129757n, bytes: 12589, hash: "0xb0eabb43ca3cee1e56d377418c28a0c1d124e8cc8bba8a65574716dace01d827",
+    name: "USDf", gas: 15245058n, rehearsalGas: 15129757n, bytes: 12589,
+    hash: "0xb0eabb43ca3cee1e56d377418c28a0c1d124e8cc8bba8a65574716dace01d827",
     units: [320n, 110n, 0n, 65n, 90n, 140n, 0n, 275n],
   },
 ];
@@ -52,7 +54,7 @@ export function finalizePlan(links, artifact, snapshot) {
   const reviewedAssets = snapshot.assets;
   requireThat(reviewedAssets?.length === 2, "Revisão dos dois tokens ausente.");
   const { envelope } = links[0];
-  const tokens = reviewedTokens.map(({ name, gas, bytes, hash, units }, asset) => {
+  const tokens = reviewedTokens.map(({ name, gas, rehearsalGas, bytes, hash, units }, asset) => {
     const candidate = reviewedAssets[asset];
     const nonce = 22 + asset;
     const address = getContractAddress({ from: administrator, nonce: BigInt(nonce) });
@@ -64,7 +66,7 @@ export function finalizePlan(links, artifact, snapshot) {
     requireThat(candidate.asset === name && Number(candidate.nonceIfNoOtherTransaction) === nonce &&
       candidate.predictedAddress.toLowerCase() === address.toLowerCase() && candidate.init === data &&
       candidate.calldataKeccak256 === hash && keccak256(data) === hash && (data.length - 2) / 2 === bytes &&
-      Number(candidate.initCodeBytes) === bytes && String(candidate.localGasLimit) === gas.toString() &&
+      Number(candidate.initCodeBytes) === bytes && String(candidate.localGasLimit) === rehearsalGas.toString() &&
       JSON.stringify(candidate.alloc.map(row => [row.wallet.toLowerCase(), row.amount])) ===
         JSON.stringify(allocations.map(row => [row.wallet.toLowerCase(), row.amount.toString()])),
     "Initcode ou alocações divergem da revisão.");
