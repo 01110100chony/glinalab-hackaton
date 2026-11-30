@@ -125,8 +125,7 @@ export async function readRegistryAbi() {
   return artifact.abi;
 }
 
-export function createSeedPlan(input, abi) {
-  const { chainId, deploymentSigner, eligibilityRegistry, policyRegistry, validUntil, groupInputs, wallets } = normalizeInput(input);
+export function encodeSeedSteps(abi, groupInputs, wallets, validUntil) {
   const steps = [];
   function add(id, functionName, args, dependsOn, verify) {
     const calldata = encodeFunctionData({ abi, functionName, args });
@@ -166,13 +165,18 @@ export function createSeedPlan(input, abi) {
     }
   }
 
+  return steps;
+}
+
+export function createSeedPlan(input, abi) {
+  const { chainId, deploymentSigner, eligibilityRegistry, policyRegistry, validUntil, groupInputs, wallets } = normalizeInput(input);
   const plan = {
     chainId,
     scenario: chainId === "31337" ? "synthetic" : "sepolia-review",
     deploymentSigner,
     prerequisites: { eligibilityRegistry, policyRegistry },
     abiSha256: createHash("sha256").update(JSON.stringify(abi)).digest("hex"),
-    steps,
+    steps: encodeSeedSteps(abi, groupInputs, wallets, validUntil),
   };
   return { ...plan, planKeccak256: keccak256(toHex(JSON.stringify(plan))) };
 }

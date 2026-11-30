@@ -92,23 +92,29 @@ function reviewInputs(evidence, args, artifact) {
   const registryRuntimeHashes = [hash(seed.registryRuntimeHashes.eligibility), hash(seed.registryRuntimeHashes.policy)];
   const operator = address(args.operator);
   const treasury = address(args.treasury);
-  const quote = [hash(args.reference.id), uint(args.reference.rateMicros), uint(args.reference.observedAt, 64)];
-  const config = [uint(args.economics.version, 64), uint(args.economics.cycleStartsAt, 64),
-    uint(args.economics.cycleDurationSeconds, 64), uint(args.economics.spreadBps, 16), uint(args.economics.earlyPenaltyBps, 16)];
-  const end = config[1] + config[2];
-  need(quote[1] > 0n && quote[2] > 0n && config[0] > 0n && config[2] > 0n &&
-    end < (1n << 64n) && config[3] + config[4] < 10_000n, "Referência ou economia fora dos limites do construtor.");
   const gasCap = uint(args.gasCap);
   const fee = uint(args.maxFeePerGas);
   const priority = uint(args.maxPriorityFeePerGas);
   const budget = uint(args.budgetWei);
   need(gasCap > 0n && gasCap <= 4294967295n && fee > 0n && fee >= priority && budget > 0n,
     "Limites ou taxas inválidos.");
+  const [eur, usd] = tokens.map(token => token.address);
+  return {
+    tokens, registries, registryRuntimeHashes, ref, operator, treasury, gasCap, fee, priority, budget,
+    ...buildMarketCreation(artifact, [eur, usd], registries, treasury, args.reference, args.economics),
+  };
+}
 
+export function buildMarketCreation(artifact, [eur, usd], registries, treasury, reference, economics) {
+  const quote = [hash(reference.id), uint(reference.rateMicros), uint(reference.observedAt, 64)];
+  const config = [uint(economics.version, 64), uint(economics.cycleStartsAt, 64),
+    uint(economics.cycleDurationSeconds, 64), uint(economics.spreadBps, 16), uint(economics.earlyPenaltyBps, 16)];
+  const end = config[1] + config[2];
+  need(quote[1] > 0n && quote[2] > 0n && config[0] > 0n && config[2] > 0n &&
+    end < (1n << 64n) && config[3] + config[4] < 10_000n, "Referência ou economia fora dos limites do construtor.");
   const creation = artifact.bytecode.object;
   const template = artifact.deployedBytecode.object;
   need(sha(creation) === creationSha256 && sha(template) === templateSha256, "Use o artefato Market congelado de C21.");
-  const [eur, usd] = tokens.map(token => token.address);
   const data = encodeDeployData({ abi: constructorAbi, bytecode: creation, args: [eur, usd, treasury, quote, config] });
   const domain = keccak256(toHex("LapLlace.MarketEconomics.v1"));
   const economicsHash = keccak256(encodeAbiParameters(economicsAbi, [domain, config]));
@@ -120,10 +126,7 @@ function reviewInputs(evidence, args, artifact) {
     for (const offset of offsets) word.copy(runtime, offset);
   }
   const expectedRuntime = `0x${runtime.toString("hex")}`;
-  return {
-    tokens, registries, registryRuntimeHashes, ref, operator, treasury, quote, economicsHash,
-    gasCap, fee, priority, budget, data, expectedRuntime,
-  };
+  return { quote, economicsHash, data, expectedRuntime };
 }
 
 export async function preflightMarket(rpc, evidence, args, artifact) {
