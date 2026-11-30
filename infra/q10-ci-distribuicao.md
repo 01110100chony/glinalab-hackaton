@@ -240,3 +240,11 @@ SH
 ```
 
 Para medir a memória, rode o smoke em um cgroup dedicado já disponível no executor, com limite confirmado de 536.870.912 bytes. Registre `memory.max` e `memory.peak` desse cgroup. Se o executor não oferecer esse isolamento, registre apenas o smoke funcional e mantenha a medição pendente.
+
+## Atribuição de `image-detector` no snapshot histórico
+
+Na base `cea2dffa33a5cf670a53f3590180eae1d606cce6`, a revisão atribuiu o `detector.js` publicado no Next 16.4.6 a `image-size@1.2.1` e ao bootstrap emitido pelo ncc/webpack. A extração Linux histórica, o snapshot Windows anterior e a tag oficial têm o mesmo SHA-256 para esse arquivo. A reprodução com a ferramenta fixada e o mapa de fontes gerado em scratch conciliou todo o arquivo após a normalização exclusiva dos IDs numéricos internos. O check exige os bytes originais e os três avisos MIT. [Fontes, hashes e inventário de módulos](q10-notice-sources.md#atribuição-de-image-detector)
+
+O ensaio de integração usou uma cópia descartável do snapshot Windows x64 com U10, build ID `IMvgb9-2rmlyxrUKjXjv8`, Node 24.14.1. Atualizei somente a árvore de avisos e o índice de avisos na cópia, com a mesma estrutura do empacotador. O inventário teve SHA-256 `586de7e55fb6bb2bbf1c440b1e224a6856dd878e0c0ae3d94c7a7c660c513597` e o conteúdo, `ea25a46588e4bdf321cd90d2dc1feece52f066483e30922ac764cbcdbbea605a`. O check reconheceu sete atribuições, 65 manifests e 80 arquivos de aviso. Acrescentar um newline a `detector.js` invalidou seu SHA-256. Remover o aviso do Webpack e recalcular o índice também invalidou o vínculo. Cada mutação reduziu o total de atribuições reconhecidas a seis. Os originais foram preservados.
+
+O check físico continuou bloqueado por 21 achados, dos quais 18 são WOFF2 históricos, dois se referem a `client-only` e um a `next-server`. O gate `npm run licenses:check` retornou 1 com 14 opcionais. As 11 fixtures do check e o lint focal passaram. Esta rodada verificou os bytes da extração Linux histórica e executou a auditoria de integração na cópia Windows. Build e smoke Linux do candidato de entrega continuam pendentes.

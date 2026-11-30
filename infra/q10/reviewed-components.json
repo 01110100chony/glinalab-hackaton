@@ -116,5 +116,24 @@
         "string-hash@1.1.3/CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
       }
     }
+  },
+  "bundles": {
+    "node_modules/next/dist/compiled/image-detector": {
+      "name": "image-size",
+      "sourceVersion": "1.2.1",
+      "license": "MIT",
+      "vendored": [
+        "@vercel/ncc@0.38.4",
+        "webpack@5.94.0"
+      ],
+      "files": {
+        "detector.js": "09523f849d97f24a7956274f789d55ad78b34d2b987561bbf760c84fc84e0348"
+      },
+      "notices": {
+        "image-size@1.2.1/LICENSE": "3109783dad7527b490aabc49c3cb148573c19b41b843e70cf9388a93f3d7fccd",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    }
   }
 }

@@ -200,3 +200,16 @@ test("blocks a reviewed name at a different physical path even with otherwise co
   has(result, "reviewed-package-path-mismatch", path);
   assert.deepEqual(result.reviewedAttributions, []);
 });
+
+test("rejects an adulterated manifestless image detector with an unsubstantiated notice set", async (t) => {
+  const { root, check } = await fixture(t);
+  const directory = "node_modules/next/dist/compiled/image-detector";
+  const path = directory + "/detector.js";
+  await put(root, path, "module.exports.detector = () => 'changed';");
+  const result = await check();
+  has(result, "reviewed-bundle-file-mismatch", path);
+  has(result, "reviewed-bundle-next-mismatch", directory);
+  has(result, "reviewed-bundle-notice-mismatch", stagedNotices + "/image-size@1.2.1/LICENSE");
+  has(result, "unknown-component", directory);
+  assert.deepEqual(result.reviewedAttributions, []);
+});
