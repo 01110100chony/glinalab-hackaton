@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const app = join(repo, "apps/web");
 const standalone = join(app, ".next/standalone");
+const dependencyPath = /(?:^|\/)node_modules\//u;
 const excludedPackages = /(?:^|\/)node_modules\/(?:sharp|@img\/sharp[^/]*|next\/dist\/compiled\/@vercel\/og)(?:\/|$)/u;
 const copyleft = /\b(?:A?GPL|LGPL|SSPL|MPL|EUPL|CC-BY-SA)-/u;
 const noticeName = /^(?:licen[cs]e|notice|copying|copyright)(?:[._-]|$)/iu;
@@ -63,7 +64,7 @@ for (const entry of entries) {
     throw new Error(`Componente excluído encontrado no pacote: ${name}`);
   }
   if (/\.(?:node|dll|so(?:\.\d+)*|dylib|wasm)$/iu.test(name)) native.push(name);
-  if (!entry.isFile() || basename(name) !== "package.json" || !name.startsWith("node_modules/")) continue;
+  if (!entry.isFile() || basename(name) !== "package.json" || !dependencyPath.test(name)) continue;
 
   const manifest = JSON.parse(await readFile(path, "utf8"));
   if (manifest.license && copyleft.test(manifest.license)) {
