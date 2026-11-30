@@ -1,6 +1,6 @@
 # LapLlace · Estado de execução
 
-S00/S01 permanecem em `review`. [Evidência local](docs/evidence/bootstrap-local.md) registra build, probe e checks. A base comum é `lapllace-g1-coordination-base`. Antes de vincular, o proprietário confirma A2, A3 e A5 abertos nas worktrees corretas.
+S00/S01 permanecem em `review`. [Evidência local](docs/evidence/bootstrap-local.md) registra build, probe e checks. A base comum é `lapllace-g1-coordination-base` (`75e40f0`). A2, A3 e A5 estão vinculados aos chats existentes no Run `run_36c015ebe447`.
 
 Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C10, B10 offline e U10 avançam em paralelo a S02. Q10 segue para a mesma sessão A5 no próximo ciclo.
 
@@ -8,11 +8,11 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
-| S02 P0 | S00 | A5 | pronta para vincular | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
-| C10 P0 | S01 | A2 | pronta para vincular | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
+| S02 P0 | S00 | A5 | em execução · `ctx_e79a4d77ccc4` | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
+| C10 P0 | S01 | A2 | em execução · `ctx_6af4143303bc` | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
 | C11 P0 | C10 | A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
-| B10 P0 | S01/S02 | A3 | preparo offline pronto para vincular; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
+| B10 P0 | S01/S02 | A3 | preparo offline em execução · `ctx_e952bacf04e9`; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
 | B11 P0 | C11/B10 | A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
 | U10 P0 | S01 | A4 | pronta para handoff manual | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |

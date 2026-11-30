@@ -6,13 +6,18 @@ Use Orca nativo para A1, A2, A3 e A5. Máximo de três workers e quatro sessões
 
 1. A1 consulta `orca status --json`, `orca skills list`, `orca skills get orca-cli --full` e `orca skills get orchestration --full`. Sintaxe abaixo verificada no Orca CLI 1.4.282. Use a ajuda local quando a versão mudar.
 2. Use o SHA compartilhado. A ref local `lapllace-g1-coordination-base` aponta para o commit inicial da rodada. Confira com `git rev-parse "lapllace-g1-coordination-base^{commit}"`. [Ownership](OWNERSHIP.md) lista branches; [STATUS](../../STATUS.md) determina o que pode avançar.
-3. O proprietário seleciona as contas, configura modelo/effort e abre A2, A3 e A5 em worktrees Orca distintas, preferencialmente na superfície **Terminal**. Use o SHA informado por A1 como base no Orca. A4 tem worktree Git criada pelo proprietário no mesmo SHA e aberta manualmente no app oficial. A1 aguarda confirmação explícita das três sessões Codex.
+3. O proprietário seleciona as contas, configura modelo/effort e abre A2, A3 e A5 em worktrees Orca distintas, em Chat ou Terminal. Use o SHA informado por A1 como base no Orca. A4 tem worktree Git criada pelo proprietário no mesmo SHA e aberta manualmente no app oficial. A1 aguarda confirmação explícita das três sessões Codex.
 4. Consulte `run-current` e `run-list`; reutilize somente Run identificado como LapLlace. `run-use --id <runId>` associa um Run existente. Na ausência, crie uma vez com `run-create --objective <objetivo>`. Use `--environment local --json` nas operações do Run.
 5. Crie Tasks com `task-create --run <runId> --task-title "<ID e objetivo>" --spec-file <arquivo>`. Use o SHA literal na spec enviada. O início de C10, B10 offline e S02 depende de etapas já evidenciadas fora do Run. Para tarefas com pré-requisitos dentro do Run, `--deps` aceita IDs Orca em JSON. A1 valida o aceite antes de iniciar a dependente, mesmo quando Orca a listar como pronta. B10 offline concluído encerra só seu dispatch; o B10 completo segue condicionado a S02.
 
 ## Vinculação e execução
 
-Após confirmação do proprietário, redescubra os handles com `orca repo list`, `orca worktree list` e `orca terminal list --worktree branch:<branch>`. Use `--environment local --json`. Confirme a sessão Codex com `terminal show --terminal <handle>`, valide branch/SHA e confira ociosidade com `terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json`. A1 pode estar em chat nativo e ter identidade de caller em `status`, sem pane de terminal. Use os handles reais do runtime para os três workers.
+Após confirmação do proprietário, valide branch/SHA e descubra os handles por worktree, com `--environment local --json`.
+
+- **Chat** Use `orca agent list --worktree branch:<branch>` e confirme a sessão Codex ociosa com `orca agent show orca_session_id:<id>`. Passe o endereço `orca_session_id:<id>` em `--terminal`. O Orca 1.4.282 aceitou esse formato para os três chats do projeto e confirmou o reaproveitamento da sessão no recibo.
+- **Terminal** Use `orca terminal list --worktree branch:<branch>` e `orca terminal show --terminal <handle>`. Confirme ociosidade com `orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json`.
+
+A1 em chat nativo usa a identidade de caller em `orca status --json`. Se outra versão recusar o endereço de chat, consulte o recibo e peça ao proprietário a migração para Terminal.
 
 ```powershell
 orca orchestration worker-start --environment local --run <runId> --task <taskId> --terminal <handle> --keep-open --json
