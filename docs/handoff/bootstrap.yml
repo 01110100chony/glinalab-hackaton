@@ -1,0 +1,125 @@
+task_id: S00
+status: review
+base_commit: 6d00b5d97f53741d776fe657d33d98df3ee5998a
+branch: bootstrap/s00-s01
+commit: 9098b334b2381d6627b52df7d2314e56b6493d10
+changed_paths:
+  - apps/web/
+  - contracts/
+  - packages/
+  - package.json
+  - package-lock.json
+  - scripts/
+  - tests/
+  - .github/workflows/bootstrap.yml
+  - docs/dependencies.md
+  - STATUS.md
+behavior_delivered:
+  - Workspaces com lockfile único, app Next e rota de saúde em Node
+  - SQLite persistente verificado localmente
+  - Probe Solidity compilado e executado localmente
+  - Pipeline de checks e inventário de licenças
+tests_run:
+  - command: "npm ci --no-audit --no-fund --prefer-offline --fetch-retries=0 --fetch-timeout=45000"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run lint"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run typecheck"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run build"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:unit"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:providers"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:api"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:e2e"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:a11y"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "forge fmt --root contracts --check"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "forge build --root contracts"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "forge test --root contracts"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "forge snapshot --root contracts"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "forge snapshot --root contracts --check"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run chain:smoke"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run licenses:check"
+    result: failed
+    evidence_path: docs/evidence/bootstrap-local.md
+interfaces_changed:
+  - GET /api/health com schemaVersion
+known_limits:
+  - CI hospedado pendente
+  - Smokes web cobrem o scaffold
+  - Deploy mínimo, faucet e host pendentes em S02
+  - SQLite nativo experimental no Node 24.14.1
+blockers:
+  - Q10 precisa resolver os opcionais LGPL sharp/libvips antes da distribuição
+next_ready_tasks: [S02]
+---
+task_id: S01
+status: review
+base_commit: 6d00b5d97f53741d776fe657d33d98df3ee5998a
+branch: bootstrap/s00-s01
+commit: 9098b334b2381d6627b52df7d2314e56b6493d10
+changed_paths:
+  - contracts/src/interfaces/
+  - packages/contracts-api/
+  - packages/chain/src/policy-hash.ts
+  - fixtures/
+  - docs/adr/0001-bootstrap.md
+  - docs/interfaces-v1.md
+  - STATUS.md
+behavior_delivered:
+  - Unidades, estados, erros e proveniência v1
+  - Tipos Solidity e hash de política com domínio, rede e Registry
+  - Schemas de política, HTTP e assistência com fixtures verificáveis
+tests_run:
+  - command: "npm run fixtures:check"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:unit"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run test:providers"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run evals -- --split dev"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+  - command: "npm run typecheck"
+    result: passed
+    evidence_path: docs/evidence/bootstrap-local.md
+interfaces_changed:
+  - Tipos e schemas v1 em packages/contracts-api e PolicyTypes.sol
+  - Ativação usa expectedActive, proposta e revisão usam expectedBase
+known_limits:
+  - ABI de produto depende dos contratos de C10 em diante
+  - Base de ajuste acessa apenas dev via checker e o holdout original já consta no histórico
+blockers: []
+next_ready_tasks:
+  - C10
+  - U10
+  - B10 preparo offline com aceite condicionado a S02
