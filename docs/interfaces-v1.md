@@ -46,6 +46,8 @@ S02 verifica os recibos de deploy, os saldos e o seed antes de o operador fixar 
 
 HTTP 422 indica negativa de preflight e traz código da regra ou de saldo, origem `eth_call`, bloco, manifesto, política, máscara, motivo principal, `availableAt` e `maxIncomingAtoms`. HTTP 409 retorna `IDEMPOTENCY_CONFLICT` se a mesma chave receber outro payload, ou `TX_STATUS_UNKNOWN` para outra ação bloqueada por uma pendência da instância. Entradas inválidas recebem 400, sessão ausente ou expirada 401, sessão fora da instância 403 e falha de configuração, estado ou RPC 503.
 
+Para retomar uma tentativa sem hash, consulte primeiro por GET. Um retorno `CREATED` ou 404 pode oferecer retomada explícita, limitada à sessão original, à mesma chave e ao mesmo payload persistido. Após ação do usuário, envie `POST /api/demo-actions` com `X-Lapllace-Intent: recover-action` e `Content-Type: application/json`. O servidor exige origem HTTPS configurada, revalida a operação e reivindica a execução de forma atômica. Uma reivindicação concorrente em curso responde 202 com o mesmo estado. `SIGNED`, `BROADCAST`, `UNKNOWN` e recibos terminais só permitem consulta e replay de estado. O GET isolado jamais reserva ou executa a operação.
+
 `GET /api/transactions/:hash` exige o mesmo lease ativo. HTTP 200 devolve `{requestId,status,txHash,receipt}`. O recibo terminal tem `{origin: "receipt", status: "success" | "reverted", blockNumber, blockHash}`. Para estados não terminais, `receipt` é nulo. Hash alheio ou ausente recebe 404. A rota lê a confirmação persistida pelo reconciliador. Todas as respostas usam `Cache-Control: no-store`. A ativação real depende do bootstrap autorizado, do manifesto e do signer dedicado.
 
 ## Mercado G2
