@@ -63,3 +63,9 @@ Inteiros de estado, valores econômicos e timestamps seguem as strings decimais 
 `POST /api/preflight` consulta a ação enumerada para o ator autorizado. HTTP 200 devolve `{schemaVersion,requestId,action,origin,chainId,snapshot,policyRef,administrativeResult}`. Em `administrativeResult`, `code` é nulo quando `allowed` é verdadeiro. `POST /api/demo-actions` e `GET /api/transactions/:hash` usam os envelopes de estado, idempotência e recibo da transferência, com o nome da ação de mercado em erros. HTTP 422 de uma ação indica negativa observada e preserva bloco, manifesto, política e código da chamada. Use `Cache-Control: no-store`. Hash persistido e recibo canônico governam a reconciliação. `UNKNOWN` mantém a pendência reservada e segue sem reenvio.
 
 No harness Anvil, o controlador entrega `lapllace_market` como cookie `HttpOnly` por ator, em contextos distintos. A composição padrão do Next retorna indisponibilidade para o livro até provisionamento explícito. [Percurso G2 reproduzido em Anvil](evidence/i20-anvil.md)
+
+## Comparação local de políticas P10
+
+O consumidor usa a ABI Foundry de `MarketLens`, em `packages/chain/src/abi/lens.ts`. Use `compareTrade(candidateConfig, offerId, proposalId)` para o par ativo/candidato ou `previewTrade` para a decisão individual. Fixe o bloco e confira seu hash canônico pelo RPC; se a leitura histórica falhar, devolva indisponibilidade do snapshot. Cada avaliação aplica as três pernas em sequência sobre sua própria cópia dos mesmos saldos, agregados e allowances.
+
+O resultado identifica configHash, PolicyRef ativa, bloco e timestamp. `materialAllowed` resume as pernas financeiras. `failedStep` usa índices 0–2 e vale 255 em sucesso. Exiba código administrativo e `requiresReconsent` separadamente. O aceite executável exige simulação da chamada do Market com o ator correto. A prova diferencial atual é local.
