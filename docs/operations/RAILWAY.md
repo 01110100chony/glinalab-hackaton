@@ -7,6 +7,7 @@ O serviço `glinalab-hackaton` em `production` já tem um volume de 500 MB monta
 Monte o candidato em Linux x64 com Node 24.14.1 e npm 11.11.0, a partir da raiz do monorepo, no SHA escolhido para a entrega.
 
 ```sh
+python3 -B scripts/materialize-next.py
 npm ci
 NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build
 mkdir -p .local

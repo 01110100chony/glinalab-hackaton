@@ -1,5 +1,5 @@
 {
-  "nextManifestSha256": "ed29e68845a44d4cd30518dd0df0554fcf6f6ada99b81f4e8798d26dc6964f82",
+  "nextManifestSha256": "12e87f3f92b0cebab7fac137e83ca9517cceb552e8dfa464e0ba92b0a302f7b4",
   "packages": {
     "node_modules/@next/env": {
       "name": "@next/env",
