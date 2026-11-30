@@ -365,6 +365,8 @@ test("duas criações isoladas e funding dependem dos vínculos e produzem prova
   for (const token of fakeTokens) {
     state.estimate = BigInt(token.envelope.gas) + 1n;
     await assert.rejects(run("preflight", token), /Estimativa excede/);
+    state.estimate = BigInt(token.envelope.gas) * 4n / 5n + 1n;
+    await assert.rejects(run("preflight", token), /margem de 25%/);
     state.estimate = 12000000n;
     const preflight = await run("preflight", token);
     assert.equal(preflight.envelope.to, null);

@@ -8,7 +8,7 @@ O A1 é o operador autorizado deste ciclo. Cada etapa exige autorização aplic�
 | 21 | USDf | 23 | 15.129.757 | 0 | 1.512.975.942.076.112 |
 | 22 | Funding de `sender` | 24 | 259.239 | 296.976.000.000.000 | 322.899.904.147.824 |
 
-Taxa máxima de 100.000.016 wei/gas e prioridade de 100.000.000 wei/gas. A fase tem teto de **3.378.815.493.094.240 wei**. Com os vínculos, o teto proposto é **3.622.683.932.113.184 wei**. Os limites dos tokens vêm do Anvil, com estimativas de 12.343.515 e 12.103.805 gas. Antes de solicitar autorização para cada criação, obtenha a estimativa Sepolia no estado real após os recibos de dependência. Se exceder o teto individual, interrompa a fase para nova revisão. O funding tem referência Sepolia de 207.391 gas e só avança com estimativa, envelope, destinatário sem código e saldo inicial zero confirmados.
+Taxa máxima de 100.000.016 wei/gas e prioridade de 100.000.000 wei/gas. A fase tem teto de **3.378.815.493.094.240 wei**. Com os vínculos, o teto proposto é **3.622.683.932.113.184 wei**. Os limites dos tokens vêm do Anvil, com estimativas de 12.343.515 e 12.103.805 gas. A autorização pode cobrir o lote inteiro, com as criações condicionadas a preflights Sepolia após os recibos de dependência. Para cada criação, a estimativa individual acrescida de 25%, arredondada para cima, deve caber no limite autorizado. Se ultrapassar, interrompa a fase para nova revisão. O funding tem referência Sepolia de 207.391 gas e só avança com estimativa, envelope, destinatário sem código e saldo inicial zero confirmados.
 
 ## Artefato e entradas
 

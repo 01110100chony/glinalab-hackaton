@@ -1,25 +1,48 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { versions } from "node:process";
-import type { ApiError, DemoSessionRequest } from "@lapllace/contracts-api";
+import type { Address, ApiError, DemoSessionRequest, SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import { isDemoSessionRequest } from "@lapllace/contracts-api/validation";
+import { createPublicClient } from "viem";
+import { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
+import type { TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
+import { openTransferActionStore } from "../transfer/action-store.ts";
+import type { createTransferExecutor } from "../transfer/execute-transfer.ts";
 import { createPreflightPost } from "../transfer/preflight-post.ts";
+import { createTransferHttp, offlineTransferHttp } from "../transfer/transfer-http.ts";
 import { openLeaseStore } from "./leases.ts";
 import type { ScenarioPool } from "./leases.ts";
-import { validateRealPoolCatalog } from "./real-pool.ts";
+import { normalizeScenarioAddress, validateRealPoolCatalog } from "./real-pool.ts";
 import { verifyG1Manifest } from "./verify-g1-manifest.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("G1 session runtime is server-only");
 
+type Execution = Parameters<typeof createTransferExecutor>[2];
+export type G1SignerBinding = Readonly<{ chainId: typeof SEPOLIA_CHAIN_ID; instanceId: string; address: Address; keyRef: string }>;
+export type G1ExecutionConfig = Readonly<{
+  signers: readonly Readonly<{ instanceId: string; address: string; keyRef: string; prepare: Execution["prepare"] }>[];
+  submit: Execution["submit"];
+  fees: TransferFeeLimits;
+  maxAmountAtoms: bigint;
+  maxActions: number;
+  windowMs: number;
+}>;
+
 type TransferRuntimeConfig = { databasePath: string } & (
-  | { mode: "offline" }
+  | { mode: "offline" | "unavailable" }
   | {
       mode: "real";
       privateCatalog: unknown;
       manifestBytes: Uint8Array;
       expectedSha256: string;
       transport: Parameters<typeof verifyG1Manifest>[3];
+      execution: G1ExecutionConfig | ((signers: readonly G1SignerBinding[]) => Promise<G1ExecutionConfig>);
+      assertStorage?: () => void;
     }
 );
+type Verification = Awaited<ReturnType<typeof verifyG1Manifest>>;
+type FailureCode = Extract<Verification, { ok: false }>["code"] |
+  "INVALID_RUNTIME_CONFIG" | "PROVIDER_UNAVAILABLE" | "SIGNER_MISMATCH" | "SQLITE_UNAVAILABLE";
+const blocked = (code: FailureCode) => ({ ok: false as const, code });
 
 const leaseTtlMs = 300_000;
 const syntheticPool: ScenarioPool = (scenario) => [{ id: "synthetic-transfer-1", scenario }];
@@ -60,49 +83,132 @@ function granted(
 }
 
 async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "real" }>) {
-  const { databasePath, manifestBytes, expectedSha256, transport } = config;
+  const { databasePath, manifestBytes, expectedSha256, transport, execution: provision, assertStorage } = config;
+  if (!databasePath.trim() || databasePath === ":memory:") return blocked("INVALID_RUNTIME_CONFIG");
+  if (!provision) return blocked("PROVIDER_UNAVAILABLE");
+  let privateCatalog: unknown;
+  let catalog: ReturnType<typeof validateRealPoolCatalog>;
   try {
-    if (!databasePath.trim() || databasePath === ":memory:") return null;
-    // The verifier and preflight must observe the same catalog even if the
-    // caller later changes its source configuration.
-    const privateCatalog = structuredClone(config.privateCatalog);
-    const catalog = validateRealPoolCatalog(privateCatalog);
-    const verification = await verifyG1Manifest(catalog, manifestBytes, expectedSha256, transport);
-    if (!verification.ok) return null;
-
-    const { verifiedManifest } = verification;
-    const ids = new Set(verifiedManifest.instances.map(({ instanceId }) => instanceId));
-    const instances = catalog.readyInstances.filter(({ instanceId }) => ids.has(instanceId));
-    if (!instances.length) return null;
-
-    openLeaseStore(databasePath).close();
-    return {
-      instances,
-      chainId: catalog.chainId,
-      preflight: createPreflightPost({ databasePath, transport, privateCatalog, verifiedManifest }),
-    };
+    privateCatalog = structuredClone(config.privateCatalog);
+    catalog = validateRealPoolCatalog(privateCatalog);
   } catch {
-    return null;
+    return blocked("CATALOG_MISMATCH");
   }
+
+  const verification = await verifyG1Manifest(catalog, manifestBytes, expectedSha256, transport);
+  if (!verification.ok) return verification;
+  const { verifiedManifest } = verification;
+  const ids = new Set(verifiedManifest.instances.map(({ instanceId }) => instanceId));
+  const instances = catalog.readyInstances.filter(({ instanceId }) => ids.has(instanceId));
+  if (!instances.length) return blocked("CATALOG_MISMATCH");
+
+  let execution: G1ExecutionConfig;
+  try {
+    execution = typeof provision === "function" ? await provision(instances.map(({ instanceId, accounts }) => ({
+      chainId: catalog.chainId, instanceId, address: accounts.sender.address, keyRef: accounts.sender.keyRef,
+    }))) : provision;
+  } catch {
+    return blocked("PROVIDER_UNAVAILABLE");
+  }
+  if (!execution || !Array.isArray(execution.signers) || typeof execution.submit !== "function") {
+    return blocked("PROVIDER_UNAVAILABLE");
+  }
+  const { submit, maxAmountAtoms, maxActions, windowMs } = execution;
+  const fees = { ...execution.fees };
+  if (typeof maxAmountAtoms !== "bigint" || maxAmountAtoms <= 0n || maxAmountAtoms >= 1n << 256n ||
+      !Number.isSafeInteger(maxActions) || maxActions <= 0 || !Number.isSafeInteger(windowMs) || windowMs <= 0 ||
+      typeof fees.maxGas !== "bigint" || fees.maxGas <= 0n ||
+      typeof fees.maxFeePerGas !== "bigint" || fees.maxFeePerGas <= 0n ||
+      typeof fees.maxPriorityFeePerGas !== "bigint" || fees.maxPriorityFeePerGas < 0n ||
+      fees.maxPriorityFeePerGas > fees.maxFeePerGas ||
+      typeof fees.maxCostWei !== "bigint" || fees.maxCostWei <= 0n) return blocked("INVALID_RUNTIME_CONFIG");
+
+  const signers = new Map(execution.signers.map((entry) => [entry.instanceId, { ...entry }]));
+  if (signers.size !== execution.signers.length || signers.size !== instances.length) return blocked("SIGNER_MISMATCH");
+  try {
+    for (const { instanceId, accounts, controllers } of instances) {
+      const signer = signers.get(instanceId);
+      if (!signer || typeof signer.prepare !== "function" || signer.keyRef !== accounts.sender.keyRef ||
+          normalizeScenarioAddress(signer.address) !== accounts.sender.address ||
+          Object.values(controllers).includes(accounts.sender.address)) return blocked("SIGNER_MISMATCH");
+    }
+  } catch {
+    return blocked("SIGNER_MISMATCH");
+  }
+  try {
+    assertStorage?.();
+    const store = openTransferActionStore(databasePath);
+    try {
+      store.assertWritable();
+    } finally {
+      store.close();
+    }
+  } catch {
+    return blocked("SQLITE_UNAVAILABLE");
+  }
+
+  const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+  const actions = createTransferHttp({
+    databasePath, verifiedManifest, receiptTransport: transport, assertStorage,
+    executionFor(binding) {
+      const signer = signers.get(binding.instanceId);
+      if (!signer) throw new Error("Missing dedicated signer");
+      return {
+        preflight: createTransferPreflight(transport, { kind: "sepolia", authorized: true }, binding),
+        nonce: (address) => client.getTransactionCount({ address, blockTag: "pending" }),
+        prepare(draft, limits) {
+          assertStorage?.();
+          return signer.prepare(draft, limits);
+        },
+        submit(bytes) {
+          assertStorage?.();
+          return submit(bytes);
+        },
+        limits: fees,
+        admission: {
+          maxAmountAtoms, maxActions, windowMs,
+          bindingHash: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
+        },
+      };
+    },
+  });
+  return {
+    ok: true as const, instances, chainId: catalog.chainId, actions,
+    preflight: createPreflightPost({ databasePath, transport, privateCatalog, verifiedManifest, assertStorage }),
+  };
 }
 
 /** The real configuration is injected by trusted server bootstrap only. */
 export function createG1Runtime(config: TransferRuntimeConfig) {
   const { databasePath, mode } = config;
-  // One attempt, shared by both handlers. Recovery after failure requires a
-  // new bootstrap with trusted configuration. There is no offline fallback.
-  const startup = config.mode === "real" ? bootstrapReal(config) : null;
+  // Lazily share one attempt across all handlers and the operator job.
+  let startup: ReturnType<typeof bootstrapReal> | undefined;
+  const start = () => config.mode === "real" ?
+    startup ??= bootstrapReal(config).catch(() => blocked("INVALID_RUNTIME_CONFIG")) : undefined;
+  const getReady = async () => {
+    const result = await start();
+    return result?.ok ? result : undefined;
+  };
   const unavailablePreflight = createPreflightPost();
+  let reconciling = false;
 
   return {
+    async startupStatus() {
+      if (mode === "offline") return { status: "offline" as const };
+      const result = await start();
+      return result?.ok ? { status: "ready" as const } :
+        { status: "blocked" as const, code: result?.code ?? "INVALID_RUNTIME_CONFIG" as const };
+    },
+
     async createDemoSession(request: Request) {
       const input: unknown = await request.json().catch(() => null);
       if (!isDemoSessionRequest(input) || (mode === "real" && new URL(request.url).search)) return failure("invalid");
 
-      const ready = await startup;
+      const ready = await getReady();
       if (mode !== "offline" && !ready) return failure("unavailable");
 
       try {
+        if (config.mode === "real") config.assertStorage?.();
         const store = openLeaseStore(databasePath);
         try {
           if (!ready) {
@@ -124,8 +230,29 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
     },
 
     async preflight(request: Request) {
-      const ready = await startup;
+      const ready = await getReady();
       return (ready?.preflight ?? unavailablePreflight)(request);
+    },
+
+    async postAction(request: Request) {
+      const ready = await getReady();
+      return (ready?.actions ?? offlineTransferHttp).postAction(request);
+    },
+
+    async getTransaction(request: Request, hash: string) {
+      const ready = await getReady();
+      return (ready?.actions ?? offlineTransferHttp).getTransaction(request, hash);
+    },
+
+    async reconcilePending(after = 0, limit = 10) {
+      if (reconciling) throw new Error("Reconciliation already running");
+      reconciling = true;
+      try {
+        const ready = await getReady();
+        return await (ready?.actions ?? offlineTransferHttp).reconcilePending(after, limit);
+      } finally {
+        reconciling = false;
+      }
     },
   };
 }

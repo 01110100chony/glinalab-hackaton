@@ -252,8 +252,9 @@ async function proveRegistryEffects(rpc, abi, step, receipt) {
   const event = decodeEventLog({ abi, eventName, topics: log.topics, data: log.data });
   requireThat(event.eventName === eventName && equalHex(event.args.groupId, step.groupId) &&
     (step.wallet ? equalHex(event.args.wallet, step.wallet) : matchesGroup(event.args, after)), `${eventName} diverge do esperado.`);
-  const effects = [checkRuntime(rpc, eligibility, receipt.blockNumber), checkGroup(rpc, abi, step, receipt.blockNumber, after)];
-  if (step.wallet) effects.push(checkWallet(rpc, abi, step, receipt.blockNumber, true));
+  const block = { blockHash: receipt.blockHash, requireCanonical: true };
+  const effects = [checkRuntime(rpc, eligibility, block), checkGroup(rpc, abi, step, block, after)];
+  if (step.wallet) effects.push(checkWallet(rpc, abi, step, block, true));
   await Promise.all(effects);
   return {
     groupId: step.groupId, epoch: after.epoch.toString(),
@@ -316,6 +317,9 @@ async function preflight(rpc, abis, step, previous, directory, cap, anchor, grou
     accessList: [],
   }, head.number]));
   requireThat(estimate > 0n && estimate <= BigInt(envelope.gas), "Estimativa excede o teto individual ou é inválida.");
+  if (step.creation) {
+    requireThat((5n * estimate + 3n) / 4n <= BigInt(envelope.gas), "Estimativa com margem de 25% excede o limite da criação.");
+  }
   const expectedEstimate = step.estimate ?? gasEstimate[step.order - 1];
   requireThat(expectedEstimate === undefined || estimate === expectedEstimate, "Estimativa diverge do valor revisado para este passo.");
   await checkChain(rpc);

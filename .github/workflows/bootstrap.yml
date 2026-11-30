@@ -43,6 +43,11 @@ jobs:
           echo "$RUNNER_TEMP/foundry-bin" >> "$GITHUB_PATH"
       - run: forge fmt --root contracts --check
       - run: forge test --root contracts
+      - run: node scripts/generate-transfer-abis.mjs --check
+      - name: Verify I20 on loopback Anvil
+        env:
+          LAPLACE_ANVIL_ARTIFACT_ROOT: contracts/out
+        run: node --test tests/unit/b12-market-anvil.test.ts
       - run: forge snapshot --root contracts --check
   licenses:
     runs-on: ubuntu-24.04

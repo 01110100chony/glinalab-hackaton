@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { verifyMatrix } from "./q12-acceptance-matrix.ts";
+
+const hash = (digits: number) => "0x" + digits.toString(16).padStart(64, "0");
+const candidateSha = "a".repeat(40);
+
+function marketCase(success: boolean) {
+  const id = success ? "I20-settled" : "I20-revoked";
+  const terms = {
+    seller: "seller", buyer: "buyer", treasury: "treasury", baseToken: "EURf", quoteToken: "USDf",
+    baseAtoms: "10", sellerNetAtoms: "7", spreadAtoms: "2", penaltyAtoms: "1", totalBuyerAtoms: "10",
+    consentedEpochs: {
+      seller: { groupEpoch: "1", walletEpoch: "1" },
+      buyer: { groupEpoch: "2", walletEpoch: "2" },
+      treasury: { groupEpoch: "1", walletEpoch: "1" },
+    },
+  };
+  const before = {
+    blockNumber: "40", blockHash: hash(40), policy: { configHash: hash(99), activationEpoch: "1" },
+    walletEpochs: structuredClone(terms.consentedEpochs),
+    offer: { id: "1", proposalId: "2", termsHash: hash(80), state: "OPEN" },
+    positions: {
+      "EURf/seller": { balanceAtoms: "30", allowanceAtoms: "10" },
+      "EURf/buyer": { balanceAtoms: "10", allowanceAtoms: null },
+      "USDf/buyer": { balanceAtoms: "10", allowanceAtoms: "10" },
+      "USDf/seller": { balanceAtoms: "0", allowanceAtoms: null },
+      "USDf/treasury": { balanceAtoms: "1", allowanceAtoms: null },
+    },
+  };
+  if (!success) before.walletEpochs.buyer.groupEpoch = "3";
+  const after = { ...structuredClone(before), blockNumber: "41", blockHash: hash(41) };
+  if (success) {
+    after.offer.state = "SETTLED";
+    after.positions["EURf/seller"] = { balanceAtoms: "20", allowanceAtoms: "0" };
+    after.positions["EURf/buyer"].balanceAtoms = "20";
+    after.positions["USDf/buyer"] = { balanceAtoms: "0", allowanceAtoms: "0" };
+    after.positions["USDf/seller"].balanceAtoms = "7";
+    after.positions["USDf/treasury"].balanceAtoms = "4";
+  }
+  const receipt = {
+    status: success ? "success" : "reverted", hash: hash(success ? 100 : 101),
+    blockHash: hash(41), blockNumber: "41", confirmations: "2", gasUsed: "40000", effectiveGasPriceWei: "9",
+    settledEvents: success ? 1 : 0,
+    legs: success ? [
+      { token: "EURf", from: "seller", to: "buyer", amountAtoms: "10", spendAllowance: true },
+      { token: "USDf", from: "buyer", to: "seller", amountAtoms: "7", spendAllowance: true },
+      { token: "USDf", from: "buyer", to: "treasury", amountAtoms: "3", spendAllowance: true },
+    ] : [],
+  };
+  const publicReceipt = { hash: receipt.hash, blockHash: receipt.blockHash, blockNumber: receipt.blockNumber, status: receipt.status };
+  const first = { state: "UNKNOWN", requestAlias: "test-1", hash: receipt.hash, nonce: "0" };
+  return {
+    id, origin: "fixture", before, after, receipt, terms, chain: { id: "31337", manifestHash: hash(7) },
+    clientOutcome: success ? "MINED_SUCCESS" : "MINED_REVERT", refresh: { first, reloaded: structuredClone(first), rpcSubmissions: 1 },
+    contextA: { alias: "a", leaseAlias: "one", wallet: "seller", publicAfter: structuredClone(after), publicReceipt: structuredClone(publicReceipt) },
+    contextB: { alias: "b", leaseAlias: "two", wallet: "buyer", publicAfter: structuredClone(after), publicReceipt: structuredClone(publicReceipt), foreignPrivateStatus: 404 },
+  };
+}
+
+test("requires real evidence even when a local settlement and revert balance", () => {
+  const report = verifyMatrix({ candidateSha, cases: [marketCase(true), marketCase(false)] });
+  assert.deepEqual(report.results, {
+    "I10-allowed": "awaiting", "I10-denied": "awaiting", "I20-settled": "local-or-incomplete", "I20-revoked": "local-or-incomplete",
+  });
+  assert.equal(report.realEvidenceComplete, false);
+});
+
+test("rejects a conflicting receipt in the second anonymous context and a reissued unknown", () => {
+  const receiptDrift = marketCase(true);
+  receiptDrift.contextB.publicReceipt.hash = hash(999);
+  assert.throws(() => verifyMatrix({ candidateSha, cases: [receiptDrift] }));
+  const replay = marketCase(true);
+  replay.refresh.rpcSubmissions = 2;
+  assert.throws(() => verifyMatrix({ candidateSha, cases: [replay] }));
+});
+
+test("rejects partial balance or allowance changes despite equal contexts", () => {
+  const partial = marketCase(false);
+  partial.after.positions["USDf/buyer"].allowanceAtoms = "9";
+  partial.contextA.publicAfter = structuredClone(partial.after);
+  partial.contextB.publicAfter = structuredClone(partial.after);
+  assert.throws(() => verifyMatrix({ candidateSha, cases: [partial] }), /USDf\/buyer/u);
+});
+
+test("keeps an I10 preflight-only refusal as incomplete real evidence", () => {
+  const fixture = marketCase(false);
+  fixture.id = "I10-denied";
+  fixture.clientOutcome = "PREFLIGHT_DENIED";
+  const entry = {
+    ...fixture, receipt: null, refresh: undefined,
+    transfer: { token: "EURf", from: "seller", to: "buyer", amountAtoms: "10", delegated: false },
+    contextA: { ...fixture.contextA, publicReceipt: null }, contextB: { ...fixture.contextB, publicReceipt: null },
+  };
+  assert.equal(verifyMatrix({ candidateSha, cases: [entry] }).results[fixture.id], "local-or-incomplete");
+});
