@@ -11,6 +11,7 @@ npm ci
 NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build
 mkdir -p .local
 node scripts/stage-web-runtime.mjs .local/railway-runtime
+node scripts/smoke-web-runtime.mjs .local/railway-runtime
 ```
 
 O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os avisos de licença, os links internos e o inventário. O commit final deve incluir os avisos revisados com a evidência Q10. Uma instalação completa de `node_modules` no serviço inclui componentes que o pacote standalone deixa de fora. Use o processo Node com o diretório de runtime como raiz e o comando `node apps/web/server.js`.
