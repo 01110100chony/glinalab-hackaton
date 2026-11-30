@@ -1,0 +1,10 @@
+{
+  "name": "@lapllace/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lapllace/contracts-api": "0.1.0",
+    "@lapllace/chain": "0.1.0"
+  }
+}

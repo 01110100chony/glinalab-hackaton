@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1",
+  "artifactStatus": "arithmetic-examples-only",
+  "notice": "Verifica somente a conta de concentração de fixtures; não simula as demais regras do produto.",
+  "cases": [
+    {
+      "id": "canonic_150_plus_30",
+      "supplyAtoms": "1000000000",
+      "buyerWalletBalancesAtoms": [
+        "100000000",
+        "50000000"
+      ],
+      "transferAtoms": "30000000",
+      "expectedAfterAtoms": "180000000",
+      "expectedConcentrationBps": "1800",
+      "expectedWithinV1Cap": true,
+      "expectedWithinV2Cap": false
+    },
+    {
+      "id": "equality_120_plus_30",
+      "supplyAtoms": "1000000000",
+      "buyerWalletBalancesAtoms": [
+        "100000000",
+        "20000000"
+      ],
+      "transferAtoms": "30000000",
+      "expectedAfterAtoms": "150000000",
+      "expectedConcentrationBps": "1500",
+      "expectedWithinV1Cap": true,
+      "expectedWithinV2Cap": true
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "1",
+  "artifactStatus": "planning-fixtures-only",
+  "notice": "Aritmética e temporalidade de exemplos fictícios. Nenhum teste de contrato, API, deploy ou usuário é demonstrado por este arquivo.",
+  "scenarios": [
+    {
+      "id": "favoravel",
+      "description": "Cenário sintético de planejamento; não resultado do produto.",
+      "inputs": {
+        "baseSymbol": "EURf",
+        "quoteSymbol": "USDf",
+        "baseDecimals": "6",
+        "quoteDecimals": "6",
+        "baseAmountAtoms": "30000000",
+        "referenceRateMicros": "1100000",
+        "bidRateMicros": "1078000",
+        "discountBps": "200",
+        "spreadBps": "100",
+        "earlyPenaltyBps": "100",
+        "primarySpreadBps": "100",
+        "redemptionSpreadBps": "200",
+        "redemptionEarlyPenaltyBps": "500",
+        "cycleStartsAt": "1795132800",
+        "cycleDurationSeconds": "2592000",
+        "proposalCreatedAt": "1795996800",
+        "requestedExpiresAt": "1796083200",
+        "offerExpiresAt": "1796169600"
+      },
+      "expected": {
+        "economicWindowEnd": "1797724800",
+        "effectiveExpiresAt": "1796083200",
+        "appliedPenaltyBps": "100",
+        "referenceQuoteAtoms": "33000000",
+        "grossQuoteAtoms": "32340000",
+        "spreadAtoms": "323400",
+        "penaltyAtoms": "323400",
+        "sellerNetAtoms": "31693200",
+        "treasuryAtoms": "646800",
+        "buyerTotalAtoms": "32340000",
+        "primaryQuoteAtoms": "33330000",
+        "redemptionQuoteAtoms": "30690000",
+        "buyerSavingsAgainstPrimaryAtoms": "990000",
+        "sellerGainAgainstRedemptionAtoms": "1003200"
+      }
+    },
+    {
+      "id": "desfavoravel_desagio_6pct",
+      "description": "Cenário sintético de planejamento; não resultado do produto.",
+      "inputs": {
+        "baseSymbol": "EURf",
+        "quoteSymbol": "USDf",
+        "baseDecimals": "6",
+        "quoteDecimals": "6",
+        "baseAmountAtoms": "30000000",
+        "referenceRateMicros": "1100000",
+        "bidRateMicros": "1034000",
+        "discountBps": "600",
+        "spreadBps": "100",
+        "earlyPenaltyBps": "100",
+        "primarySpreadBps": "100",
+        "redemptionSpreadBps": "200",
+        "redemptionEarlyPenaltyBps": "500",
+        "cycleStartsAt": "1795132800",
+        "cycleDurationSeconds": "2592000",
+        "proposalCreatedAt": "1795996800",
+        "requestedExpiresAt": "1796083200",
+        "offerExpiresAt": "1796169600"
+      },
+      "expected": {
+        "economicWindowEnd": "1797724800",
+        "effectiveExpiresAt": "1796083200",
+        "appliedPenaltyBps": "100",
+        "referenceQuoteAtoms": "33000000",
+        "grossQuoteAtoms": "31020000",
+        "spreadAtoms": "310200",
+        "penaltyAtoms": "310200",
+        "sellerNetAtoms": "30399600",
+        "treasuryAtoms": "620400",
+        "buyerTotalAtoms": "31020000",
+        "primaryQuoteAtoms": "33330000",
+        "redemptionQuoteAtoms": "30690000",
+        "buyerSavingsAgainstPrimaryAtoms": "2310000",
+        "sellerGainAgainstRedemptionAtoms": "-290400"
+      }
+    },
+    {
+      "id": "apos_maturidade",
+      "description": "Cenário sintético de planejamento; não resultado do produto.",
+      "inputs": {
+        "baseSymbol": "EURf",
+        "quoteSymbol": "USDf",
+        "baseDecimals": "6",
+        "quoteDecimals": "6",
+        "baseAmountAtoms": "30000000",
+        "referenceRateMicros": "1100000",
+        "bidRateMicros": "1078000",
+        "discountBps": "200",
+        "spreadBps": "100",
+        "earlyPenaltyBps": "100",
+        "primarySpreadBps": "100",
+        "redemptionSpreadBps": "200",
+        "redemptionEarlyPenaltyBps": "500",
+        "cycleStartsAt": "1795132800",
+        "cycleDurationSeconds": "2592000",
+        "proposalCreatedAt": "1797811200",
+        "requestedExpiresAt": "1797897600",
+        "offerExpiresAt": "1797984000"
+      },
+      "expected": {
+        "economicWindowEnd": "1797724800",
+        "effectiveExpiresAt": "1797897600",
+        "appliedPenaltyBps": "0",
+        "referenceQuoteAtoms": "33000000",
+        "grossQuoteAtoms": "32340000",
+        "spreadAtoms": "323400",
+        "penaltyAtoms": "0",
+        "sellerNetAtoms": "32016600",
+        "treasuryAtoms": "323400",
+        "buyerTotalAtoms": "32340000",
+        "primaryQuoteAtoms": "33330000",
+        "redemptionQuoteAtoms": "32340000",
+        "buyerSavingsAgainstPrimaryAtoms": "990000",
+        "sellerGainAgainstRedemptionAtoms": "-323400"
+      }
+    }
+  ],
+  "maturityBoundary": {
+    "economicWindowEnd": "1797724800",
+    "oldProposalCreatedAt": "1797724740",
+    "requestedExpiresAt": "1797728400",
+    "offerExpiresAt": "1797732000",
+    "expectedOldExpiresAt": "1797724800",
+    "beforeBoundary": {
+      "at": "1797724799",
+      "timeValidOnly": true
+    },
+    "atBoundary": {
+      "at": "1797724800",
+      "timeValidOnly": false
+    },
+    "newProposalAtBoundary": {
+      "createdAt": "1797724800",
+      "appliedPenaltyBps": "0",
+      "expectedExpiresAt": "1797728400"
+    }
+  }
+}

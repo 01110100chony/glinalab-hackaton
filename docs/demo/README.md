@@ -1,0 +1,1 @@
+A jornada de transferência e os casos de usabilidade entram em U10. Evidências ao vivo devem registrar rede, origem e resultado. O roteiro da entrega está no [pacote](../../LapLlace_Execucao_v2/07_PITCH_E_DEMO.md).

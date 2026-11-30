@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lapllace:schema:advisory:1",
+  "$defs": {
+    "semanticEvidence": {
+      "type": "object",
+      "properties": {
+        "clause_text": {
+          "type": "string"
+        },
+        "candidate_behavior": {
+          "type": "string"
+        },
+        "candidate_parameters": {
+          "type": "object"
+        },
+        "context": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "clause_text",
+        "candidate_behavior",
+        "candidate_parameters",
+        "context"
+      ],
+      "additionalProperties": false
+    },
+    "decisionRequest": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "lapllace-advisory-v1"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/semanticEvidence"
+        },
+        "candidate_policy_hash": {
+          "type": "string"
+        },
+        "question_set_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "request_id",
+        "input",
+        "candidate_policy_hash",
+        "question_set_version"
+      ],
+      "additionalProperties": false
+    },
+    "decisionResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "assessed",
+            "needs_review",
+            "refused",
+            "unavailable",
+            "disabled",
+            "invalid_response"
+          ]
+        },
+        "route": {
+          "enum": [
+            "no_flag",
+            "clarify",
+            "review_policy",
+            "out_of_scope",
+            "adversarial",
+            null
+          ]
+        },
+        "human_review_required": {
+          "const": true
+        },
+        "probabilities": {
+          "type": "object",
+          "properties": {
+            "no_flag": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "clarify": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "review_policy": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "out_of_scope": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "adversarial": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "provider_confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provenance": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "requested_model": {
+              "type": "string"
+            },
+            "returned_model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "deployment": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "question_set_version": {
+              "type": "string"
+            },
+            "input_hash": {
+              "type": "string"
+            },
+            "prompt_hash": {
+              "type": "string"
+            },
+            "source_mode": {
+              "type": "string",
+              "enum": [
+                "live",
+                "replay"
+              ]
+            },
+            "latency_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "observed_usage": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "required": [
+            "provider",
+            "requested_model",
+            "returned_model",
+            "model_version",
+            "deployment",
+            "question_set_version",
+            "input_hash",
+            "prompt_hash",
+            "source_mode",
+            "latency_ms",
+            "observed_usage"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "status",
+        "route",
+        "human_review_required",
+        "probabilities",
+        "provider_confidence",
+        "provenance"
+      ],
+      "additionalProperties": false
+    },
+    "caseSuggestion": {
+      "type": "object",
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "enum": [
+            "APPROVAL",
+            "LOCKUP",
+            "CONCENTRATION",
+            "JURISDICTION"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "review_question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "description",
+        "review_question"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

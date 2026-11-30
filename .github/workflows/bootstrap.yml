@@ -1,0 +1,56 @@
+name: Bootstrap checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.14.3"
+      - name: Install pinned npm
+        run: npm install --global npm@11.11.0
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run test:providers
+      - run: npm run fixtures:check
+      - run: npm run evals -- --split dev
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npx --no-install playwright test
+      - name: Install and verify Foundry v1.10.1
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/foundry_v1.10.1_linux_amd64.tar.gz"
+          curl --fail --location --silent --show-error "https://github.com/foundry-rs/foundry/releases/download/v1.10.1/foundry_v1.10.1_linux_amd64.tar.gz" -o "$archive"
+          awk -v archive="$archive" 'BEGIN { print "577ba5548f74748c7e75bd324a98084b8812b1a34001b5c9527c832975ad06bc  " archive }' | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/foundry-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/foundry-bin"
+          echo "$RUNNER_TEMP/foundry-bin" >> "$GITHUB_PATH"
+      - run: forge fmt --root contracts --check
+      - run: forge test --root contracts
+      - run: forge snapshot --root contracts --check
+  licenses:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm run licenses:check

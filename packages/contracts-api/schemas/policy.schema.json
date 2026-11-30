@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lapllace:schema:policy:1",
+  "title": "LapLlace PolicyConfig JSON v1",
+  "description": "Contrato de dados de planejamento. Inteiros ABI serializados como strings decimais. Limites uint64/uint16 e máscara sem jurisdição 0 exigem também validação semântica.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "eur",
+    "usd",
+    "pairsMask"
+  ],
+  "properties": {
+    "formatVersion": {
+      "type": "string",
+      "const": "1"
+    },
+    "eur": {
+      "$ref": "#/$defs/assetPolicy"
+    },
+    "usd": {
+      "$ref": "#/$defs/assetPolicy"
+    },
+    "pairsMask": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,4})$",
+      "description": "uint16 decimal <=65535; bit i=fromJurisdiction*4+toJurisdiction. Linha/coluna 0 devem ser zero. Mapeia allowedPairsMask na ABI."
+    }
+  },
+  "$defs": {
+    "assetPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capBps",
+        "lockDurationSeconds"
+      ],
+      "properties": {
+        "capBps": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,3}|10000)$",
+          "description": "1..10000 basis points; mapeia maxConcentrationBps na ABI."
+        },
+        "lockDurationSeconds": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "description": "uint64 decimal, 0..18446744073709551615 segundos; validação semântica obrigatória."
+        }
+      }
+    }
+  }
+}

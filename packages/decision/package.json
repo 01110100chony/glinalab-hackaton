@@ -1,0 +1,9 @@
+{
+  "name": "@lapllace/decision",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lapllace/contracts-api": "0.1.0"
+  }
+}

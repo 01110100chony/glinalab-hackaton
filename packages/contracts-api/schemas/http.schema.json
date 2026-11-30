@@ -1,0 +1,520 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lapllace:schema:http:1",
+  "$defs": {
+    "uint256": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 78
+    },
+    "positiveUint256": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 78
+    },
+    "uint64": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20
+    },
+    "hash32": {
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]{64}$",
+      "maxLength": 66
+    },
+    "policyRef": {
+      "type": "object",
+      "properties": {
+        "configHash": {
+          "$ref": "#/$defs/hash32"
+        },
+        "activationEpoch": {
+          "$ref": "#/$defs/uint64"
+        }
+      },
+      "required": [
+        "configHash",
+        "activationEpoch"
+      ],
+      "additionalProperties": false
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "blockNumber": {
+          "$ref": "#/$defs/uint64"
+        },
+        "blockHash": {
+          "$ref": "#/$defs/hash32"
+        },
+        "blockTimestamp": {
+          "$ref": "#/$defs/uint64"
+        },
+        "manifestHash": {
+          "$ref": "#/$defs/hash32"
+        }
+      },
+      "required": [
+        "blockNumber",
+        "blockHash",
+        "blockTimestamp",
+        "manifestHash"
+      ],
+      "additionalProperties": false
+    },
+    "demoSession": {
+      "type": "object",
+      "properties": {
+        "scenario": {
+          "type": "string",
+          "enum": [
+            "transfer"
+          ]
+        }
+      },
+      "required": [
+        "scenario"
+      ],
+      "additionalProperties": false
+    },
+    "demoAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "TRANSFER"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "asset": {
+                  "type": "string",
+                  "enum": [
+                    "EURf",
+                    "USDf"
+                  ]
+                },
+                "recipientRole": {
+                  "type": "string",
+                  "enum": [
+                    "approved",
+                    "not-approved",
+                    "blocked-jurisdiction",
+                    "concentration-target"
+                  ]
+                },
+                "amountAtoms": {
+                  "$ref": "#/$defs/positiveUint256"
+                }
+              },
+              "required": [
+                "asset",
+                "recipientRole",
+                "amountAtoms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "APPROVE_SPEND"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "asset": {
+                  "type": "string",
+                  "enum": [
+                    "EURf",
+                    "USDf"
+                  ]
+                },
+                "amountAtoms": {
+                  "$ref": "#/$defs/uint256"
+                }
+              },
+              "required": [
+                "asset",
+                "amountAtoms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "CREATE_OFFER"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "baseAmountAtoms": {
+                  "$ref": "#/$defs/positiveUint256"
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/uint64"
+                },
+                "expectedPolicy": {
+                  "$ref": "#/$defs/policyRef"
+                }
+              },
+              "required": [
+                "baseAmountAtoms",
+                "expiresAt",
+                "expectedPolicy"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "CREATE_PROPOSAL"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "$ref": "#/$defs/uint256"
+                },
+                "bidRateMicros": {
+                  "$ref": "#/$defs/positiveUint256"
+                },
+                "requestedExpiresAt": {
+                  "$ref": "#/$defs/uint64"
+                },
+                "expectedPolicy": {
+                  "$ref": "#/$defs/policyRef"
+                }
+              },
+              "required": [
+                "offerId",
+                "bidRateMicros",
+                "requestedExpiresAt",
+                "expectedPolicy"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "WITHDRAW_PROPOSAL"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "$ref": "#/$defs/uint256"
+                },
+                "proposalId": {
+                  "$ref": "#/$defs/uint256"
+                }
+              },
+              "required": [
+                "offerId",
+                "proposalId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "REJECT_PROPOSAL"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "$ref": "#/$defs/uint256"
+                },
+                "proposalId": {
+                  "$ref": "#/$defs/uint256"
+                }
+              },
+              "required": [
+                "offerId",
+                "proposalId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "CANCEL_OFFER"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "$ref": "#/$defs/uint256"
+                }
+              },
+              "required": [
+                "offerId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "ACCEPT_PROPOSAL"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "$ref": "#/$defs/uint256"
+                },
+                "proposalId": {
+                  "$ref": "#/$defs/uint256"
+                },
+                "expectedPolicy": {
+                  "$ref": "#/$defs/policyRef"
+                },
+                "expectedTermsHash": {
+                  "$ref": "#/$defs/hash32"
+                }
+              },
+              "required": [
+                "offerId",
+                "proposalId",
+                "expectedPolicy",
+                "expectedTermsHash"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "args"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "INVALID_INPUT",
+            "NOT_AUTHORIZED",
+            "PARTY_NOT_APPROVED",
+            "APPROVAL_EXPIRED",
+            "LOCKUP_ACTIVE",
+            "CONCENTRATION_LIMIT",
+            "JURISDICTION_BLOCKED",
+            "BALANCE_TOO_LOW",
+            "ALLOWANCE_TOO_LOW",
+            "POLICY_CHANGED",
+            "ELIGIBILITY_CHANGED",
+            "ECONOMIC_WINDOW_CHANGED",
+            "OFFER_TERMINAL",
+            "PROPOSAL_TERMINAL",
+            "SELF_REVIEW_FORBIDDEN",
+            "REVIEW_MISMATCH",
+            "IDEMPOTENCY_CONFLICT",
+            "SNAPSHOT_UNAVAILABLE",
+            "RPC_UNAVAILABLE",
+            "TX_STATUS_UNKNOWN"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "action",
+        "details",
+        "requestId",
+        "retryable"
+      ],
+      "additionalProperties": false
+    },
+    "transactionState": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "SIGNED",
+        "BROADCAST",
+        "MINED_SUCCESS",
+        "MINED_REVERT",
+        "UNKNOWN"
+      ]
+    },
+    "policyComparison": {
+      "type": "object",
+      "properties": {
+        "candidateConfig": {
+          "$ref": "urn:lapllace:schema:policy:1"
+        },
+        "offerProposalIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "offerId": {
+                "$ref": "#/$defs/uint256"
+              },
+              "proposalId": {
+                "$ref": "#/$defs/uint256"
+              }
+            },
+            "required": [
+              "offerId",
+              "proposalId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "snapshotBlockNumber": {
+          "$ref": "#/$defs/uint64"
+        }
+      },
+      "required": [
+        "candidateConfig",
+        "offerProposalIds",
+        "snapshotBlockNumber"
+      ],
+      "additionalProperties": false
+    },
+    "proposePolicy": {
+      "type": "object",
+      "properties": {
+        "candidateConfig": {
+          "$ref": "urn:lapllace:schema:policy:1"
+        },
+        "expectedBase": {
+          "$ref": "#/$defs/policyRef"
+        }
+      },
+      "required": [
+        "candidateConfig",
+        "expectedBase"
+      ],
+      "additionalProperties": false
+    },
+    "reviewPolicy": {
+      "type": "object",
+      "properties": {
+        "candidateId": {
+          "$ref": "#/$defs/uint256"
+        },
+        "reportHash": {
+          "$ref": "#/$defs/hash32"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/snapshot"
+        },
+        "expectedBase": {
+          "$ref": "#/$defs/policyRef"
+        }
+      },
+      "required": [
+        "candidateId",
+        "reportHash",
+        "snapshot",
+        "expectedBase"
+      ],
+      "additionalProperties": false
+    },
+    "activatePolicy": {
+      "type": "object",
+      "properties": {
+        "candidateId": {
+          "$ref": "#/$defs/uint256"
+        },
+        "reviewId": {
+          "$ref": "#/$defs/uint256"
+        },
+        "expectedActive": {
+          "$ref": "#/$defs/policyRef"
+        }
+      },
+      "required": [
+        "candidateId",
+        "reviewId",
+        "expectedActive"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

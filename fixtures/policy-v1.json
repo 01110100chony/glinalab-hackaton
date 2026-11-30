@@ -1,0 +1,12 @@
+{
+  "formatVersion": "1",
+  "eur": {
+    "capBps": "2500",
+    "lockDurationSeconds": "604800"
+  },
+  "usd": {
+    "capBps": "2500",
+    "lockDurationSeconds": "604800"
+  },
+  "pairsMask": "1632"
+}

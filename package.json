@@ -1,0 +1,41 @@
+{
+  "name": "lapllace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "contracts"
+  ],
+  "packageManager": "npm@11.11.0",
+  "engines": {
+    "node": "24.14.1",
+    "npm": "11.11.0"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace @lapllace/web",
+    "start": "npm run start --workspace @lapllace/web",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "next typegen apps/web && tsc --project tsconfig.json --noEmit",
+    "build": "npm run build --workspace @lapllace/web",
+    "test:unit": "node --test tests/unit/*.test.ts",
+    "test:providers": "node --test tests/providers/*.test.ts",
+    "test:api": "playwright test --project api",
+    "test:e2e": "playwright test --project e2e",
+    "test:a11y": "playwright test --project a11y",
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "fixtures:check": "node scripts/check-fixtures.mjs",
+    "evals": "node scripts/check-evals.mjs",
+    "chain:smoke": "node --env-file-if-exists=.env scripts/chain-smoke.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.12.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.4.6",
+    "typescript": "5.9.3"
+  }
+}
