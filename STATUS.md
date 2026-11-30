@@ -8,16 +8,16 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
-| S02 P0 | S00 | A5 | [preflights Sepolia](docs/evidence/s02-gas.md) de probe e registries; assinatura manual, recibos e [teste do volume remoto](infra/s02-sepolia.md) pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
+| S02 P0 | S00 | A5 | [preflights Sepolia](docs/evidence/s02-gas.md) de probe e registries; plano do slice G1 · `ctx_51e9d3424cb4`; assinatura manual, recibos e [teste do volume remoto](infra/s02-sepolia.md) pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
 | C10 P0 | S01 | A2 | integrado · `fb0f6d3`; formato e Foundry 15/15 na integração | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
 | C11 P0 | C10 | A2 | integrado · `30eb61a`; Foundry 27/27, formato e snapshot de gás verificados | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | integrado de `9f8ffad`; Foundry 65/65, incluindo 9 rotas, formato e snapshot aprovados | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
 | B10 P0 | S01/S02 | A3 | catálogo e reserva durável integrados de `fa6c7a6` e `49c5c45`; unit 12/12, build e API 3/3; pool real aguarda S02 e manifesto verificado | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
 | B11 P0 | C11/B10 | A3 | ABIs geradas em `ec40a35`; preflight local em execução · `ctx_362506c17288`; validação Sepolia depende de S02 e do manifesto | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
-| U10 P0 | S01 | A4 | commit `fb2d016` na branch de A4; revisão e handoff manual pendentes | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
-| I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
+| U10 P0 | S01 | A4 | integrado em `00452be`; build, lint e 10/10 Playwright; fixtures restritas a desenvolvimento e testes | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
+| I10 P0 | C12/B11/U10 | A1 | U10 e C12 integrados; aguarda API B11, tokens do cenário G1 e evidência Sepolia | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
 | C20 P0 | C11/S01 | A2 | integrado · origem `a828df2`; Foundry 38/38, incluindo MarketRace 11/11 | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
-| C21 P0 | C20 | A2 | integrado em `21b3abd`; Foundry 56/56; [criação local verificada](docs/evidence/s02-gas.md); investigação Glamsterdam · `ctx_db0e54dc1c96`; broadcast aguarda preflight no estado real | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
+| C21 P0 | C20 | A2 | integrado em `21b3abd`; Foundry 56/56; [teto RPC diagnosticado e estimativa comparada](docs/evidence/s02-gas.md#diagnóstico-glamsterdam-e-orçamento-revisado); Market sem broadcast até preflight em estado real | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
 | C22 P0 | C21 | A5 | integrado de `fb802b5`; Foundry 72/72, incluindo 7 de atomicidade, formato e snapshot passaram | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
 | B12 P0 | C21/B11 | A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
 | B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
@@ -47,7 +47,7 @@ Os paths e entregas detalhadas estão no plano 05 e nos prompts de `execucao/pro
 
 | Gate | Marco BRT | Estado e critério |
 |---|---|---|
-| G0 | Bootstrap | Build e probe local, confirmação de rede por RPC. Abertos faucet, deploy mínimo e host persistente (S02), CI hospedada e investigação da distribuição LGPL (Q10), além de revisão. |
+| G0 | Bootstrap | Build, probe local, saldo e preflights Sepolia observados. S02 aguarda assinatura/recibos e teste de persistência no Railway. Q10 aguarda aceite de licenças e do artefato final. |
 | G1 | 30/11 20h | I10 pendente. Regras on-chain, transfer e transferFrom, agregação por grupo e UI anônima em testnet. Suspender IA e ensaio se falhar. |
 | G2 | 01/12 20h | I20 pendente. Oferta, proposta, aceite integral, preço, evidência e rollback. Suspender diferenciais se falhar. |
 | G3 | 02/12 16h | Ensaio ativo/candidato no mesmo snapshot e avaliador. Cortar ensaio avançado se falhar. |
