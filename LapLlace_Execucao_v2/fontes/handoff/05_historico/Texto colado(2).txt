@@ -1,0 +1,637 @@
+Análise estratégica — HackLab Glina 2026
+Existe uma diferença importante entre escolher o desafio tecnicamente mais difícil e escolher aquele com maior potencial de conquistar o 1º lugar geral.
+
+Pelo seu portfólio, você tem um perfil que favorece projetos de infraestrutura, engenharia de sistemas, finanças quantitativas, processamento de dados e confiabilidade. Eu procuraria aproveitar isso para construir algo que a Glina pudesse enxergar como um futuro componente da sua própria infraestrutura financeira, e não apenas como uma demonstração para o hackathon.
+1. Antes de tudo: garanta os 10 pontos extras
+Encontrei uma informação importante no site oficial da competição.
+Premiação do primeiro lugarR$ 15.000
+
+Bônus pelo check-in na abertura+10 pontos
+
+
+
+Abertura oficial — 27/11, às 19h
+Ao menos um integrante do time deve fazer o check-in durante a live.
+
+Acessar live de abertura 
+Os critérios oficiais de avaliação são:
+Critério	Pontuação
+Impacto	20
+Criatividade	20
+Validação	20
+Relevância	20
+Apresentação	20
+Bônus de check-in	10
+Total possível	110
+
+O desenvolvimento começa em 28 de novembro, às 9h, e termina em 4 de dezembro, às 23h59. A entrega inclui repositório público, demonstração acessível, evidências dos testes e vídeo de até três minutos. 
+Hacklab Glina+1
+
+
+Um detalhe decisivo: complexidade técnica não é um critério isolado de pontuação. Ela precisa se converter em inovação, impacto e evidências verificáveis.
+2. Minha recomendação: qual desafio escolher?
+
+
+
+
+
+
+
+
+
+
+Minha primeira escolha
+06 — Cartório digital
+Maior equilíbrio entre inovação, aderência à Glina, profundidade técnica e potencial de apresentação.
+
+
+
+
+
+
+
+
+
+
+
+
+
+09 — Transferência que só passa se puder
+Melhor desafio para explorar sua experiência em engenharia de sistemas e finanças quantitativas.
+
+
+
+
+
+
+
+
+
+
+
+
+08 — Do Pix à cota em 60 segundos
+Excelente potencial comercial e demonstrativo, mas com maior risco de integração.
+
+
+Se eu estivesse competindo com seu repertório técnico, escolheria o desafio 6 e desenvolveria uma infraestrutura programável de sucessão patrimonial internacional.
+
+Não faria simplesmente um cartório digital com cadastro de beneficiários. Faria um motor de execução sucessória verificável, com regras configuráveis por jurisdição, simulação de cenários, autorização humana e auditoria criptográfica.
+3. Análise do seu perfil de desenvolvimento
+Além do GitHub, consultei seu portfólio pessoal e os principais projetos publicados.
+Seu projeto	Competência demonstrada	Desafios relacionados
+HelixSig	Rust, concorrência, invariantes, tratamento de falhas	6, 8, 9, 10
+M2C Binary Engine	Infraestrutura, recuperação, processamento determinístico, criptografia	5, 6, 8, 9
+DeltaBound	Simulação financeira, decisões auditáveis, análise de risco	2, 3, 6, 9
+Quant AI Itaú	IA aplicada a finanças quantitativas	3, 7, 9
+Ligas em Ação	Compliance de portfólio, otimização, stress testing	3, 6, 9
+Iuris / Pragmaxis	Software jurídico e fluxos operacionais	4, 6, 7
+NexTM e JabotiOS	Produtos completos, interfaces e gestão operacional	3, 4, 6, 8
+
+Fontes: seu portfólio e repositórios públicos. 
+Software & Systems+5
+
+
+O padrão que identifico nos seus projetos é bastante específico:
+- Engenharia de sistemas com preocupação com corretude, não apenas funcionamento aparente.
+- Processamento determinístico e validação independente.
+- Interesse por infraestrutura financeira.
+- Simulação de cenários e análise de risco.
+- Capacidade de transformar sistemas complexos em produtos utilizáveis.
+- Preocupação com rastreabilidade e evidência técnica.
+Seu diferencial competitivo não é simplesmente saber fazer uma aplicação com IA. É conseguir construir um sistema complexo e demonstrar por que ele funciona, inclusive quando algo dá errado.
+
+Isso favorece especialmente os desafios 6 e 9.
+
+Não encontrei, entretanto, evidência tão clara de experiência anterior com Solidity e contratos inteligentes quanto encontrei de experiência em Rust, Python, TypeScript e engenharia de sistemas. Esse é um fator relevante na escolha.
+
+4. O que a Glina realmente pretende com esse hackathon?
+Essa é provavelmente a parte mais importante da análise.
+
+A Glina se posiciona publicamente como uma fornecedora de infraestrutura tecnológica para estruturação patrimonial internacional. Seu modelo atende gestoras, corretoras, family offices e outros participantes regulados, oferecendo integração via APIs e soluções white-label. 
+LinkedIn
+
+
+A própria fundadora, Michelle Veronesi, declarou a respeito do hackathon:
+Não buscamos ideias bonitas. Buscamos soluções que funcionem no mundo real. 
+Michelle Veronesi
+
+
+Minha interpretação é que existe uma oportunidade de mostrar soluções que possam, futuramente, integrar uma infraestrutura maior de serviços financeiros.
+O ecossistema que os dez desafios sugerem
+Interpretação estratégica dos enunciados, não um roadmap interno confirmado da Glina.
+Os dez desafios parecem representar diferentes partes do ciclo de vida de um ativo financeiro internacional.
+
+Os desafios 1, 2 e 3 melhoram a experiência do produto. Os desafios 6, 8 e 9 têm potencial para ampliar as capacidades do próprio produto financeiro.
+
+Há outro sinal importante: a experiência profissional da fundadora está associada à preservação patrimonial e ao planejamento sucessório. Isso aparece publicamente, inclusive em uma recomendação de um investidor da Glina. 
+LinkedIn
+
+
+E o próprio enunciado do desafio 6 destaca a sucessão como uma motivação central para o investimento patrimonial internacional.
+
+É essa convergência que me faz colocar o desafio 6 acima dos demais.
+
+5. Ranking completo dos dez desafios
+Elaborei uma matriz considerando aderência ao seu repertório, impacto para a Glina, possibilidade de diferenciação e viabilidade de uma entrega competitiva em sete dias.
+
+As notas são estimativas estratégicas minhas, não notas oficiais nem probabilidades estatísticas de vitória.
+Potencial competitivo por desafio
+
+GeralSeu perfilInovaçãoExecução
+
+1º
+06 · Cartório digital
+
+9,46
+
+
+
+
+2º
+09 · Transferências reguladas
+
+9,11
+
+
+
+
+3º
+08 · Do Pix à cota
+
+8,76
+
+
+
+
+4º
+03 · Extrato inteligente
+
+8,67
+
+
+
+
+5º
+04 · Onboarding
+
+8,52
+
+
+
+
+6º
+10 · Segurança e antifraude
+
+8,40
+
+
+
+
+7º
+07 · Compliance em português
+
+8,32
+
+
+
+
+8º
+05 · Verifique sua cota
+
+8,12
+
+
+
+
+9º
+02 · Quanto vira em dólar
+
+8,03
+
+
+
+
+10º
+01 · Educação financeira
+
+7,56
+
+
+
+
+Pesos atuais: perfil 25%, impacto 30%, inovação 25% e execução 20%.
+Matriz comparativa
+Desafio	Impacto empresarial	Diferenciação	Risco de execução
+06 — Cartório digital	Muito alto	Muito alta	Médio-alto
+09 — Transferências	Muito alto	Muito alta	Alto
+08 — Pix à cota	Muito alto	Alta	Muito alto
+03 — Extrato	Alto	Média	Baixo
+04 — Onboarding	Muito alto	Média-alta	Médio
+10 — Segurança	Muito alto	Alta	Alto
+07 — Compliance	Alto	Média	Baixo-médio
+05 — Verificar cota	Alto	Média	Médio
+02 — Conversão	Alto	Baixa	Baixo
+01 — Educação	Alto	Média	Baixo
+
+Os desafios 2 e 7 também têm kits iniciais bastante estruturados, que consultei: parâmetros financeiros e documentos KYC no desafio 2; documentos versionados e perguntas com gabarito no desafio 7. Isso facilita a execução, mas também diminui a barreira inicial para os outros concorrentes.
+Por que não escolher o desafio 7?
+Você provavelmente conseguiria produzir um excelente assistente RAG de compliance. Entretanto, minha hipótese é que muitos participantes optem por soluções com chatbots, embeddings e agentes de IA, dada a acessibilidade dessas ferramentas.
+
+Para se destacar, seria necessário entregar algo muito superior a um chatbot com citações.
+
+O mesmo esforço aplicado a uma infraestrutura financeira menos convencional pode gerar um diferencial competitivo maior.
+
+6. Proposta de solução para disputar o primeiro lugar
+PROJETO PROPOSTO · DESAFIO 06HEREDITAS
+Programmable Wealth Succession Infrastructure
+Infraestrutura de sucessão patrimonial internacional com execução condicionada por regras, evidências verificáveis e supervisão humana.
+Policy as Code
+Rust
+Blockchain
+WealthTech
+Auditability
+
+
+O conceito
+Imagine uma pessoa que possui patrimônio tokenizado no exterior. Ela falece e deixa dois beneficiários, residentes em jurisdições diferentes.
+
+Um dos beneficiários é menor de idade. O outro desconhecia a existência do investimento. Uma das jurisdições exige revisão jurídica adicional.
+
+Como garantir que o patrimônio chegue à pessoa correta, respeitando as regras aplicáveis, sem permitir que uma transferência indevida seja executada?
+
+A proposta é criar uma infraestrutura que transforme regras sucessórias definidas e aprovadas por humanos em fluxos de decisão executáveis, verificáveis e auditáveis.
+
+Não seria um testamento em blockchain. Não seria um chatbot jurídico. Não seria um mecanismo que transfere patrimônio automaticamente quando alguém deixa de acessar uma conta.
+
+Seria uma camada de orquestração entre pessoas, documentos, regras, instituições e ativos tokenizados.
+Os seis módulos do HEREDITAS
+
+01. Succession Policy Engine
+
+Motor determinístico de regras versionadas por jurisdição. Produz decisões justificadas e identifica documentos, confirmações e autorizações pendentes.
+
+
+
+
+02. Beneficiary Registry
+
+Cadastro de beneficiários, percentuais, instruções, histórico de alterações, guardiões e revogações.
+
+
+
+
+03. Evidence & Trust Layer
+
+Validação de evidências simuladas, confirmação por pessoas distintas, segregação de funções, período de contestação e aprovação humana.
+
+
+
+
+04. Succession Digital Twin
+
+Simulador de cenários sucessórios. O titular consegue antecipar impedimentos, mudanças nas instruções e diferenças entre jurisdições antes de um evento real.
+
+
+
+
+05. Verified Execution
+
+Execução condicionada a uma autorização verificável, com proteção contra duplicidade e revalidação das condições antes da movimentação.
+
+
+
+
+06. Audit & Explainability
+
+Registro de quem fez cada ação, qual versão de regra foi aplicada, quais evidências sustentaram a decisão e o que foi executado.
+
+
+
+Esses módulos expandem diretamente o que é solicitado no guia do desafio 6: estados explícitos, regras de múltiplas jurisdições, confirmações independentes, auditoria, revogação e execução consistente. 06-guia.md
+
+
+7. Onde estaria a verdadeira inovação?
+Já existem soluções de herança digital, como a Casa, que oferece mecanismos de recuperação e acesso a ativos criptográficos por beneficiários. Também existem padrões de tokens regulados, como ERC-3643. 
+Wealth Security Protocol+2
+
+
+Portanto, simplesmente registrar herdeiros em blockchain não seria uma inovação inédita.
+
+Eu concentraria a diferenciação em três elementos.
+7.1. Digital Twin sucessório
+Uma espécie de gêmeo digital da estrutura patrimonial para simular possíveis eventos e identificar antecipadamente obstáculos.
+
+Experimente este exemplo conceitual:
+HEREDITAS · Succession Simulator
+Cenário interativo com regras inteiramente fictícias
+
+
+Patrimônio simuladoUS$ 100.000,00
+
+
+
+Beneficiário A · 60%Beneficiário B · 40%
+
+Jurisdição do beneficiário analisado
+País APaís B
+
+Confirmações de guardiões
+2 de 3
+
+
+[x] Beneficiário menor de idade
+[x] Documentação conferida
+[ ] Revisão especializada concluída
+[x] Prazo de contestação encerrado
+[ ] Existe contestação ativa
+
+Decisão do motor
+
+Pendente
+
+Beneficiário menor: revisão especializada obrigatória
+
+Jurisdição B exige aprovação adicional
+
+Política avaliada: B-SUCCESSION v1.0Valor analisado: US$ 40.000,00Movimentação executada: nenhuma
+
+Esse recurso transforma a sucessão de um processo apenas reativo em uma ferramenta de planejamento patrimonial preventivo.
+
+Ele aproveita diretamente o tipo de trabalho que você já desenvolveu com o DeltaBound.
+7.2. Policy as Code para múltiplas jurisdições
+Em vez de escrever um conjunto de condicionais fixas no backend, você cria regras declarativas versionadas.
+
+Exemplo:
+jurisdiction: COUNTRY_B
+policy_version: "1.0"
+fictional: true
+
+succession:
+  independent_guardians: 2
+  contestation_days: 30
+  human_review_required: true
+
+  minor_beneficiary:
+    direct_transfer: false
+    specialist_review: true
+
+  execution:
+    active_dispute: deny
+    missing_documents: pending
+    revalidate_before_execution: true
+
+
+Uma nova jurisdição poderia ser incorporada por configuração, dentro dos tipos de regras suportados pelo motor, sem modificar seu código central.
+
+O diferencial seria demonstrar:
+- Qual regra produziu uma decisão.
+- Quais evidências foram utilizadas.
+- O que aconteceria sob outra jurisdição.
+- O que mudou entre duas versões de uma política.
+- Por que determinada operação não pode ser executada.
+A IA, se utilizada, ficaria responsável por explicar a decisão e resumir evidências. Nunca por determinar sozinha a autorização da transferência.
+7.3. Proof-carrying execution
+Cada execução sucessória seria acompanhada por um pacote verificável de evidências e autorizações.
+
+Ele vincularia a versão da política, o identificador do processo, os compromissos criptográficos das evidências, a decisão aprovada, a quantidade autorizada e a transação correspondente.
+
+O contrato de demonstração validaria uma autorização assinada, vinculada à operação e com proteção contra reutilização.
+
+Isso não prova que uma decisão é juridicamente correta, mas permite verificar que a execução corresponde à decisão registrada e autorizada.
+
+É uma aplicação de blockchain com uma justificativa técnica concreta, em vez de blockchain simplesmente como argumento de marketing.
+
+8. Arquitetura técnica recomendada
+Arquitetura proposta, ainda não implementada. Documentos pessoais ficam fora da blockchain.
+Camada	Tecnologia sugerida
+Front-end	Next.js, TypeScript, Tailwind
+Motor de regras	Rust, Serde
+API do motor	Axum
+Persistência	PostgreSQL / Supabase
+Regras declarativas	YAML ou JSON
+Contrato	Solidity, OpenZeppelin com licença compatível
+Rede	Testnet EVM
+Testes de propriedades	Proptest
+Testes de contratos	Foundry
+CI/CD	GitHub Actions
+IA opcional	Explicações condicionadas à decisão do motor
+
+Eu evitaria Kubernetes, microserviços excessivos, criptografia pós-quântica e provas de conhecimento zero nesta primeira versão.
+
+Você já tem repertório para explorar essas tecnologias, mas elas não são necessárias para demonstrar a proposta central em sete dias.
+9. O que demonstraria a superioridade técnica?
+Uma das melhores maneiras de diferenciar seu projeto é transformar requisitos de negócio em invariantes testáveis.
+Invariante	Evidência
+Beneficiários não podem receber mais de 100% da posição	Property-based testing
+Uma pessoa não pode confirmar duas vezes	Teste de identidade e concorrência
+Caso contestado não pode ser executado	Teste de máquina de estados
+Revisão obrigatória não pode ser ignorada	Teste de autorização
+Uma autorização não pode liquidar duas operações	Teste de idempotência e replay
+Uma instrução revogada não pode ser executada	Teste de versionamento
+Transferência não pode exceder a posição	Teste de conservação de saldo
+Alteração indevida no histórico deve ser detectável	Verificação criptográfica
+
+Você poderia criar um painel de evidências de engenharia, como já faz no HelixSig e no M2C.
+
+A banca não precisaria acreditar quando você disser que o sistema é confiável. Poderia abrir a demonstração, tentar um caso proibido e observar o bloqueio.
+
+Isso tem um valor considerável para o critério de validação.
+
+10. E se escolhermos o desafio 9?
+Minha segunda proposta seria:
+PROJETO ALTERNATIVO · DESAFIO 09AEGIS
+Programmable Compliance & Liquidity Engine
+Motor de compliance transacional e liquidez para ativos tokenizados regulados, com regras configuráveis, liquidação atômica, simulação econômica e atestações de cobertura.
+
+Esse talvez seja o projeto mais alinhado com sua identidade puramente técnica.
+
+A inovação não estaria apenas no contrato ERC-20 com restrições, porque o ERC-3643 e plataformas como Tokeny já oferecem mecanismos de elegibilidade, regras transacionais e mercados secundários. 
+Tokeny - Documentation+2
+
+
+Seu diferencial seria combinar essa infraestrutura com:
+- Motor de simulação econômica do mercado secundário de moedas fictícias.
+- Stress testing de liquidez e descasamento de lastro.
+- Simulação de deságio, spread e penalidades.
+- Pré-validação de transferências com explicação determinística.
+- Invariantes de segurança e fuzzing.
+- Atestações de custódia simulada e bloqueio de novas emissões em caso de insuficiência.
+Isso combina HelixSig, DeltaBound, Quant AI Itaú e Ligas em Ação em um único projeto.
+AEGIS · Monitor de cobertura
+Exemplo conceitual com moeda tokenizada e custodiante fictícios.Reservas simuladas$100,000
+
+Tokens emitidos100.000
+
+
+Alterar posição do custodiante
+
+Quantidade de tokens emitidos
+
+
+Índice de cobertura100,0%
+
+Emissão permitida
+
+
+
+Cobertura suficiente segundo a política fictícia e os valores informados.
+Uma atestação de custodiante não constitui, sozinha, uma auditoria independente de reservas reais.
+O guia do desafio 9 exige exatamente essa preocupação com regras não contornáveis, concorrência, revalidação no momento da liquidação e conservação de saldos. 09-guia.md
+
+
+Um detalhe técnico e jurídico importante: o código atual do protocolo T-REX utiliza licença GPL-3.0, enquanto o edital da competição restringe o emprego de componentes copyleft. Você pode estudar o padrão, mas deve verificar cuidadosamente as licenças antes de reutilizar implementações. 
+T-REX Network+1
+
+HEREDITAS versus AEGIS
+Aspecto	HEREDITAS — D6	AEGIS — D9
+Engenharia de sistemas	Excelente	Excelente
+Finanças quantitativas	Alta	Excelente
+Profundidade Web3	Alta	Muito alta
+Originalidade da proposta	Muito alta	Alta
+Narrativa humana	Muito forte	Moderada
+Aderência patrimonial à Glina	Muito alta	Muito alta
+Facilidade de demonstrar	Alta	Média
+Risco de entrega incompleta	Médio-alto	Alto
+Minha escolha para o Top 1	Primeira	Segunda
+
+Se você tiver um integrante experiente em Solidity e contratos financeiros, o desafio 9 se torna ainda mais competitivo e pode superar o 6.
+
+11. Como construir o HEREDITAS em sete dias
+Considerando uma equipe pequena, possivelmente trabalhando sozinho, eu organizaria o desenvolvimento assim:
+28/11
+
+
+Domínio e arquitetura
+
+Modelar duas famílias, jurisdições, estados, regras, invariantes e cenários fictícios.
+
+
+29/11
+
+
+Motor determinístico
+
+Implementar avaliação de políticas, máquina de estados e testes das transições.
+
+
+30/11
+
+
+Produto funcional
+
+Construir os fluxos de titular, beneficiário e analista, com persistência e controle de acesso.
+
+
+01/12
+
+
+Diferencial de inovação
+
+Implementar o simulador sucessório, comparação de políticas e explicação das decisões.
+
+
+02/12
+
+
+Execução verificável
+
+Integrar testnet, autorização, portabilidade, resgate, auditoria e tratamento de falhas.
+
+
+03/12
+
+
+Validação
+
+Testes automatizados, testes com usuários, correções e publicação das evidências.
+
+
+04/12
+
+Apresentação e submissão
+
+Finalizar pitch, README, documentação e testar a demonstração em navegador anônimo.
+
+
+
+O núcleo obrigatório precisa estar funcionando antes de investir nos recursos avançados. O nível difícil também prevê integração com o mercado secundário do desafio 9; eu planejaria uma integração mínima e funcional com esse mecanismo, sem tentar desenvolver dois projetos completos.
+Metas de validação
+Indicador	Meta proposta
+Cenários sucessórios fictícios	2 famílias completas
+Jurisdições configuráveis	Pelo menos 2
+Testes de regras proibitivas	Todos os casos previstos bloqueados
+Execuções duplicadas	Zero nos testes realizados
+Avaliação de usabilidade	5 a 10 pessoas
+Compreensão das pendências	Pelo menos 80% dos participantes
+Revisão especializada	1 profissional jurídico, se possível
+Demonstração pública	Sem cadastro ou instalação
+
+São metas a perseguir, não resultados que você deve declarar antes de medir.
+
+12. Como apresentar para ganhar
+O pitch de três minutos deveria começar com uma história humana, e não com a arquitetura.
+Uma pessoa passa décadas construindo patrimônio para proteger sua família. Mas, quando ela falece, a família pode nem saber que aquele patrimônio existe, como acessá-lo ou quais regras precisa cumprir.
+
+A tokenização permite movimentar ativos em segundos. O problema é garantir que eles sejam movimentados para a pessoa certa, no momento certo e sob as condições certas.
+
+Foi para resolver isso que criamos o HEREDITAS.
+
+Então você demonstra:
+Tempo	Demonstração
+0:00–0:25	Problema da sucessão internacional
+0:25–0:50	Titular configura beneficiários e simula cenários
+0:50–1:20	Beneficiário solicita acesso à posição
+1:20–1:50	Motor identifica impedimento e bloqueia execução
+1:50–2:15	Analista resolve a pendência e autoriza
+2:15–2:40	Execução verificável e evidências de testes
+2:40–3:00	Impacto e possibilidade de integração B2B
+
+O momento mais impactante não seria mostrar a transferência bem-sucedida.
+
+Seria mostrar uma transferência que parece possível, mas que o sistema impede corretamente, explica o motivo e oferece um caminho seguro para resolução.
+
+13. Atenção: encontrei uma questão importante sobre propriedade intelectual
+O edital revisado em 27 de novembro contém condições particularmente relevantes para você, considerando que já desenvolve produtos próprios e participa de outros programas de inovação.
+
+Segundo os itens 13.1 a 13.8:
+- As três equipes premiadas cedem os direitos patrimoniais e de propriedade intelectual da solução à Glina, nos termos do edital.
+- As equipes não premiadas concedem uma licença não exclusiva, gratuita e por prazo indeterminado, mantendo a titularidade.
+- Há restrições à publicação posterior e à submissão da solução cedida em outros concursos.
+- Componentes de terceiros precisam ter licenças compatíveis. 
+  Hacklab Glina+1
+Também encontrei dois pontos eliminatórios: nota inferior a 12 em validação ou relevância e descumprimento do checklist obrigatório. A demonstração precisa funcionar diretamente pelo navegador, sem exigir que o jurado crie conta, instale uma carteira ou configure o ambiente.
+
+Leia especialmente as páginas 4, 5, 6 e 13 do edital oficial revisado.
+
+Minha recomendação é criar um repositório completamente independente para o hackathon, evitando incorporar código proprietário de seus outros projetos.
+
+Veredito final
+Minha ordem de escolha
+01
+Desafio 6 — HEREDITAS
+Melhor equilíbrio para disputar o primeiro lugar geral.
+
+
+02
+Desafio 9 — AEGIS
+Melhor exploração do seu potencial em engenharia financeira e de sistemas.
+
+
+03
+Desafio 8 — Pix à cota
+Melhor demonstração de uma jornada comercial completa.
+
+
+04
+Desafio 3 — Extrato inteligente
+Alternativa de menor risco para uma entrega individual bem acabada.
+
+
+Minha análise é baseada nos dez enunciados, nos guias e kits enviados, nos repositórios públicos que consegui consultar, no seu portfólio, no edital e no posicionamento público da Glina. Não tive acesso ao roadmap interno da empresa, à distribuição dos concorrentes por desafio nem à composição da sua equipe. Portanto, o ranking é uma avaliação estratégica, não uma previsão garantida da competição.
+
+Eu apostaria no HEREDITAS.
+
+Ele reúne engenharia de sistemas, finanças, direito, segurança, experiência do usuário e infraestrutura patrimonial. Permite que você utilize praticamente todo o repertório que construiu até agora para resolver um problema diretamente relacionado ao negócio da organizadora.
+
+E, principalmente, permite apresentar não apenas um software para o hackathon, mas um protótipo de uma nova capacidade de produto para uma WealthTech internacional.
