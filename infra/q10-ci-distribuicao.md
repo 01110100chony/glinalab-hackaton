@@ -77,3 +77,13 @@ No ambiente de A1, o mesmo build iniciou com Node 24.14.1 e `next start --hostna
 O [run 46363336382](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46363336382) para `12d1e34` concluiu com `offline` aprovado e `licenses` reprovado na etapa `npm run licenses:check`.
 
 A1 precisa escolher a forma final de empacotamento, tratar a dependência vendorizada MPL-2.0, verificar o funcionamento sem baixar componentes no start, revisar os notices e repetir o inventário e o smoke no alvo autorizado. O candidato foi montado somente em Windows local e a entrega segue sem host identificado. O gate de licenças segue bloqueante, com as 14 entradas do lockfile já registradas. S02 e C11 são independentes desta entrega.
+
+## Candidato standalone após provisionamento
+
+A1 verificou no Railway a instância existente em `production`, deploy anterior de `12d1e34` e volume de 500 MB em `/data`. A persistência dentro do contêiner requer acesso ao shell do serviço. A leitura de status não fez redeploy.
+
+`LAPLACE_BUILD_STANDALONE=1 npm run build` gerou a árvore rastreada pelo Next. A extração com `node scripts/stage-web-runtime.mjs <diretório-novo>` copia os assets, exclui os pacotes/arquivos identificados de sharp e OG, reúne textos de licença disponíveis no ambiente de build e emite inventário. Em Windows x64, o inventário registrou 65 manifests e zero binários nativos/WASM. Sete manifests exigem revisão de licença ou atribuição. O SHA-256 do inventário é `ef478122faf7b94c670762dabed90d17a93de9ff1dcc56272730b449240f6449`.
+
+O smoke da extração, com Node 24.14.1 e SQLite descartável, retornou 200 em `/`, `/api/health` e um chunk estático. `POST /api/demo-sessions` retornou 201 com fonte `synthetic` e criou o banco isolado. Os logs da inicialização não registraram download de SWC. O teste cobre os arquivos da extração Windows e não comprova persistência no Railway, conformidade dos sete manifests, runtime Linux ou transferência real.
+
+O gate atual de licenças segue bloqueante. A entrega exige revisar os avisos pendentes, validar a árvore standalone Linux do commit exato, com os assets de U10 quando integrado, e repetir o smoke no host.

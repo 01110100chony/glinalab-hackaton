@@ -6,9 +6,9 @@ Base desta rodada `fe32a056ea21fa0751bf5ebc30b8dafb3a4be3ee`, incorporada à bra
 |---|---|
 | RPC Sepolia | O smoke de S00 leu chain ID 11155111 e bloco 12241130, hash `0xdbc9e4ccb0054d4246ee220848f060e2043ffeb2cad2c379811b39d766fb34dc`, via PublicNode. [Evidência local](../docs/evidence/bootstrap-local.md) |
 | Conta autorizada e faucet | A1 confirmou saldo de 0,2325 SepETH no endereço público `0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2` e chain ID 11155111. O keystore cifrado segue com o proprietário. A origem do faucet ainda deve constar no registro de A1. |
-| Deploy e manifesto | Procedimento e verificador preparados. O envio aguarda a estimativa de A2 e a assinatura e transmissão pelo proprietário. |
+| Deploy e manifesto | Procedimento e verificador preparados. A2 entregou a [estimativa do probe e dos contratos disponíveis](../docs/evidence/s02-gas.md). O envio depende da conferência dos limites no plano atualizado e da assinatura e transmissão pelo proprietário. |
 | Smoke com endereço | Skipped. Depende do endereço do deploy confirmado. |
-| Host Node com SQLite | Railway informado por A1, projeto `bountiful-exploration`, ambiente `production`, serviço `glinalab-hackaton`, Trial verificado, 2 vCPU, 512 MB RAM, volume em `/data`. O probe passou em dois processos locais. A validação remota aguarda A1 publicar a aplicação e disponibilizar acesso ao serviço em execução. |
+| Host Node com SQLite | A1 confirmou pela CLI o serviço `glinalab-hackaton` em `production` e o volume de 500 MB em `/data`. O probe passou em dois processos locais. O ensaio no contêiner existente aguarda acesso SSH. |
 
 ## Ensaio local de deploy e persistência
 

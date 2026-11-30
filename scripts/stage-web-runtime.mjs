@@ -1,0 +1,98 @@
+import { cp, mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = fileURLToPath(new URL("../", import.meta.url));
+const app = join(repo, "apps/web");
+const standalone = join(app, ".next/standalone");
+const excludedPackages = /(?:^|\/)node_modules\/(?:sharp|@img\/sharp[^/]*|next\/dist\/compiled\/@vercel\/og)(?:\/|$)/u;
+const copyleft = /\b(?:A?GPL|LGPL|SSPL|MPL|EUPL|CC-BY-SA)-/u;
+const noticeName = /^(?:licen[cs]e|notice|copying|copyright)(?:[._-]|$)/iu;
+
+function portable(path) {
+  return path.split(sep).join("/");
+}
+
+function outside(root, path) {
+  const name = relative(root, path);
+  return isAbsolute(name) || name === ".." || name.startsWith(`..${sep}`);
+}
+
+if (process.argv.length !== 3) {
+  throw new Error("Uso: node scripts/stage-web-runtime.mjs <diretório novo>");
+}
+const destination = resolve(process.argv[2]);
+if (!outside(standalone, destination)) throw new Error("Escolha um destino fora do build.");
+await stat(join(standalone, "apps/web/server.js"));
+await stat(join(app, ".next/static"));
+await mkdir(destination);
+
+await cp(standalone, destination, {
+  recursive: true,
+  verbatimSymlinks: true,
+  filter: (path) => {
+    const name = portable(relative(standalone, path));
+    return !excludedPackages.test(name)
+      && !name.split("/").some((part) => part === ".env" || part.startsWith(".env."))
+      && !name.endsWith(".map");
+  },
+});
+
+await cp(join(app, ".next/static"), join(destination, "apps/web/.next/static"), {
+  recursive: true,
+  filter: (path) => !path.endsWith(".map"),
+});
+const publicDir = join(app, "public");
+const publicExists = await stat(publicDir).then(() => true, (error) => {
+  if (error.code === "ENOENT") return false;
+  throw error;
+});
+if (publicExists) await cp(publicDir, join(destination, "apps/web/public"), { recursive: true });
+
+const canonicalDestination = await realpath(destination);
+const entries = await readdir(destination, { recursive: true, withFileTypes: true });
+const packages = [];
+const native = [];
+for (const entry of entries) {
+  const path = join(entry.parentPath, entry.name);
+  const name = portable(relative(destination, path));
+  if (entry.isSymbolicLink() && outside(canonicalDestination, await realpath(path))) {
+    throw new Error(`Link fora do pacote: ${name}`);
+  }
+  if (excludedPackages.test(name) || /libvips|@vercel\/og/iu.test(name)) {
+    throw new Error(`Componente excluído encontrado no pacote: ${name}`);
+  }
+  if (/\.(?:node|dll|so(?:\.\d+)*|dylib|wasm)$/iu.test(name)) native.push(name);
+  if (!entry.isFile() || basename(name) !== "package.json" || !name.startsWith("node_modules/")) continue;
+
+  const manifest = JSON.parse(await readFile(path, "utf8"));
+  if (manifest.license && copyleft.test(manifest.license)) {
+    throw new Error(`Licença de runtime requer revisão: ${name} (${manifest.license})`);
+  }
+  const source = dirname(join(repo, name));
+  const notices = (await readdir(source)).filter((file) => noticeName.test(file));
+  for (const notice of notices) {
+    const original = join(source, notice);
+    if ((await stat(original)).isFile()) await cp(original, join(dirname(path), notice));
+  }
+  packages.push({
+    path: name,
+    name: manifest.name ?? null,
+    version: manifest.version ?? null,
+    declaredLicense: manifest.license ?? null,
+    notices: (await readdir(dirname(path))).filter((file) => noticeName.test(file)).sort(),
+  });
+}
+
+packages.sort((a, b) => a.path.localeCompare(b.path, "en"));
+const inventory = {
+  platform: process.platform,
+  arch: process.arch,
+  buildId: (await readFile(join(app, ".next/BUILD_ID"), "utf8")).trim(),
+  packages,
+  native: native.sort(),
+  pendingReview: packages.filter(({ declaredLicense, notices }) => !declaredLicense || notices.length === 0)
+    .map(({ path }) => path),
+};
+await writeFile(join(destination, "runtime-inventory.json"), `${JSON.stringify(inventory, null, 2)}\n`);
+console.log(`Runtime preparado: ${packages.length} manifests, ${native.length} binários/wasm, ${inventory.pendingReview.length} avisos para revisar.`);
