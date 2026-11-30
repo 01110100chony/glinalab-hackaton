@@ -34,6 +34,23 @@ mock.module("./g1-register-groups-evidence.mjs", {
 mock.module("viem", { namedExports: { ...viem, recoverTransactionAddress: async () => recovered } });
 const { run, validateReviewedPlan } = await import("./g1-register-groups.mjs");
 const steps = validateReviewedPlan(plan, abis.eligibility);
+test("archive fallback only serves pinned canonical reads and never repeats a submission", async (t) => {
+  const { httpRpc } = await import("./g1-register-groups.mjs");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([url.host, JSON.parse(options.body)]);
+    return Response.json({ jsonrpc: "2.0", id: 1, ...(url.host === "archive.test" ? { result: "0x1234" } :
+      { error: { code: -32602, message: "Archive requests require a personal token" } }) });
+  });
+  const rpc = httpRpc("https://primary.test", "submit", "https://archive.test");
+  const block = { blockHash: eligibility.receipt.blockHash, requireCanonical: true };
+  assert.equal(await rpc("eth_getCode", [eligibility.address, block]), "0x1234");
+  assert.deepEqual(calls.map(([host]) => host), ["primary.test", "archive.test"]);
+  assert.deepEqual(calls[0][1], calls[1][1]);
+  await assert.rejects(rpc("eth_getCode", [eligibility.address, "latest"]));
+  await assert.rejects(rpc("eth_sendRawTransaction", ["0x02"]));
+  assert.deepEqual(calls.slice(2).map(([host]) => host), ["primary.test", "primary.test"]);
+});
 const { encodeAbiParameters, encodeEventTopics, encodeFunctionResult, decodeFunctionData, keccak256, toHex } = viem;
 const toBlockHash = (block) => toHex(BigInt(block), { size: 32 });
 

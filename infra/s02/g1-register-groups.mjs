@@ -441,14 +441,15 @@ const rpcMethods = new Set([
   "eth_getTransactionReceipt", "eth_getCode", "eth_call", "eth_getBalance", "eth_estimateGas",
 ]);
 
-function httpRpc(endpoint, mode) {
+export function httpRpc(endpoint, mode, archiveEndpoint) {
   const url = new URL(endpoint);
   requireThat(url.protocol === "https:" && !url.username && !url.password, "Configure o RPC HTTPS autorizado.");
-  return async (method, params = []) => {
-    requireThat(rpcMethods.has(method) || (mode === "submit" && method === "eth_sendRawTransaction"), "Método RPC recusado.");
+  const archive = archiveEndpoint && new URL(archiveEndpoint);
+  requireThat(!archive || (archive.protocol === "https:" && !archive.username && !archive.password), "Configure o RPC de arquivo HTTPS autorizado.");
+  async function request(target, method, params, allowArchive) {
     let failure = "";
     try {
-      const response = await fetch(url, {
+      const response = await fetch(target, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -457,11 +458,22 @@ function httpRpc(endpoint, mode) {
       if (response.ok && body.jsonrpc === "2.0" && body.id === 1 && !body.error && Object.hasOwn(body, "result")) {
         return body.result;
       }
+      if (allowArchive && response.ok && body.jsonrpc === "2.0" && body.id === 1 &&
+          body.error?.code === -32602 && /archive requests require/i.test(body.error.message)) {
+        return request(archive, method, params, false);
+      }
       failure = Number.isInteger(body.error?.code) ? ` (código ${body.error.code})` : ` (HTTP ${response.status})`;
     } catch {
       // Suppress RPC URLs, signed payloads and provider response details.
     }
     throw new OperationError(`RPC ${method} falhou${failure}.`);
+  }
+  return (method, params = []) => {
+    requireThat(rpcMethods.has(method) || (mode === "submit" && method === "eth_sendRawTransaction"), "Método RPC recusado.");
+    const block = params[1];
+    const canReadArchive = archive && ["eth_call", "eth_getCode", "eth_getBalance"].includes(method) &&
+      block?.requireCanonical === true && hash.test(block.blockHash);
+    return request(url, method, params, canReadArchive);
   };
 }
 
@@ -483,7 +495,7 @@ export async function runCli(operation, acceptedOrder, range, extraOptions) {
       policy: JSON.parse(await readFile(policyArtifact, "utf8")).abi,
     };
     const raw = signedFile ? (await readFile(signedFile, "utf8")).trim() : undefined;
-    const result = await operation(httpRpc(process.env.SEPOLIA_RPC_URL, mode), {
+    const result = await operation(httpRpc(process.env.SEPOLIA_RPC_URL, mode, process.env.SEPOLIA_ARCHIVE_RPC_URL), {
       mode, plan, abis, order: Number(order), directory, raw, ...(extraOptions ? await extraOptions(rest, directory) : {}),
     });
     console.log(JSON.stringify(result));
