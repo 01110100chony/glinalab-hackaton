@@ -3,6 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import type { DemoSessionRequest } from "@lapllace/contracts-api";
 import { openDatabase } from "../database.ts";
+import { atomic } from "../transfer/action-state.ts";
+import type { PublicAcquisition } from "./g1-admission.ts";
 import { normalizeScenarioAddress } from "./real-pool.ts";
 import type { validateRealPoolCatalog } from "./real-pool.ts";
 
@@ -22,6 +24,14 @@ type VerifiedRealInstance = Readonly<{
   chainId: RealCatalog["chainId"];
   instance: RealCatalog["readyInstances"][number];
 }>;
+
+function exclusiveAddresses(instance: VerifiedRealInstance["instance"]) {
+  return [
+    ...Object.values(instance.contracts),
+    instance.accounts.sender.address,
+    ...Object.values(instance.accounts.recipients).map((account) => account.address),
+  ].map(normalizeScenarioAddress);
+}
 
 function requireInsert(changes: number | bigint) {
   if (changes !== 1) throw new Error("Incomplete real lease reservation");
@@ -82,6 +92,12 @@ export function ensureLeaseSchema(database: DatabaseSync) {
       PRIMARY KEY (chain_id, address),
       FOREIGN KEY (chain_id, instance_id) REFERENCES demo_real_instances (chain_id, instance_id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS demo_public_admissions (
+      visitor_hash TEXT PRIMARY KEY,
+      lease_token_hash TEXT NOT NULL UNIQUE REFERENCES demo_leases (token_hash),
+      acquired_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS demo_public_admissions_window ON demo_public_admissions(acquired_at);
   `);
 }
 
@@ -92,6 +108,50 @@ export function openLeaseStore(path: string) {
   } catch (error) {
     database.close();
     throw error;
+  }
+
+  function reserveReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now: number, token: string) {
+    const expiresAt = now + ttlMs;
+    if (chainId !== SEPOLIA_CHAIN_ID || instance.status !== "ready" ||
+        !Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 ||
+        !Number.isSafeInteger(expiresAt)) {
+      throw new Error("Invalid real lease request");
+    }
+
+    const { instanceId } = instance;
+    const exclusive = exclusiveAddresses(instance);
+    const controllers = new Set(Object.values(instance.controllers).map(normalizeScenarioAddress));
+    if (exclusive.some((address) => controllers.has(address)) || new Set(exclusive).size !== exclusive.length) {
+      throw new Error("Overlapping real lease resources");
+    }
+
+    const findInstance = database.prepare("SELECT 1 FROM demo_real_instances WHERE chain_id = ? AND instance_id = ?");
+    const findAddress = database.prepare("SELECT is_controller FROM demo_real_addresses WHERE chain_id = ? AND address = ?");
+    const insertInstance = database.prepare("INSERT INTO demo_real_instances (chain_id, instance_id) VALUES (?, ?)");
+    const insertAddress = database.prepare(
+      "INSERT INTO demo_real_addresses (chain_id, address, instance_id, is_controller) VALUES (?, ?, ?, ?)",
+    );
+    const insertLease = database.prepare("INSERT INTO demo_leases (token_hash, instance_id, expires_at) VALUES (?, ?, ?)");
+
+    const usedInstance = findInstance.get(chainId, instanceId);
+    const usedAddress = exclusive.some((address) => findAddress.get(chainId, address));
+    const usedController = [...controllers].some((address) => findAddress.get(chainId, address)?.is_controller === 0);
+    if (usedInstance || usedAddress || usedController) {
+      return null;
+    }
+
+    requireInsert(insertInstance.run(chainId, instanceId).changes);
+    for (const address of exclusive) {
+      requireInsert(insertAddress.run(chainId, address, instanceId, 0).changes);
+    }
+    for (const address of controllers) {
+      if (!findAddress.get(chainId, address)) {
+        requireInsert(insertAddress.run(chainId, address, instanceId, 1).changes);
+      }
+    }
+    const realLeaseId = `real:${chainId}:${instanceId}`;
+    requireInsert(insertLease.run(digest(token), realLeaseId, expiresAt).changes);
+    return { token, expiresAt };
   }
 
   return {
@@ -122,62 +182,59 @@ export function openLeaseStore(path: string) {
      * Once committed, the instance and its on-chain resources are consumed
      * even after expiry or reconciliation. The caller may try another entry.
      */
-    acquireReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now = Date.now()) {
-      const expiresAt = now + ttlMs;
-      if (chainId !== SEPOLIA_CHAIN_ID || instance.status !== "ready" ||
-          !Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 ||
-          !Number.isSafeInteger(expiresAt)) {
-        throw new Error("Invalid real lease request");
-      }
-
-      const { instanceId } = instance;
-      const exclusive = [
-        ...Object.values(instance.contracts),
-        instance.accounts.sender.address,
-        ...Object.values(instance.accounts.recipients).map((account) => account.address),
-      ].map(normalizeScenarioAddress);
-      const controllers = new Set(Object.values(instance.controllers).map(normalizeScenarioAddress));
-      if (exclusive.some((address) => controllers.has(address)) || new Set(exclusive).size !== exclusive.length) {
-        throw new Error("Overlapping real lease resources");
-      }
-
-      const token = randomBytes(32).toString("base64url");
-      const findInstance = database.prepare("SELECT 1 FROM demo_real_instances WHERE chain_id = ? AND instance_id = ?");
-      const findAddress = database.prepare("SELECT is_controller FROM demo_real_addresses WHERE chain_id = ? AND address = ?");
-      const insertInstance = database.prepare("INSERT INTO demo_real_instances (chain_id, instance_id) VALUES (?, ?)");
-      const insertAddress = database.prepare(
-        "INSERT INTO demo_real_addresses (chain_id, address, instance_id, is_controller) VALUES (?, ?, ?, ?)",
-      );
-      const insertLease = database.prepare("INSERT INTO demo_leases (token_hash, instance_id, expires_at) VALUES (?, ?, ?)");
-
-      database.exec("BEGIN IMMEDIATE");
-      try {
-        const usedInstance = findInstance.get(chainId, instanceId);
-        const usedAddress = exclusive.some((address) => findAddress.get(chainId, address));
-        const usedController = [...controllers].some((address) => findAddress.get(chainId, address)?.is_controller === 0);
-        if (usedInstance || usedAddress || usedController) {
-          database.exec("ROLLBACK");
-          return null;
-        }
-
-        requireInsert(insertInstance.run(chainId, instanceId).changes);
-        for (const address of exclusive) {
-          requireInsert(insertAddress.run(chainId, address, instanceId, 0).changes);
-        }
-        for (const address of controllers) {
-          if (!findAddress.get(chainId, address)) {
-            requireInsert(insertAddress.run(chainId, address, instanceId, 1).changes);
-          }
-        }
-        const realLeaseId = `real:${chainId}:${instanceId}`;
-        requireInsert(insertLease.run(digest(token), realLeaseId, expiresAt).changes);
-        database.exec("COMMIT");
-        return { token, expiresAt };
-      } catch (error) {
-        if (database.isTransaction) database.exec("ROLLBACK");
-        throw error;
-      }
+    acquireReal(binding: VerifiedRealInstance, ttlMs: number, now = Date.now()) {
+      return atomic(database, () => reserveReal(binding, ttlMs, now, randomBytes(32).toString("base64url")));
     },
+
+    /** Admission, rolling quota and the one-use reservation share one SQLite writer transaction. */
+    acquirePublicReal(pool: readonly VerifiedRealInstance[], acquisition: PublicAcquisition, ttlMs: number, activeToken: string | null) {
+      const { visitorHash, token, maxAcquisitions, windowMs } = acquisition;
+      const tokenHash = digest(token);
+      return atomic(database, () => {
+        const now = Date.now();
+        const ttl = Math.min(ttlMs, acquisition.expiresAt - now);
+        if (ttl <= 0) return { kind: "forbidden" as const };
+        const prior = database.prepare(`
+          SELECT a.lease_token_hash, l.expires_at
+          FROM demo_public_admissions a JOIN demo_leases l ON l.token_hash = a.lease_token_hash
+          WHERE a.visitor_hash = ?
+        `).get(visitorHash);
+        const active = activeToken && activeToken !== token ? lookupActiveRealLease(database, activeToken, now) : null;
+        if (active?.kind === "real") return { kind: "consumed" as const };
+        if (prior) {
+          const lease = lookupActiveRealLease(database, token, now);
+          const binding = lease?.kind === "real" && pool.find(({ instance }) => instance.instanceId === lease.instanceId);
+          if (prior.lease_token_hash !== tokenHash || typeof prior.expires_at !== "number" || prior.expires_at <= now ||
+              !binding) {
+            return { kind: "consumed" as const };
+          }
+          const addresses = database.prepare(`
+            SELECT address FROM demo_real_addresses WHERE chain_id = ? AND instance_id = ? AND is_controller = 0 ORDER BY address
+          `).all(binding.chainId, binding.instance.instanceId);
+          const expected = exclusiveAddresses(binding.instance).sort();
+          if (addresses.length !== expected.length || addresses.some(({ address }, index) => address !== expected[index])) {
+            return { kind: "consumed" as const };
+          }
+          return { kind: "granted" as const, token, expiresAt: prior.expires_at };
+        }
+
+        const { total } = database.prepare("SELECT count(*) AS total FROM demo_public_admissions WHERE acquired_at > ?")
+          .get(now - windowMs) ?? {};
+        if (typeof total !== "number") throw new Error("Admission quota unavailable");
+        if (total >= maxAcquisitions) return { kind: "limited" as const };
+
+        for (const candidate of pool) {
+          const lease = reserveReal(candidate, ttl, now, token);
+          if (!lease) continue;
+          requireInsert(database.prepare(`
+            INSERT INTO demo_public_admissions (visitor_hash, lease_token_hash, acquired_at) VALUES (?, ?, ?)
+          `).run(visitorHash, tokenHash, now).changes);
+          return { kind: "granted" as const, ...lease };
+        }
+        return { kind: "occupied" as const };
+      });
+    },
+
     // Reserve the lease before starting work that may broadcast. A later
     // timeout keeps this fence set until the operation is reconciled.
     beginPending(token: string, now = Date.now()) {

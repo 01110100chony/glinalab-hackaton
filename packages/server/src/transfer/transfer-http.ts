@@ -214,6 +214,16 @@ export function createTransferHttp(config?: Config) {
       });
     },
 
+    async getAttempt(request: Request) {
+      const key = request.headers.get("Idempotency-Key");
+      if (!key?.trim() || key.length > 256 || new URL(request.url).search) return error(...errors.invalid);
+      return withReservation(request, (store, token, binding) => {
+        const action = store.findByKey({ token, instanceId: binding.instanceId, key });
+        return action ? Response.json({ ...statusOf(action), receipt: action.receipt }, { headers: noStore }) :
+          error(...errors.notFound);
+      });
+    },
+
     async getTransaction(request: Request, hash: string) {
       if (!hashPattern.test(hash) || new URL(request.url).search) return error(...errors.invalid);
       return withReservation(request, (store, token, binding) => {

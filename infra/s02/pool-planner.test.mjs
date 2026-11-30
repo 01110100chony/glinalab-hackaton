@@ -194,7 +194,7 @@ function fixture(host) {
     const [first, second] = params;
     if (method === "eth_chainId") return toHex(BigInt(chainId));
     if (method === "eth_getBlockByNumber") {
-      const n = Number(BigInt(first));
+      const n = first === "latest" ? snapshot + 1 : Number(BigInt(first));
       const current = block(n);
       if (options.reorg === n) current.hash = hash(900);
       return current;
@@ -219,12 +219,14 @@ function fixture(host) {
       const [role] = Object.entries(catalog.contracts).find(([, value]) => value === first);
       return code[role];
     }
+    if (method === "eth_getTransactionCount") return toHex(second === "pending" ? options.pendingNonce ?? 0n : 0n);
     if (method === "eth_getBalance") {
       const op = instance.operations.find(op => op.kind === "funding" && op.to === first);
       return toHex(options.funding ?? op.value);
     }
     assert.equal(method, "eth_call");
-    assert.deepEqual(second, { blockHash: evidence.blockHash, requireCanonical: true });
+    assert.equal(second.requireCanonical, true);
+    assert.ok([evidence.blockHash, block(snapshot + 1).hash].includes(second.blockHash));
     const [role] = Object.entries(catalog.contracts).find(([, value]) => value === first.to.toLowerCase());
     const abi = artifacts[role]?.abi ?? artifacts.token.abi;
     const { functionName, args = [] } = decodeFunctionData({ abi, data: first.data });
@@ -272,7 +274,9 @@ test("public e banca montam catálogo anônimo apenas dos IDs verificados do per
   for (const reserved of [hosts.qa, hosts.ensaio]) {
     const { rpc, evidence } = fixture(reserved);
     await assert.rejects(verifyPoolHost(rpc, reserved, evidence, artifacts, reserved.instances[0].instanceId), /ficam fora/);
-    assert.equal((await verifyPoolHost(rpc, reserved, evidence, artifacts)).catalog.instances[0].status, "unavailable");
+    const privateRun = await verifyPoolHost(rpc, reserved, evidence, artifacts);
+    assert.equal(privateRun.catalog.instances[0].status, "ready");
+    assert.equal(privateRun.isPublic, false);
   }
   const subset = planPool(inventory(5), artifacts, policy).public;
   const { rpc, evidence } = fixture(subset);
@@ -290,6 +294,7 @@ test("recusa recibo ausente, calldata alterado, reorg, saldo ou funding divergen
     [{ reorg: 15 }, /cadeia canônica/],
     [{ badBalance: true }, /Saldo inicial/],
     [{ funding: 0n }, /Crédito nativo/],
+    [{ pendingNonce: 1n }, /Signer participante já usado/],
   ]) {
     const { rpc, options, evidence } = fixture(host);
     Object.assign(options, changed);

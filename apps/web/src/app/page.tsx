@@ -1,15 +1,11 @@
 import { connection } from "next/server";
 import { TransferWorkbench } from "../components/transfer/TransferWorkbench";
+import { PublicTransfer } from "../components/integration/PublicTransfer";
 
 export default async function Home() {
   await connection();
-  if (process.env.NODE_ENV !== "development" && process.env.LAPLACE_TEST_FIXTURES !== "1") {
-    return (
-      <main>
-        <h1>LapLlace</h1>
-        <p>A demonstração de transferências está em preparação.</p>
-      </main>
-    );
+  if (process.env.LAPLACE_TEST_FIXTURES !== "1" || process.env.LAPLACE_G1_MODE === "real") {
+    return <PublicTransfer operational={process.env.LAPLACE_G1_MODE === "real"} />;
   }
 
   const { createFixtureTransferGateway } = await import("../components/integration/transferFixtures");

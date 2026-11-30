@@ -86,7 +86,7 @@ function configure(config: VerifiedConfig) {
   return bindings;
 }
 
-function responseData(result: Observed) {
+export function transferObservation(result: Observed) {
   const { materialResult, execution } = result;
   const mask = BigInt(materialResult.failureMask);
   const reasons = materialReasons.filter(([key]) => (mask & BigInt(RULE_FAILURE[key])) !== 0n).map(([, code]) => code);
@@ -153,7 +153,7 @@ export function createPreflightPost(config?: VerifiedConfig) {
           result.recipient.groupId.toLowerCase() !== binding.recipientGroups[input.args.recipientRole].groupId) {
         return failure("snapshot");
       }
-      const data = responseData(result);
+      const data = transferObservation(result);
       return data ? Response.json({ ...data, requestId }, { headers: noStore }) : failure("snapshot");
     } catch {
       return failure("snapshot");

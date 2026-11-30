@@ -64,7 +64,7 @@ node infra/s02/pool-readiness.mjs $inventoryFile $artifactsFile banca $receiptEv
 
 O verificador reabre transações e recibos, confere dados, valor, remetente, alvo, nonce, taxas, status, canonicidade e runtimes. No snapshot, confere vínculos, grupos, posições, funding e prévia de transferência. Depois chama `verifyG1Manifest` e valida os bytes exatos do manifesto. Só produz arquivos após todas as verificações.
 
-A saída tem `manifest.json`, `manifest.sha256` e `evidence.json` daquele perfil, com referências de signer somente no catálogo privado. Para `public` e `banca`, `PUBLIC_INSTANCE_IDS` seleciona exclusivamente IDs verificados do perfil e gera `catalog.json` e manifesto com os mesmos IDs. QA e ensaio recebem apenas `catalog.reserved.json` com `unavailable` e recusam `PUBLIC_INSTANCE_IDS`.
+A saída tem `manifest.json`, `manifest.sha256` e `evidence.json` daquele perfil, com referências de signer somente no catálogo privado. Para `public` e `banca`, `PUBLIC_INSTANCE_IDS` seleciona exclusivamente IDs verificados do perfil e gera `catalog.json` e manifesto com os mesmos IDs. QA e ensaio recebem o catálogo verificado separado `catalog.reserved.json` para execução controlada. O verificador recusa `PUBLIC_INSTANCE_IDS` nesses perfis. Monte esse arquivo exclusivamente no ambiente do ensaio; o serviço público recebe apenas o catálogo da janela pública ou da banca.
 
 Para a janela da banca, monte catálogo, manifesto e digest de `banca` na configuração existente do mesmo serviço e mantenha o mesmo volume SQLite, inclusive o histórico de instâncias consumidas. A entrada anônima usa a URL já submetida e o fluxo existente, sem conta, configuração ou instalação pelo avaliador. Antes e depois da janela, mantenha ou restaure um catálogo `public` verificado com capacidade para o fluxo anônimo, preservando o acesso exigido pelo edital. A operação depende da configuração, dos signers dedicados e do volume aprovados no B10/B11. Evidência de Market confirma a implantação. Leases G2 aguardam o gate próprio. [Ativação do runtime](../../docs/operations/RAILWAY.md#ativação-de-g1) · [Edital 9.2-A](../../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026_texto_extraido.txt)
 
@@ -76,3 +76,13 @@ node --test infra/s02/pool-planner.test.mjs
 ```
 
 Os testes constroem fixtures de 3, 5 e 10 instâncias e verificam os receipts, saldos e isolamento com RPC simulado.
+
+### Preparar signers locais
+
+O proprietário pode preparar EOAs dedicadas com Foundry em um diretório privado existente fora de Git, com acesso limitado à sua conta. O script solicita a senha do keystore no terminal, reaproveita o arquivo criptografado no mesmo caminho e retorna os endereços e referências para o inventário. O operador provisiona separadamente o provider do host com os signers participantes do perfil verificado. Mantenha o keystore administrativo fora do host.
+
+```powershell
+./infra/s02/prepare-instance-signers.ps1 -PrivateDirectory $diretorioPrivado -InstanceId qa-1,ensaio-1,banca-1 -WithMarket banca-1 -WhatIf
+```
+
+Remova `-WhatIf` apenas para gerar os keystores locais desejados. A geração dispensa RPC, financiamento e implantação. Antes da ativação, a reconciliação lê o estado no snapshot e na cabeça canônica, incluindo a época de política e os nonces confirmado e pendente de cada participante financiado. O operador mantém custódia exclusiva antes da ativação e descarta qualquer candidato com um intento assinado fora do runtime. Uma assinatura ainda guardada localmente não é observável via RPC.

@@ -11,7 +11,11 @@ Mudanças em formato, domínio, seletor, unidade ou contrato HTTP passam por A1 
 
 ## Sessão de demonstração
 
-`POST /api/demo-sessions` recebe `{scenario: "transfer"}` no G1. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. `expiresAt` é uma string decimal em segundos UTC. O valor atual de `source` é `"synthetic"`. A emissão de lease G1 verificado usará `"real"` com o mesmo envelope. A autorização sempre é conferida no servidor.
+A página inicial abre em leitura. `GET /api/public/transfer?asset=EURf&recipientRole=approved` simula 30 unidades na instância de referência aprovada pelo operador. Aceita as duas moedas e os quatro papéis de destinatário. Com manifesto e RPC verificados, retorna `mode: "public-read"`, `origin: "eth_call"`, snapshot, política, saldos, decisão material e resultado da simulação. Consultas iguais podem compartilhar o snapshot por 15 segundos. A resposta independe do cookie e não concede autorização para envio. Sem referência verificada, o HTTP é 503. Os recibos publicados de implantação permanecem acessíveis.
+
+Somente no clique para iniciar a experiência, o navegador faz `GET /api/demo-sessions`. HTTP 204 prepara um cookie de admissão opaco, sem reservar instância. Em seguida, envia `POST /api/demo-sessions` na mesma origem, com `Content-Type: application/json`, `X-Lapllace-Intent: start-transaction` e `{scenario: "transfer"}`. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. O fluxo real exige `source: "real"` e descarta o resultado de exploração ao mudar de contexto. Consulte novamente `POST /api/preflight` no lease antes de oferecer a confirmação. A preparação do envelope no servidor repete as verificações da própria instância.
+
+`expiresAt` é expresso em segundos UTC. Repetir a aquisição com a mesma admissão ativa recupera a reserva original e a mesma expiração. Admissão inválida recebe 403, admissão consumida recebe 409, limite por janela recebe 429 e esgotamento do pool ou indisponibilidade recebe 503. Todas as respostas de admissão usam `no-store`. O modo offline explícito preserva a resposta de teste `source: "synthetic"`.
 
 ## Preflight HTTP de transferência
 
@@ -28,7 +32,7 @@ Uma decisão consultada retorna HTTP 200 com `Cache-Control: no-store` e os segu
 | `asset`, `recipientRole`, `amountAtoms` | Ação enumerada avaliada. |
 | `sender`, `recipient`, `supplyAtoms` | Cada participante tem `{groupId, balanceAtoms, groupBalanceAtoms}` para o ativo consultado. `supplyAtoms` é a oferta fixa. Valores são strings decimais. |
 
-HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução. O endpoint de sessão ainda retorna apenas leases sintéticos nesta etapa de integração.
+HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução.
 
 ## Manifesto de implantação G1
 
@@ -38,7 +42,7 @@ S02 verifica os recibos de deploy, os saldos e o seed antes de o operador fixar 
 
 ## Envio e recibo HTTP de transferência
 
-`POST /api/demo-actions` aceita o mesmo payload `TRANSFER` do preflight, cookie do lease real e cabeçalho `Idempotency-Key`. Repita a mesma chave apenas com o mesmo payload. O sucesso devolve `{requestId,status,txHash?}`. HTTP 202 indica `CREATED`, `SIGNED` ou `BROADCAST`. HTTP 200 pode devolver replay terminal já persistido. O hash só aparece depois de `SIGNED`. Em envio ambíguo, HTTP 202 usa `ApiError` com código `TX_STATUS_UNKNOWN`, `requestId` da ação e detalhes com `status: "UNKNOWN"` e `txHash`, quando conhecido. Acompanhe a ação pelo hash ou repita a mesma chave para ler seu estado persistido.
+`POST /api/demo-actions` aceita o mesmo payload `TRANSFER` do preflight, cookie do lease real e cabeçalho `Idempotency-Key`. Repita a mesma chave apenas com o mesmo payload. O sucesso devolve `{requestId,status,txHash?}`. HTTP 202 indica `CREATED`, `SIGNED` ou `BROADCAST`. HTTP 200 pode devolver replay terminal já persistido. O hash só aparece depois de `SIGNED`. Em envio ambíguo, HTTP 202 usa `ApiError` com código `TX_STATUS_UNKNOWN`, `requestId` da ação e detalhes com `status: "UNKNOWN"` e `txHash`, quando conhecido. Acompanhe pelo hash. Se a resposta do envio se perder, faça `GET /api/demo-actions` com o cookie e o mesmo `Idempotency-Key`. A consulta devolve o estado persistido no lease, inclusive o hash quando disponível. HTTP 404 mantém a tentativa indeterminada no cliente.
 
 HTTP 422 indica negativa de preflight e traz código da regra ou de saldo, origem `eth_call`, bloco, manifesto, política, máscara, motivo principal, `availableAt` e `maxIncomingAtoms`. HTTP 409 retorna `IDEMPOTENCY_CONFLICT` se a mesma chave receber outro payload, ou `TX_STATUS_UNKNOWN` para outra ação bloqueada por uma pendência da instância. Entradas inválidas recebem 400, sessão ausente ou expirada 401, sessão fora da instância 403 e falha de configuração, estado ou RPC 503.
 

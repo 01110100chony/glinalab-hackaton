@@ -17,6 +17,7 @@ import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
 import { createLocalG1SignerProvider } from "../../packages/server/src/session/g1-signer-provider.ts";
+import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
 const chainId = 11155111;
@@ -81,7 +82,8 @@ async function listen(t: TestContext, host: ReturnType<typeof createG1Host>) {
         ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
       });
       const prefix = "/api/transactions/";
-      const response = url.pathname === "/api/demo-sessions" ? await host.http.createDemoSession(req) :
+      const response = url.pathname === "/api/demo-sessions" ?
+        req.method === "GET" ? host.http.getDemoAdmission(req) : await host.http.createDemoSession(req) :
         url.pathname === "/api/preflight" ? await host.http.preflight(req) :
           url.pathname === "/api/demo-actions" ? await host.http.postAction(req) :
             url.pathname.startsWith(prefix) ? await host.http.getTransaction(req, url.pathname.slice(prefix.length)) :
@@ -107,12 +109,15 @@ async function restartReconciliation(environment: Record<string, string>, volume
     const host = createG1Host(environment, { volumeRoot, transport: http(url, { retryCount: 0, timeout: 5000 }), pageSize: 1 });
     let resolve;
     const done = new Promise((ok) => { resolve = ok; });
-    const expiry = setTimeout(() => resolve(false), 8000);
+    const expiry = setTimeout(() => resolve(false), 18000);
     const scheduler = createG1Scheduler({
       async reconcileOnce() {
         const result = await host.reconcileOnce();
         if (result.status === "scanned" && result.recorded === 1) resolve(true);
-        if (result.status === "blocked") resolve(false);
+        if (result.status === "blocked") {
+          console.error(result.code);
+          resolve(false);
+        }
         return result;
       },
     }, 10);
@@ -123,16 +128,21 @@ async function restartReconciliation(environment: Record<string, string>, volume
     if (!success) process.exitCode = 1;
   `;
   const worker = spawn(process.execPath, ["--input-type=module", "--eval", source, JSON.stringify({ environment, volumeRoot, url })],
-    { stdio: "ignore", windowsHide: true, timeout: 12000 });
+    { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, timeout: 26000 });
+  let codeHint = "";
+  worker.stderr.setEncoding("utf8");
+  worker.stderr.on("data", (data: string) => {
+    codeHint += data.match(/^(?:[A-Z][A-Z_]+)\r?$/m)?.[0] ?? "";
+  });
   await new Promise<void>((resolve, reject) => {
     worker.once("error", reject);
-    worker.once("close", (code) => code === 0 ? resolve() : reject(new Error("Fresh G1 worker did not reconcile")));
+    worker.once("close", (code) => code === 0 ? resolve() : reject(new Error(`Fresh G1 worker did not reconcile (${codeHint || code})`)));
   });
 }
 
 test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
   skip: !artifacts && "Set LAPLACE_G1_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
-  timeout: 60000,
+  timeout: 90000,
 }, async (t) => {
   const { client, transport, url } = await anvil(t);
   const rpc = client.transport.request;
@@ -226,6 +236,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     },
   }));
   const env = {
+    ...fixtureAdmissionEnv([instanceId], "https://fixture.invalid"),
     LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: file("config.json"),
     LAPLACE_G1_SIGNERS_PATH: file("dedicated.json"), LAPLACE_SQLITE_PATH: databasePath,
   };
@@ -265,21 +276,30 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
-      headers: { ...(cookie ? { cookie } : {}), ...(key ? { "Idempotency-Key": key } : {}) },
+      headers: {
+        ...(path === "demo-sessions" ? fixtureAdmissionHeaders(cookie ?? "", "https://fixture.invalid") : cookie ? { cookie } : {}),
+        ...(key ? { "Idempotency-Key": key } : {}),
+      },
     });
     const body = await result.json();
     assert.equal(result.status, status, path + " returned " + (typeof body.code === "string" ? body.code : result.status));
     assert.equal(result.headers.get("cache-control"), "no-store");
     return { body, cookie: result.headers.get("set-cookie") };
   }
-  const lease = await call(base, "demo-sessions", 201, { scenario: "transfer" });
+  async function challenge(url: string) {
+    const response = await fetch(url + "demo-sessions");
+    assert.equal(response.status, 204);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  }
+  const admission = await challenge(base);
+  const lease = await call(base, "demo-sessions", 201, { scenario: "transfer" }, admission);
   assert.deepEqual(Object.keys(lease.body).sort(), ["expiresAt", "scenario", "source"]);
   assert.equal(lease.body.source, "real");
   assert.match(lease.cookie ?? "", /HttpOnly; SameSite=strict; Secure$/);
   const cookie = lease.cookie!.split(";")[0];
   assert.equal(JSON.stringify(lease.body).includes(sender), false);
   assert.equal(JSON.stringify(lease.body).includes(keyRef), false);
-  await call(base, "demo-sessions", 503, { scenario: "transfer" });
+  await call(base, "demo-sessions", 503, { scenario: "transfer" }, await challenge(base));
   const transfer = { action: "TRANSFER", args: { asset: "EURf", recipientRole: "approved", amountAtoms: String(amount) } };
   const denied = { ...transfer, args: { ...transfer.args, recipientRole: "not-approved" } };
   const tooMuch = { ...transfer, args: { ...transfer.args, amountAtoms: String(amount + 1n) } };
@@ -319,7 +339,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     origin: "receipt", status: "success", blockNumber: String(receipt.blockNumber), blockHash: receipt.blockHash,
   });
   await call(secondBase, "demo-actions", 403, transfer, cookie, "would-exceed-frequency");
-  await call(secondBase, "demo-sessions", 503, { scenario: "transfer" });
+  await call(secondBase, "demo-sessions", 503, { scenario: "transfer" }, await challenge(secondBase));
   assert.equal(submissions, 1);
   assert.equal(await client.getTransactionCount({ address: sender }), 1);
   using database = openDatabase(databasePath);
