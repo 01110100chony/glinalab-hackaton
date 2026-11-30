@@ -179,6 +179,8 @@ O `git archive --format=tar` da base foi preservado localmente em `q10-linux-b7c
 
 Os resultados Linux anteriores identificam outro SHA. Para esta base, os bloqueios conhecidos de `client-only`, da atribuição dos bundles e das fontes WOFF2 ainda precisam ser verificados no pacote extraído. O gate do lockfile permaneceu bloqueante também nesta rodada.
 
+Na integração, A1 confirmou o digest do archive de A5 e criou um archive separado de `17d3f71`, limitado aos arquivos de build, runtime e auditoria. O ambiente Kali chegou a reportar x86_64, glibc 2.42 e as ferramentas de extração. As tentativas de converter o caminho e iniciar o shell de build retornaram `Wsl/Service/CreateInstance/E_UNEXPECTED` e `Wsl/Service/E_UNEXPECTED`. O build e o smoke Linux deste candidato seguem pendentes. Evidência local em `.local/coordination/q10-linux-17d3f71/`.
+
 ### Reprodução em Linux x64 de CI
 
 A publicação oficial do Node.js 24.14.1 lista npm 11.11.0 e o SHA-256 `84d38715d449447117d05c3e71acd78daa49d5b1bfa8aacf610303920c3322be` para `node-v24.14.1-linux-x64.tar.xz`. O procedimento abaixo verifica o tarball e a plataforma reportada pelo binário antes da instalação do projeto. A ferramenta, as fontes, o cache npm, os logs e o runtime ficam em um diretório temporário isolado. Se houver uma cópia autorizada do tarball, aponte `Q10_NODE_TARBALL` para ela antes de executar. [Publicação oficial e SHASUMS](https://nodejs.org/en/blog/release/v24.14.1#shasums)
