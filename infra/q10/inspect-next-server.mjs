@@ -35,10 +35,12 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fileSha256 = (path) => sha256(readFileSync(path));
 const digestIfPresent = (path) => existsSync(path) ? fileSha256(path) : null;
 
-const [installedArg, snapshotArg, ...extra] = process.argv.slice(2);
-assert.ok(installedArg && snapshotArg && !extra.length, "Uso: node inspect-next-server.mjs <node_modules/next instalado> <runtime histórico>");
+const [installedArg, snapshotArg, tagArg, ...extra] = process.argv.slice(2);
+assert.ok(installedArg && snapshotArg && !extra.length,
+  "Uso: node inspect-next-server.mjs <node_modules/next instalado> <runtime extraído> [packages/next da tag]");
 const installed = resolve(installedArg);
 const snapshot = realpathSync(snapshotArg);
+const tag = tagArg ? realpathSync(tagArg) : null;
 const next = join(snapshot, "node_modules/next");
 // Keep historical snapshots reproducible. The release checker pins only the candidate.
 const historicalManifest = "ed29e68845a44d4cd30518dd0df0554fcf6f6ada99b81f4e8798d26dc6964f82";
@@ -120,10 +122,15 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
 
   const counts = { nextPaths: 0, adaptations: 0, compiled: 0, bundlerRuntime: 0, other: 0 };
   const nextPaths = [];
+  const tagPaths = [];
   for (const [index, path] of paths.entries()) {
     if (!mapped.has(index)) continue;
     assert.equal(typeof map.sourcesContent[index], "string", path);
     const hash = sha256(map.sourcesContent[index]);
+    if (tag && path.startsWith("src/")) {
+      assert.equal(fileSha256(join(tag, path)), hash, `Fonte da tag divergente: ${path}`);
+      tagPaths.push([path, hash]);
+    }
     const kind = adaptations.has(path) ? "adaptations"
       : path.startsWith("src/") ? "nextPaths"
       : path.startsWith("dist/compiled/") ? "compiled"
@@ -161,6 +168,11 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
     mappedSources: mapped.size,
     counts,
     nextPathsDigest: sha256(JSON.stringify(nextPaths.sort(([a], [b]) => a.localeCompare(b, "en")))),
+    ...(tag && { tagSources: {
+      count: tagPaths.length,
+      sha256: sha256(JSON.stringify(tagPaths.sort(([a], [b]) => a.localeCompare(b, "en")))),
+      unmappedSegments: lines.reduce((sum, line) => sum + line.filter((segment) => segment.length === 1).length, 0),
+    } }),
     externalCalls: externalCalls(code, lines, paths, physical),
   };
 }
