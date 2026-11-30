@@ -35,15 +35,19 @@ O preflight de 30/11 observou o bloco Sepolia `12242365` (`0xaad443be91a6aa2569f
    ```
 
    `prepare` exige chain ID 11155111, compara os nonces `latest` e `pending`, estima o gás de criação, verifica o saldo atual e grava `plan.json` com os limites, nonce, endereço previsto e hashes Keccak dos bytecodes. A1 e o proprietário só avançam após conferir o plano e a estimativa conjunta.
-3. Em terminal local interativo e sem transcrição, somente o proprietário aponta `$s02Keystore` para o keystore cifrado e responde ao prompt do Cast. Use Foundry 1.10.1 ou a versão verificada por A1. Se o Cast precisar de RPC para preparar a assinatura, use `ETH_RPC_URL` com o mesmo endpoint por ambiente local. Deixe senha, arquivos de senha e chaves fora das variáveis e dos argumentos. O comando `mktx` assina localmente. Preserve sua saída restrita em arquivo separado, fora dos materiais de evidência.
+3. Em PowerShell interativo e sem transcrição, o proprietário usa a conta cifrada local `laplace-sepolia` no Cast 1.10.1 e responde ao prompt. Confira o plano aprovado, o hash do bytecode de criação e os nonces `latest` e `pending` antes de assinar. Verifique que a base fee pendente mais a taxa de prioridade continua dentro da taxa máxima. Deixe senha, arquivos de senha e chaves fora das variáveis e dos argumentos. Grave a assinatura fora dos materiais de evidência.
 
    ```powershell
    $s02Plan = Get-Content -LiteralPath (Join-Path $s02Dir 'plan.json') -Raw | ConvertFrom-Json
    $s02Bytecode = (Get-Content -LiteralPath $s02Artifact -Raw | ConvertFrom-Json).bytecode.object
    $s02Signed = Join-Path $s02Dir 'signed.hex'
-   if (Test-Path -LiteralPath $s02Signed) { throw 'Arquivo assinado já existe' }
-   cast mktx --chain 11155111 --keystore $s02Keystore --nonce $s02Plan.nonce --gas-limit $s02Plan.gas --gas-price $s02Plan.maxFeePerGas --priority-gas-price $s02Plan.maxPriorityFeePerGas --value 0 --create $s02Bytecode > $s02Signed
-   if ($LASTEXITCODE -ne 0) { throw 'Assinatura falhou' }
+   if ((Test-Path -LiteralPath $s02Signed) -or (Test-Path -LiteralPath (Join-Path $s02Dir 'intent.json'))) { throw 'Operação já iniciada. Reconcilie antes de assinar.' }
+   $s02Hash = cast keccak $s02Bytecode
+   if ($LASTEXITCODE -ne 0 -or $s02Hash -ine $s02Plan.creationHash) { throw 'Bytecode divergente.' }
+   $s02Raw = cast mktx --chain 11155111 --from $s02Plan.signer --account laplace-sepolia --nonce $s02Plan.nonce --gas-limit $s02Plan.gas --gas-price $s02Plan.maxFeePerGas --priority-gas-price $s02Plan.maxPriorityFeePerGas --value 0 --create $s02Bytecode
+   if ($LASTEXITCODE -ne 0 -or $s02Raw -isnot [string] -or $s02Raw -notmatch '^0x02(?:[0-9a-fA-F]{2})+$') { throw 'Assinatura EIP-1559 inválida.' }
+   [IO.File]::WriteAllText($s02Signed, $s02Raw, [Text.UTF8Encoding]::new($false))
+   Remove-Variable s02Raw
    ```
 
 4. O proprietário executa `submit` uma vez, conforme a autorização. O script confere chain ID, assinatura do endereço autorizado, criação sem valor, hash do bytecode de inicialização, nonce, teto e saldo. Em seguida grava `intent.json` de forma exclusiva com o hash calculado localmente e estado inicial `UNKNOWN`. Reconsulta a rede imediatamente antes de `eth_sendRawTransaction` e faz uma chamada sem retentativas da aplicação. Preserve a saída sanitizada ao lado do intento.
