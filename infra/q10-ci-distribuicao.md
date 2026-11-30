@@ -102,3 +102,45 @@ Na revisão dos avisos, `npm pack --ignore-scripts` localizou `LICENSE.md` nos t
 O empacotador inclui os avisos originais coletados em `THIRD-PARTY-NOTICES/` e os identifica por SHA-256 no inventário. O complemento de A5 vinculou os 18 WOFF2 de U10 aos seus tarballs e confirmou dois WASMs MIT de llhttp embutidos em `primitives/load.js`. Preserve o marcador `client-only` enquanto `styled-jsx` carregar seu entrypoint. Ainda faltam a atribuição verificável do marcador e a decisão sobre distribuir as fontes OFL conforme os itens 9.5 e 13.5 do edital. O aceite requer revisar todos os componentes do pacote Linux final com U10 e B11, além de smoke e persistência no Railway. [Proveniência dos avisos](q10-notice-sources.md)
 
 No candidato Windows que inclui U10, A1 conferiu os hashes dos 17 textos e do relatório de procedência empacotados, além da presença dos 18 WOFF2. O inventário tem SHA-256 `bc36848c1569aabda60661daa7f33a29d81b8d1714d4ee76d35c7616280e566d`. O smoke retornou 200 para health, página e asset, e 201 para um lease sintético. Após reiniciar o processo sobre o mesmo SQLite, a segunda tentativa retornou 503 de pool ocupado. `npm run licenses:check` manteve código 1 com 14 entradas opcionais sob revisão. Este ensaio não é a validação do artefato Linux final.
+
+## Check bloqueante da extração
+
+`node infra/q10/check-runtime.mjs <runtime-extraído> [checkout-do-build]` usa o formato do empacotador em `6850ba0`. O checkout de referência deve estar fora da extração e conter a instalação do build e os avisos versionados. O padrão é a raiz do próprio repositório. O check lê a árvore física, reconcilia manifests, avisos adjacentes, binários avulsos, pendências e os hashes de `THIRD-PARTY-NOTICES/` com `runtime-inventory.json`. Compara os bytes dos avisos aos arquivos do checkout de referência e lista os SHA-256 observados no JSON de saída. Um arquivo ausente, uma identidade de pacote não confirmada, divergência ou licença pendente gera código 1. As declarações reconhecidas são as seis observadas na árvore desta auditoria, com conferência de identidade e aviso por caminho. A presença de um aviso centralizado preserva a evidência e a atribuição disponíveis. As pendências do manifesto ou do texto adjacente seguem bloqueando até A1 vincular a proveniência ao componente físico.
+
+O SHA-256 de conteúdo resume as linhas JSON ordenadas por caminho relativo, com tipo e SHA-256 dos arquivos regulares ou destino resolvido dos links internos válidos. O check reconhece packages por manifests na árvore de dependências, incluindo os compilados do Next, e sinaliza caminhos dessa árvore sem inventário próprio. Também verifica nomes de arquivos WASM/nativos e assinaturas comuns. Bundles arbitrários exigem evidência adicional sobre o conteúdo incorporado, como a verificação já feita para llhttp. O check de `client-only` resolve o marcador padrão a partir de `styled-jsx`, exige o destino vazio dentro da extração e mantém a pendência aberta. A presença física de fontes mantém a revisão OFL aberta conforme os itens 9.5 e 13.5 do edital. [Proveniência dos avisos e fontes](q10-notice-sources.md) · [Edital recebido](../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026_texto_extraido.txt#L218)
+
+| Verificação | Resultado |
+|---|---|
+| Fixtures no formato do empacotador | `node --test --test-isolation=none infra/q10/check-runtime.test.mjs` passou 7/7. Exercitou aviso central e adjacente ausentes, adulteração com e sem atualização do inventário, pacote excluído fisicamente incluído, componente sem manifest, manifesto sem licença, fonte e preservação/resolução do marcador. |
+| Extração Windows x64 anterior com U10 | Node 24.14.1, Next 16.4.6, build ID `IMvgb9-2rmlyxrUKjXjv8`. O check retornou 1. Os 65 manifests corresponderam ao inventário. Os 77 arquivos de aviso, 18 centralizados e 59 junto às dependências, conferiram com a cópia de referência em `C:/projetos2026/glinalab-laplace/glinalab-laplace` no HEAD observado `9efa7f21841cb302b3364a2c465471eaa750b815`. SHA-256 do inventário `bc36848c1569aabda60661daa7f33a29d81b8d1714d4ee76d35c7616280e566d`. SHA-256 de conteúdo `2aeb257d09b9fe1d970b0199292dd0d851d6da5741f346b3d609bf8683c4c2f5`. |
+| Bloqueios físicos observados na mesma extração | `client-only` presente, 18 fontes WOFF2, seis packages sem texto adjacente, licença ausente no manifest de `busboy` e dois caminhos compilados sem manifest próprio, `node_modules/next/dist/compiled/image-detector` e `node_modules/next/dist/compiled/next-server`. A identificação e atribuição desses dois caminhos ficam com A1. O check não sinalizou `sharp`, `libvips`, OG ou binário/WASM avulso. |
+| Gate do lockfile | `npm run licenses:check` retornou 1 com as 14 entradas opcionais já registradas. O `package-lock.json` da base de integração e do checkout de referência tinha SHA-256 `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`. As entradas opcionais do lockfile e os achados físicos permanecem gates independentes. |
+| Smoke e candidato de entrega | Reutilizado o smoke de A1 da extração Windows acima. Nesta rodada, o Docker Desktop estava sem engine Linux e a enumeração do WSL retornou `E_ACCESSDENIED`. O build e o smoke Linux de `6850ba0` com U10 e B11 ficam pendentes. |
+
+Para reproduzir a auditoria Windows, use a extração existente e as referências que foram comparadas:
+
+```powershell
+$runtime = Join-Path $env:TEMP 'lapllace-q10-u10w-409129ee13ee452e8c7ac019cdd125bc'
+node infra/q10/check-runtime.mjs $runtime C:/projetos2026/glinalab-laplace/glinalab-laplace
+```
+
+Para verificar no Linux x64 do CI, use um checkout limpo do SHA de entrega com Node 24.14.1 e npm 11.11.0. Os três resultados ficam disponíveis mesmo quando um gate bloqueia. Compare o digest do conteúdo com o da extração que será distribuída.
+
+```sh
+set -eu
+npm ci
+NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build
+mkdir -p .local
+run_dir="$(mktemp -d .local/q10.XXXXXX)"
+runtime="$run_dir/runtime"
+node scripts/stage-web-runtime.mjs "$runtime"
+
+physical=0
+node infra/q10/check-runtime.mjs "$runtime" "$PWD" > "$run_dir/runtime-check.json" || physical=$?
+smoke=0
+node scripts/smoke-web-runtime.mjs "$runtime" || smoke=$?
+lockfile=0
+npm run licenses:check || lockfile=$?
+
+test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
+```
