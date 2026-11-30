@@ -64,8 +64,16 @@ A busca encontrou 165 arquivos com nomes de licença, copyright, atribuição ou
 
 ### Smoke e aceite
 
-Foi reservada a porta local `59941`. A tentativa de executar `node <candidato>/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 59941` a partir de `apps/web`, com ambiente reduzido e sem dados reais, terminou com `spawn EPERM` (`errno -4048`). O processo Next não iniciou. Os probes HTTP de `/` e `/api/health` ficam `skipped`; o erro foi preservado e a tentativa não foi repetida fora do sandbox.
+Foi reservada a porta local `59941`. A tentativa de A5 de executar `node <candidato>/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 59941` a partir de `apps/web`, com ambiente reduzido e sem dados reais, terminou com `spawn EPERM` (`errno -4048`). O processo Next não iniciou. A5 preservou o erro e encerrou o ensaio com os probes HTTP de `/` e `/api/health` marcados como `skipped`.
 
 Evidências locais preservadas na pasta `q10-runtime-evidence` do scratch Orca: `q10-files.json`, `q10-inventory.json`, `q10-npm-tree.json`, `q10-smoke.log` e scripts de inventário, verificação e smoke. A extração está na pasta temporária `lapllace-q10-runtime-f35877a8/runtime`.
 
-A1 precisa escolher a forma final de empacotamento, tratar a dependência vendorizada MPL-2.0, revisar os notices e repetir o inventário e o smoke no alvo autorizado. O candidato foi montado somente em Windows local e a entrega segue sem host identificado. O gate de licenças segue bloqueante, com as 14 entradas do lockfile já registradas. S02 e C11 são independentes desta entrega.
+### Verificação de A1
+
+A1 confirmou os hashes do manifesto e do lockfile, e encontrou fisicamente o manifest, o `LICENSE` e os dois WASMs de `@vercel/og` na extração. Os diretórios `node_modules/sharp` e `node_modules/@img` estavam ausentes no nível raiz.
+
+No ambiente de A1, o mesmo build iniciou com Node 24.14.1 e `next start --hostname 127.0.0.1 --port 60344`. O Next registrou `Ready in 9.9s` e iniciou tentativa de baixar `@next/swc-win32-x64-msvc`. O probe de `/api/health` terminou sem resposta no prazo. O probe de `/` ficou `skipped`. A1 encerrou o processo e confirmou que o hash do lockfile permaneceu igual. O candidato segue sem smoke HTTP verificado.
+
+O [run 46363336382](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46363336382) para `12d1e34` concluiu com `offline` aprovado e `licenses` reprovado na etapa `npm run licenses:check`.
+
+A1 precisa escolher a forma final de empacotamento, tratar a dependência vendorizada MPL-2.0, verificar o funcionamento sem baixar componentes no start, revisar os notices e repetir o inventário e o smoke no alvo autorizado. O candidato foi montado somente em Windows local e a entrega segue sem host identificado. O gate de licenças segue bloqueante, com as 14 entradas do lockfile já registradas. S02 e C11 são independentes desta entrega.
