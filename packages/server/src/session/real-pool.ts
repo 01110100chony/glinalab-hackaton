@@ -28,7 +28,7 @@ function unique(value: string, seen: Set<string>) {
   seen.add(value);
 }
 
-function address(input: unknown): Address {
+export function normalizeScenarioAddress(input: unknown): Address {
   if (typeof input !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(input) || /^0x0+$/.test(input)) invalid();
   return `0x${input.slice(2).toLowerCase()}`;
 }
@@ -46,7 +46,7 @@ function expectedPolicy(input: unknown): Readonly<PolicyRefJson> {
 }
 
 function account(value: Record<string, unknown>, addresses: Set<string>) {
-  const wallet = address(value.address);
+  const wallet = normalizeScenarioAddress(value.address);
   unique(wallet, addresses);
   // A group ID is scoped to its eligibility registry. Distinct wallets can belong to the same group.
   return { address: wallet, groupId: hash32(value.groupId) };
@@ -80,14 +80,14 @@ export function validateRealPoolCatalog(input: unknown) {
 
     const contracts = fields(value.contracts, contractRoles);
     const targets = Object.fromEntries(contractRoles.map((role) => {
-      const target = address(contracts[role]);
+      const target = normalizeScenarioAddress(contracts[role]);
       unique(target, addresses);
       return [role, target];
     })) as Record<(typeof contractRoles)[number], Address>;
 
     const admins = fields(value.controllers, controllerRoles);
     const controllers = Object.fromEntries(controllerRoles.map((role) => {
-      const controller = address(admins[role]);
+      const controller = normalizeScenarioAddress(admins[role]);
       privilegedAddresses.add(controller);
       return [role, controller];
     })) as Record<(typeof controllerRoles)[number], Address>;
