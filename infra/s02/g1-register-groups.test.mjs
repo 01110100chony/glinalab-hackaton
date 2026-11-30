@@ -73,7 +73,7 @@ async function setup(t) {
   });
   const scenario = {
     latest: 12242539, nonce: 3, pending: 3, chain: chainId,
-    balance: 232500000000000000n, baseFee: 8, estimate: 353688, sends: 0,
+    balance: 232500000000000000n, baseFee: 8, pendingBaseFee: 8, estimate: 353688, sends: 0,
     liveAdmin: administrator, liveCode: bytecode[0], activeEpoch: 1n,
     txs: new Map(), receipts: new Map(), groups: new Map(), blocks: new Map(), requests: [],
   };
@@ -96,6 +96,7 @@ async function setup(t) {
     switch (method) {
       case "eth_chainId": return toHex(scenario.chain);
       case "eth_getBlockByNumber": {
+        if (first === "pending") return { baseFeePerGas: toHex(scenario.pendingBaseFee) };
         const block = first === "latest" ? scenario.latest : Number(BigInt(first));
         return { number: toHex(block), hash: scenario.blocks.get(block) ?? toBlockHash(block), baseFeePerGas: toHex(scenario.baseFee) };
       }
@@ -111,7 +112,9 @@ async function setup(t) {
         const abi = first.to === eligibility.address ? abis.eligibility : abis.policy;
         const { functionName, args } = decodeFunctionData({ abi, data: first.data });
         const group = scenario.groups.get(args?.[0]);
-        const live = group && BigInt(second) >= BigInt(group.included);
+        if (typeof second === "object") assert.equal(second.requireCanonical, true);
+        const block = typeof second === "object" ? BigInt(second.blockHash) : BigInt(second);
+        const live = group && block >= BigInt(group.included);
         const results = {
           administrator: scenario.liveAdmin,
           proposer: administrator,
@@ -167,6 +170,7 @@ test("um passo por vez, com as criações fixadas e limites dos seis registros",
       await mine(steps[index - 1], scenario.latest);
       scenario.latest++;
     }
+    scenario.estimate = order === 5 ? 353664 : 353688;
     const result = await invoke({ mode: "preflight", order });
     assert.deepEqual(result.envelope, step.envelope);
     assert.equal(result.status, "READY_FOR_REVIEW");
@@ -209,8 +213,10 @@ test("bloqueia preflight sem criação, nonce, runtime, admin, política, saldo,
     ["liveAdmin", policy.address, /Administrador ou proponente/],
     ["activeEpoch", 2n, /Política ativa ou epoch/],
     ["baseFee", 17, /Base fee/],
+    ["pendingBaseFee", 17, /Base fee pendente/],
     ["balance", 1n, /Saldo insuficiente/],
     ["estimate", 442111, /Estimativa excede/],
+    ["estimate", 353687, /Estimativa diverge/],
   ]) {
     const old = scenario[key];
     scenario[key] = bad;

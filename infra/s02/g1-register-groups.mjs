@@ -10,6 +10,7 @@ import { readRegistryAbi } from "./g1-seed-plan.mjs";
 
 const roles = ["sender", "approved", "not-approved", "blocked-jurisdiction", "concentration-target", "reserve"];
 const gasLimit = [442110n, 442110n, 442110n, 442110n, 442080n, 442110n];
+const gasEstimate = [353688n, 353688n, 353688n, 353688n, 353664n, 353688n];
 const fee = 100000016n;
 const priority = 100000000n;
 const batchMaxWei = 265263042442080n;
@@ -147,7 +148,7 @@ async function getObservation(rpc, txHash) {
   return { tx, receipt };
 }
 
-async function checkCreation(rpc, abi, contract, getter, head) {
+async function checkCreation(rpc, contract, head) {
   const { tx, receipt } = await getObservation(rpc, contract.receipt.transactionHash);
   requireThat(receipt && receipt.status === "0x1" && receipt.to === null &&
     equalHex(receipt.contractAddress, contract.address) && equalHex(receipt.blockHash, contract.receipt.blockHash) &&
@@ -157,8 +158,6 @@ async function checkCreation(rpc, abi, contract, getter, head) {
   "Recibo de criação ausente ou divergente da evidência.");
   requireThat(rpcNumber(head.number) > rpcNumber(receipt.blockNumber) && await canonical(rpc, receipt),
     "Criação precisa de duas confirmações e bloco canônico.");
-  await checkControl(rpc, abi, contract, getter, receipt.blockNumber);
-  requireThat(await canonical(rpc, receipt), "Criação perdeu canonicidade durante a verificação.");
 }
 
 async function checkGroup(rpc, abi, step, block, registered) {
@@ -244,38 +243,43 @@ async function preflight(rpc, abis, step, previous, directory) {
     requireThat(result.status === "CONFIRMED", "Passo anterior ainda sem recibo canônico e efeitos confirmados.");
   } else {
     await Promise.all([
-      checkCreation(rpc, abis.eligibility, eligibility, "administrator", head),
-      checkCreation(rpc, abis.policy, policy, "proposer", head),
+      checkCreation(rpc, eligibility, head),
+      checkCreation(rpc, policy, head),
     ]);
   }
 
   const baseFee = rpcNumber(head.baseFeePerGas);
+  const current = { blockHash: head.hash, requireCanonical: true };
   const cost = BigInt(envelope.gas) * fee;
   requireThat(baseFee + priority <= fee, "Base fee e prioridade excedem o teto fixado.");
-  const [balance, active] = await Promise.all([
-    rpc("eth_getBalance", [administrator, head.number]),
-    call(rpc, abis.policy, policy.address, "activePolicy", head.number),
-    checkControl(rpc, abis.eligibility, eligibility, "administrator", head.number),
-    checkControl(rpc, abis.policy, policy, "proposer", head.number),
-    checkGroup(rpc, abis.eligibility, step, head.number, false),
+  const [balance, active, pendingBlock] = await Promise.all([
+    rpc("eth_getBalance", [administrator, current]),
+    call(rpc, abis.policy, policy.address, "activePolicy", current),
+    rpc("eth_getBlockByNumber", ["pending", false]),
+    checkControl(rpc, abis.eligibility, eligibility, "administrator", current),
+    checkControl(rpc, abis.policy, policy, "proposer", current),
+    checkGroup(rpc, abis.eligibility, step, current, false),
   ]);
   requireThat(equalHex(active.configHash, policy.configHash) && active.activationEpoch === 1n,
     "Política ativa ou epoch diverge da evidência.");
   requireThat(rpcNumber(balance) >= cost, "Saldo insuficiente para o teto individual.");
+  const pendingBaseFee = rpcNumber(pendingBlock?.baseFeePerGas);
+  requireThat(pendingBaseFee + priority <= fee, "Base fee pendente excede o teto fixado com a prioridade.");
   const estimate = rpcNumber(await rpc("eth_estimateGas", [{
     type: "0x2", from: envelope.from, to: envelope.to, nonce: toHex(envelope.nonce), data: envelope.data,
     value: "0x0", gas: toHex(BigInt(envelope.gas)), maxFeePerGas: toHex(fee), maxPriorityFeePerGas: toHex(priority),
     accessList: [],
   }, head.number]));
   requireThat(estimate > 0n && estimate <= BigInt(envelope.gas), "Estimativa excede o teto individual ou é inválida.");
+  requireThat(estimate === gasEstimate[step.order - 1], "Estimativa diverge do valor revisado para este passo.");
   await checkChain(rpc);
   await checkNonce(rpc, envelope.nonce);
-  requireThat(equalHex((await blockAt(rpc, "latest")).hash, head.hash), "Snapshot mudou durante o preflight. Rode novamente.");
+  requireThat(equalHex((await blockAt(rpc, head.number)).hash, head.hash), "Snapshot perdeu canonicidade durante o preflight.");
   return {
     status: "READY_FOR_REVIEW", planKeccak256: planDigest, order: step.order, id: step.id, envelope,
     blockNumber: rpcNumber(head.number).toString(), blockHash: head.hash, gasEstimate: estimate.toString(),
     maxCostWei: cost.toString(), batchMaxWei: batchMaxWei.toString(),
-    baseFeePerGas: baseFee.toString(), balanceWei: rpcNumber(balance).toString(),
+    baseFeePerGas: baseFee.toString(), pendingBaseFeePerGas: pendingBaseFee.toString(), balanceWei: rpcNumber(balance).toString(),
   };
 }
 
@@ -340,7 +344,10 @@ export async function run(rpc, { mode, plan, abis, order, directory, raw }) {
   } catch {
     return intent;
   }
-  return { ...intent, status: "SUBMITTED" };
+  return { ...intent, status: "SUBMITTED", preflight: {
+    blockNumber: result.blockNumber, blockHash: result.blockHash, gasEstimate: result.gasEstimate,
+    pendingBaseFeePerGas: result.pendingBaseFeePerGas, maxCostWei: result.maxCostWei,
+  } };
 }
 
 const rpcMethods = new Set([
@@ -353,6 +360,7 @@ function httpRpc(endpoint, mode) {
   requireThat(url.protocol === "https:" && !url.username && !url.password, "Configure o RPC HTTPS autorizado.");
   return async (method, params = []) => {
     requireThat(rpcMethods.has(method) || (mode === "submit" && method === "eth_sendRawTransaction"), "Método RPC recusado.");
+    let failure = "";
     try {
       const response = await fetch(url, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
@@ -363,10 +371,11 @@ function httpRpc(endpoint, mode) {
       if (response.ok && body.jsonrpc === "2.0" && body.id === 1 && !body.error && Object.hasOwn(body, "result")) {
         return body.result;
       }
+      failure = Number.isInteger(body.error?.code) ? ` (código ${body.error.code})` : ` (HTTP ${response.status})`;
     } catch {
       // Suppress RPC URLs, signed payloads and provider response details.
     }
-    throw new OperationError(`RPC ${method} falhou.`);
+    throw new OperationError(`RPC ${method} falhou${failure}.`);
   };
 }
 
