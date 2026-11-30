@@ -1,14 +1,29 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { versions } from "node:process";
 import type { ApiError, DemoSessionRequest } from "@lapllace/contracts-api";
 import { isDemoSessionRequest } from "@lapllace/contracts-api/validation";
+import { createPublicClient } from "viem";
+import { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
+import type { TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
+import type { createTransferExecutor } from "../transfer/execute-transfer.ts";
 import { createPreflightPost } from "../transfer/preflight-post.ts";
+import { createTransferHttp, offlineTransferHttp } from "../transfer/transfer-http.ts";
 import { openLeaseStore } from "./leases.ts";
 import type { ScenarioPool } from "./leases.ts";
-import { validateRealPoolCatalog } from "./real-pool.ts";
+import { normalizeScenarioAddress, validateRealPoolCatalog } from "./real-pool.ts";
 import { verifyG1Manifest } from "./verify-g1-manifest.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("G1 session runtime is server-only");
+
+type Execution = Parameters<typeof createTransferExecutor>[2];
+type ExecutionConfig = Readonly<{
+  signers: readonly Readonly<{ instanceId: string; address: string; keyRef: string; prepare: Execution["prepare"] }>[];
+  submit: Execution["submit"];
+  fees: TransferFeeLimits;
+  maxAmountAtoms: bigint;
+  maxActions: number;
+  windowMs: number;
+}>;
 
 type TransferRuntimeConfig = { databasePath: string } & (
   | { mode: "offline" }
@@ -18,6 +33,7 @@ type TransferRuntimeConfig = { databasePath: string } & (
       manifestBytes: Uint8Array;
       expectedSha256: string;
       transport: Parameters<typeof verifyG1Manifest>[3];
+      execution?: ExecutionConfig;
     }
 );
 
@@ -67,6 +83,9 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
     // caller later changes its source configuration.
     const privateCatalog = structuredClone(config.privateCatalog);
     const catalog = validateRealPoolCatalog(privateCatalog);
+    const execution = config.execution && {
+      ...config.execution, fees: { ...config.execution.fees }, signers: config.execution.signers.map((signer) => ({ ...signer })),
+    };
     const verification = await verifyG1Manifest(catalog, manifestBytes, expectedSha256, transport);
     if (!verification.ok) return null;
 
@@ -75,11 +94,52 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
     const instances = catalog.readyInstances.filter(({ instanceId }) => ids.has(instanceId));
     if (!instances.length) return null;
 
+    let actions = offlineTransferHttp;
+    if (execution) {
+      const { submit, fees, maxAmountAtoms, maxActions, windowMs } = execution;
+      if (typeof submit !== "function" || typeof maxAmountAtoms !== "bigint" || maxAmountAtoms <= 0n ||
+          maxAmountAtoms >= 1n << 256n || !Number.isSafeInteger(maxActions) || maxActions <= 0 ||
+          !Number.isSafeInteger(windowMs) || windowMs <= 0 ||
+          typeof fees.maxGas !== "bigint" || fees.maxGas <= 0n ||
+          typeof fees.maxFeePerGas !== "bigint" || fees.maxFeePerGas <= 0n ||
+          typeof fees.maxPriorityFeePerGas !== "bigint" || fees.maxPriorityFeePerGas < 0n ||
+          fees.maxPriorityFeePerGas > fees.maxFeePerGas ||
+          typeof fees.maxCostWei !== "bigint" || fees.maxCostWei <= 0n) return null;
+      const signers = new Map(execution.signers.map((entry) => [entry.instanceId, entry]));
+      if (signers.size !== execution.signers.length || signers.size !== instances.length) return null;
+      for (const { instanceId, accounts, controllers } of instances) {
+        const signer = signers.get(instanceId);
+        if (!signer || typeof signer.prepare !== "function" || signer.keyRef !== accounts.sender.keyRef ||
+            normalizeScenarioAddress(signer.address) !== accounts.sender.address ||
+            Object.values(controllers).includes(accounts.sender.address)) return null;
+      }
+      const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+      actions = createTransferHttp({
+        databasePath, verifiedManifest, receiptTransport: transport,
+        executionFor(binding) {
+          const signer = signers.get(binding.instanceId);
+          if (!signer) throw new Error("Missing dedicated signer");
+          return {
+            preflight: createTransferPreflight(transport, { kind: "sepolia", authorized: true }, binding),
+            nonce: (address) => client.getTransactionCount({ address, blockTag: "pending" }),
+            prepare: signer.prepare,
+            submit,
+            limits: fees,
+            admission: {
+              maxAmountAtoms, maxActions, windowMs,
+              bindingHash: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
+            },
+          };
+        },
+      });
+    }
+
     openLeaseStore(databasePath).close();
     return {
       instances,
       chainId: catalog.chainId,
       preflight: createPreflightPost({ databasePath, transport, privateCatalog, verifiedManifest }),
+      actions,
     };
   } catch {
     return null;
@@ -93,6 +153,7 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
   // new bootstrap with trusted configuration. There is no offline fallback.
   const startup = config.mode === "real" ? bootstrapReal(config) : null;
   const unavailablePreflight = createPreflightPost();
+  let reconciling = false;
 
   return {
     async createDemoSession(request: Request) {
@@ -126,6 +187,27 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
     async preflight(request: Request) {
       const ready = await startup;
       return (ready?.preflight ?? unavailablePreflight)(request);
+    },
+
+    async postAction(request: Request) {
+      const ready = await startup;
+      return (ready?.actions ?? offlineTransferHttp).postAction(request);
+    },
+
+    async getTransaction(request: Request, hash: string) {
+      const ready = await startup;
+      return (ready?.actions ?? offlineTransferHttp).getTransaction(request, hash);
+    },
+
+    async reconcilePending(after = 0, limit = 10) {
+      if (reconciling) throw new Error("Reconciliation already running");
+      reconciling = true;
+      try {
+        const ready = await startup;
+        return await (ready?.actions ?? offlineTransferHttp).reconcilePending(after, limit);
+      } finally {
+        reconciling = false;
+      }
     },
   };
 }

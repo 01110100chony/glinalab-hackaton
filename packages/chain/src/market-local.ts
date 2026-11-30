@@ -1,0 +1,257 @@
+import { versions } from "node:process";
+import type { ApiError, Asset, DemoAction, PolicyRefJson } from "@lapllace/contracts-api";
+import { isDemoAction } from "@lapllace/contracts-api/validation";
+import {
+  BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, encodeFunctionData, keccak256,
+} from "viem";
+import type { Abi, AbiEvent, Address, Hex, Transport } from "viem";
+import { restrictedCurrencyAbi } from "./abi/transfer.ts";
+
+if (!versions.node || typeof window !== "undefined") throw new Error("Market adapter is server-only");
+
+export type MarketActor = "seller" | "buyer";
+export type MarketAction = Exclude<DemoAction, { action: "TRANSFER" }>;
+type Target = Readonly<{ address: Address; codeHash: Hex }>;
+export type LocalMarketBinding = Readonly<{
+  chainId: "31337";
+  instanceId: string;
+  manifestHash: Hex;
+  deploymentBlock: bigint;
+  market: Target;
+  tokens: Readonly<Record<Asset, Target>>;
+  actors: Readonly<Record<MarketActor, Address>>;
+  treasury: Address;
+}>;
+
+const offerStates = ["OPEN", "SETTLED", "CANCELLED", "EXPIRED"] as const;
+const proposalStates = ["LIVE", "WITHDRAWN", "REJECTED", "SETTLED", "EXPIRED", "STALE_POLICY", "INVALIDATED_BY_OFFER_STATE"] as const;
+const eventNames = new Set([
+  "OfferCreated", "ProposalCreated", "OfferCancelled", "ProposalWithdrawn", "ProposalRejected", "TradeSettled",
+]);
+const denialCodes: Readonly<Record<string, ApiError["code"]>> = {
+  InvalidAmount: "INVALID_INPUT", InvalidExpiry: "INVALID_INPUT", UnknownOffer: "INVALID_INPUT", UnknownProposal: "INVALID_INPUT",
+  Unauthorized: "NOT_AUTHORIZED", SameGroup: "NOT_AUTHORIZED", BuyerUnlinked: "PARTY_NOT_APPROVED",
+  ParticipantUnlinked: "PARTY_NOT_APPROVED", PolicyChanged: "POLICY_CHANGED", EligibilityChanged: "ELIGIBILITY_CHANGED",
+  EconomicWindowChanged: "ECONOMIC_WINDOW_CHANGED", OfferTerminal: "OFFER_TERMINAL", ProposalTerminal: "PROPOSAL_TERMINAL",
+  BalanceTooLow: "BALANCE_TOO_LOW", AllowanceTooLow: "ALLOWANCE_TOO_LOW",
+  ERC20InsufficientBalance: "BALANCE_TOO_LOW", ERC20InsufficientAllowance: "ALLOWANCE_TOO_LOW",
+};
+const policyCodes = [
+  "SNAPSHOT_UNAVAILABLE", "PARTY_NOT_APPROVED", "PARTY_NOT_APPROVED", "PARTY_NOT_APPROVED",
+  "APPROVAL_EXPIRED", "JURISDICTION_BLOCKED", "LOCKUP_ACTIVE", "CONCENTRATION_LIMIT",
+] as const;
+
+const policy = ({ configHash, activationEpoch }: PolicyRefJson) => ({ configHash, activationEpoch: BigInt(activationEpoch) });
+const hexEqual = (value: unknown, expected: string) => typeof value === "string" && value.toLowerCase() === expected.toLowerCase();
+const addressPattern = /^0x(?!0{40}$)[0-9a-f]{40}$/i;
+const hashPattern = /^0x(?!0{64}$)[0-9a-f]{64}$/i;
+const decimal = (value: unknown) => {
+  if (typeof value !== "bigint" || value < 0n) throw new Error("Invalid C21 quantity");
+  return String(value);
+};
+const tuple = (value: unknown) => {
+  if (typeof value !== "object" || !value || Array.isArray(value)) throw new Error("Invalid C21 tuple");
+  return value as Record<string, unknown>;
+};
+function jsonValue(value: unknown): unknown {
+  if (typeof value === "bigint") return String(value);
+  if (Array.isArray(value)) return value.map(jsonValue);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([field, element]) => [field, jsonValue(element)]));
+  }
+  return value;
+}
+const unavailable = () => new Error("Local Market snapshot unavailable");
+
+export function createLocalMarketAdapter(transport: Transport, marketAbi: Abi, input: LocalMarketBinding) {
+  const binding = structuredClone(input);
+  const abi = structuredClone(marketAbi);
+  const assets = [binding.tokens.EURf, binding.tokens.USDf];
+  const resources = [binding.market.address, ...assets.map(({ address }) => address), ...Object.values(binding.actors), binding.treasury];
+  if (binding.chainId !== "31337" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(binding.instanceId) ||
+      !hashPattern.test(binding.manifestHash) || binding.deploymentBlock < 0n ||
+      resources.some((address) => !addressPattern.test(address)) ||
+      new Set(resources.map((address) => address.toLowerCase())).size !== resources.length ||
+      [binding.market, ...assets].some(({ codeHash }) => !hashPattern.test(codeHash))) throw unavailable();
+
+  const marketEvents = abi.filter((item): item is AbiEvent => item.type === "event" && eventNames.has(item.name));
+  if (marketEvents.length !== eventNames.size || new Set(marketEvents.map(({ name }) => name)).size !== eventNames.size) throw unavailable();
+  const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+
+  function plan(input: unknown, actor: MarketActor) {
+    if (!isDemoAction(input) || input.action === "TRANSFER") return { ok: false as const, code: "INVALID_INPUT" as const };
+    const sender = binding.actors[actor];
+    const requiredActor = input.action === "APPROVE_SPEND" ? (input.args.asset === "EURf" ? "seller" : "buyer") :
+      input.action === "CREATE_PROPOSAL" || input.action === "WITHDRAW_PROPOSAL" ? "buyer" : "seller";
+    if (!sender || actor !== requiredActor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+
+    const invocation = (functionName: string, args: readonly unknown[]) => ({ functionName, args, abi, target: binding.market.address });
+    const call = (() => {
+      switch (input.action) {
+        case "APPROVE_SPEND": return {
+          functionName: "approve", args: [binding.market.address, BigInt(input.args.amountAtoms)],
+          abi: restrictedCurrencyAbi as Abi, target: binding.tokens[input.args.asset].address,
+        };
+        case "CREATE_OFFER": return invocation("createOffer", [
+          BigInt(input.args.baseAmountAtoms), BigInt(input.args.expiresAt), policy(input.args.expectedPolicy),
+        ]);
+        case "CREATE_PROPOSAL": return invocation("createProposal", [
+          BigInt(input.args.offerId), BigInt(input.args.bidRateMicros), BigInt(input.args.requestedExpiresAt), policy(input.args.expectedPolicy),
+        ]);
+        case "WITHDRAW_PROPOSAL": return invocation("withdrawProposal", [BigInt(input.args.offerId), BigInt(input.args.proposalId)]);
+        case "REJECT_PROPOSAL": return invocation("rejectProposal", [BigInt(input.args.offerId), BigInt(input.args.proposalId)]);
+        case "CANCEL_OFFER": return invocation("cancelOffer", [BigInt(input.args.offerId)]);
+        case "ACCEPT_PROPOSAL": return invocation("acceptProposal", [
+          BigInt(input.args.offerId), BigInt(input.args.proposalId), policy(input.args.expectedPolicy), input.args.expectedTermsHash,
+        ]);
+      }
+    })();
+    return { ok: true as const, sender, ...call, data: encodeFunctionData(call) };
+  }
+
+  async function snapshot(at?: bigint) {
+    if (await client.getChainId() !== 31337) throw unavailable();
+    const block = await client.getBlock(at === undefined ? { blockTag: "latest" } : { blockNumber: at });
+    if (block.number === null || block.number < binding.deploymentBlock || !block.hash ||
+        (at !== undefined && block.number !== at)) throw unavailable();
+    const pinned = { blockHash: block.hash, requireCanonical: true } as const;
+    const read = (functionName: string, args?: readonly unknown[]) =>
+      client.readContract({ abi, address: binding.market.address, functionName, args, ...pinned });
+    const [base, quote, treasury] = await Promise.all([read("baseToken"), read("quoteToken"), read("treasury"),
+      ...[binding.market, ...assets].map(async ({ address, codeHash }) => {
+        const code = await client.getCode({ address, ...pinned });
+        if (!code || !hexEqual(keccak256(code), codeHash)) throw unavailable();
+      }),
+    ]);
+    if (!hexEqual(base, binding.tokens.EURf.address) || !hexEqual(quote, binding.tokens.USDf.address) ||
+        !hexEqual(treasury, binding.treasury)) throw unavailable();
+    const canonical = async () => {
+      const current = await client.getBlock({ blockNumber: block.number });
+      if (current.number !== block.number || !hexEqual(current.hash, block.hash)) throw unavailable();
+    };
+    return {
+      read, pinned, canonical, height: block.number,
+      ref: { blockNumber: String(block.number), blockHash: block.hash, blockTimestamp: String(block.timestamp), manifestHash: binding.manifestHash },
+    };
+  }
+
+  return {
+    plan,
+    async verify() {
+      const point = await snapshot();
+      await point.canonical();
+    },
+
+    async preflight(input: unknown, actor: MarketActor) {
+      const call = plan(input, actor);
+      if (!call.ok) return call;
+      const point = await snapshot();
+      const evidence = { origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref };
+      try {
+        const result = await client.simulateContract({
+          abi: call.abi, address: call.target, account: call.sender,
+          functionName: call.functionName, args: call.args, ...point.pinned,
+        });
+        await point.canonical();
+        if (call.functionName === "approve" && result.result !== true) throw unavailable();
+        return { ok: true as const, ...evidence };
+      } catch (error) {
+        const revert = error instanceof BaseError ? error.walk((cause) => cause instanceof ContractFunctionRevertedError) : null;
+        if (!(revert instanceof ContractFunctionRevertedError) || !revert.data?.errorName) throw unavailable();
+        await point.canonical();
+        const { errorName, args } = revert.data;
+        const violation = errorName === "SettlementPolicyDenied" && args ? policyCodes[Number(args[1])] : undefined;
+        return {
+          ok: false as const, code: violation ?? denialCodes[errorName] ?? "SNAPSHOT_UNAVAILABLE",
+          ...evidence, contractError: revert.data.errorName,
+        };
+      }
+    },
+
+    /** Internal window. HTTP pagination can wrap this in a session-bound opaque cursor. */
+    async readBook(from: bigint, to: bigint) {
+      if (from < binding.deploymentBlock || to < from || to - from >= 100n) throw unavailable();
+      const point = await snapshot(to);
+      const logs = await client.getLogs({ address: binding.market.address, events: marketEvents, fromBlock: from, toBlock: to, strict: true });
+      if (logs.length > 100) throw unavailable();
+      const seenBlocks = new Map<bigint, Hex>();
+      const seenPositions = new Set<string>();
+      const offers = new Set<string>();
+      const proposals = new Map<string, string>();
+      const history = [];
+      for (const log of logs) {
+        if (log.removed || log.blockNumber === null || !log.blockHash || !log.transactionHash ||
+            log.logIndex === null || log.blockNumber < from || log.blockNumber > to ||
+            !hexEqual(log.address, binding.market.address)) throw unavailable();
+        const { eventName, args } = decodeEventLog({ abi: marketEvents, topics: log.topics, data: log.data, strict: true });
+        const fields = tuple(args);
+        if ((fields.seller !== undefined && !hexEqual(fields.seller, binding.actors.seller)) ||
+            (fields.buyer !== undefined && !hexEqual(fields.buyer, binding.actors.buyer)) ||
+            (fields.treasury !== undefined && !hexEqual(fields.treasury, binding.treasury))) throw unavailable();
+        const offerId = decimal(fields.offerId);
+        const previous = seenBlocks.get(log.blockNumber);
+        if (previous && !hexEqual(previous, log.blockHash)) throw unavailable();
+        seenBlocks.set(log.blockNumber, log.blockHash);
+        const position = `${log.blockNumber}:${log.logIndex}`;
+        if (seenPositions.has(position)) throw unavailable();
+        seenPositions.add(position);
+        offers.add(offerId);
+        if (fields.proposalId !== undefined) {
+          const proposalId = decimal(fields.proposalId);
+          if (proposals.has(proposalId) && proposals.get(proposalId) !== offerId) throw unavailable();
+          proposals.set(proposalId, offerId);
+        }
+        history.push({
+          event: eventName, details: jsonValue(fields), blockNumber: String(log.blockNumber),
+          blockHash: log.blockHash, txHash: log.transactionHash, logIndex: String(log.logIndex),
+        });
+      }
+      history.sort((a, b) => a.blockNumber === b.blockNumber ? Number(a.logIndex) - Number(b.logIndex) :
+        BigInt(a.blockNumber) < BigInt(b.blockNumber) ? -1 : 1);
+
+      const readOffer = async (id: string) => {
+        const args = [BigInt(id)];
+        const [offer, status] = await Promise.all([point.read("getOffer", args), point.read("offerStatus", args)]);
+        const data = tuple(offer);
+        const state = offerStates[Number(status)];
+        if (decimal(data.id) !== id || !state || !hexEqual(data.seller, binding.actors.seller) ||
+            !hexEqual(data.baseToken, binding.tokens.EURf.address) || !hexEqual(data.quoteToken, binding.tokens.USDf.address)) throw unavailable();
+        return { id, state, data: jsonValue(data) };
+      };
+      const readProposal = async ([id, offerId]: [string, string]) => {
+        const args = [BigInt(offerId), BigInt(id)];
+        const [proposal, status] = await Promise.all([point.read("getProposal", args), point.read("proposalStatus", args)]);
+        const data = tuple(proposal);
+        const terms = tuple(data.terms);
+        const state = proposalStates[Number(status)];
+        if (decimal(data.id) !== id || decimal(data.offerId) !== offerId || !state ||
+            !hexEqual(data.buyer, binding.actors.buyer) || typeof terms.termsHash !== "string" || !hashPattern.test(terms.termsHash)) {
+          throw unavailable();
+        }
+        return { id, offerId, state, data: jsonValue(data) };
+      };
+      const balances = async (account: Address) => Object.fromEntries(await Promise.all(Object.entries(binding.tokens).map(async ([asset, token]) => {
+        const call = { address: token.address, abi: restrictedCurrencyAbi, ...point.pinned };
+        const [balance, allowance] = await Promise.all([
+          client.readContract({ ...call, functionName: "balanceOf", args: [account] }),
+          client.readContract({ ...call, functionName: "allowance", args: [account, binding.market.address] }),
+        ]);
+        return [asset, { balanceAtoms: String(balance), allowanceAtoms: String(allowance) }];
+      })));
+      const [observedOffers, observedProposals, seller, buyer] = await Promise.all([
+        Promise.all(Array.from(offers, readOffer)), Promise.all(Array.from(proposals, readProposal)),
+        balances(binding.actors.seller), balances(binding.actors.buyer),
+      ]);
+      // Validate log provenance and the shared read snapshot before returning anything.
+      for (const [blockNumber, hash] of seenBlocks) {
+        const canonical = await client.getBlock({ blockNumber });
+        if (canonical.number !== blockNumber || !hexEqual(canonical.hash, hash)) throw unavailable();
+      }
+      await point.canonical();
+      return {
+        origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref,
+        offers: observedOffers, proposals: observedProposals, history, balances: { seller, buyer },
+      };
+    },
+  };
+}

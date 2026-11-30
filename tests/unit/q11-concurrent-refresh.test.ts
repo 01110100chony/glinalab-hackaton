@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { custom, encodeFunctionData, keccak256, recoverTransactionAddress, serializeTransaction } from "viem";
+import { SEPOLIA_CHAIN_ID as chainId } from "@lapllace/contracts-api";
 import { restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { openLeaseStore, resolveActiveLease } from "../../packages/server/src/session/leases.ts";
 import { validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
@@ -14,10 +15,15 @@ import { createTransferHttp } from "../../packages/server/src/transfer/transfer-
 const addr = (n: number): `0x${string}` => `0x${n.toString(16).padStart(40, "0")}`;
 const hash = (n: number): `0x${string}` => `0x${n.toString(16).padStart(64, "0")}`;
 const input = { action: "TRANSFER", args: { asset: "EURf", recipientRole: "approved", amountAtoms: "5" } } as const;
-const chainId = "11155111";
 const manifestHash = hash(500);
 const limits = { maxGas: 30_000n, maxFeePerGas: 9n, maxPriorityFeePerGas: 1n, maxCostWei: 270_000n };
 const block = { blockNumber: "40", blockHash: hash(40), blockTimestamp: "1700000000", manifestHash };
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
 
 async function instance(offset: number) {
   const accounts = { approved: addr(offset + 6), "not-approved": addr(offset + 7),
@@ -86,8 +92,8 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
   }
   const [alice, bob] = tokens;
   assert.notEqual(first.sender, second.sender);
-  const waiting = Promise.withResolvers<void>();
-  const elapsed = Promise.withResolvers<void>();
+  const waiting = deferred();
+  const elapsed = deferred();
   const sent: string[] = [];
   type Config = NonNullable<Parameters<typeof createTransferHttp>[0]>;
   const config: Config = {
@@ -164,8 +170,8 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
     const action = store.listPending().find(({ instanceId }) => instanceId === first.instanceId);
     assert.ok(action);
     const calls: string[] = [];
-    const receiptStarted = Promise.withResolvers<void>();
-    const receiptElapsed = Promise.withResolvers<void>();
+    const receiptStarted = deferred();
+    const receiptElapsed = deferred();
     const reconcile = createTransferReconciler(store, custom({
       async request({ method, params }) {
         calls.push(method);
@@ -181,7 +187,7 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
         return "0x1";
       },
     }, { retryCount: 0 }));
-    const binding = { chainId, instanceId: first.instanceId, sender: first.sender, tokens: first.contracts, recipients: first.accounts };
+    const binding = { chainId, instanceId: first.instanceId, sender: first.sender, tokens: first.contracts, recipients: first.accounts } as const;
     const poll = reconcile(action, binding);
     await receiptStarted.promise;
     try {

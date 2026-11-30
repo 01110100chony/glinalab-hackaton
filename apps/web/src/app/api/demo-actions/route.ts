@@ -1,4 +1,4 @@
-import { offlineTransferHttp } from "../../../../../../packages/server/src/transfer/transfer-http.ts";
+import { defaultG1Runtime } from "../../../../../../packages/server/src/session/g1-runtime.ts";
 
 export const runtime = "nodejs";
-export const POST = offlineTransferHttp.postAction;
+export const POST = defaultG1Runtime.postAction;
