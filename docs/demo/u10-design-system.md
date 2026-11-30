@@ -1,25 +1,45 @@
-# Design System · Institutional Precision (LapLlace)
+# LapLlace · Design System & Mapa de Componentes (Grafite & Jade)
 
-## 1. Diagnóstico do redesign e escolha de abordagem
+## 1. Tokens semânticos (`apps/web/src/app/tokens.css`)
 
-### Problemas resolvidos frente à primeira entrega
-- **Primeira dobra em `1440×900`:** a repetição de cabeçalho, banner e quatro cards altos empurrava quantidade e botão primário para fora da dobra. A nova faixa horizontal integrada e o Split Ledger colocam formulário, CTA principal e veredito de compliance inteiramente visíveis acima de `900px`.
-- **Carditis e homogeneidade:** caixas aninhadas e bordas uniformes foram substituídas por um único container operacional dividido por linha fina (`--border-hairline`) e lista plana para as quatro regras.
-- **Linguagem de produto e divulgação progressiva:** códigos internos (`U10`, `S01`, `P11`, `G3`, `I10`), rótulos em inglês e `atoms` saíram da camada primária, permanecendo acessíveis no Drawer de Auditoria Técnica e em parâmetros expansíveis.
-- **Identidade por página:** `Transferências`, `Políticas vigentes` e `Histórico operacional` possuem cabeçalhos, layouts e ações próprias, sem repetição de métricas.
+| Papel | Grafite & Jade (`deep-ocean`) | Obsidian (`obsidian-mono`) | Alabaster (`alabaster-mono`) |
+| --- | --- | --- | --- |
+| Canvas | `#0C100E` | `#0A0A0C` | `#F5F5F1` |
+| Superfície | `#141A16` | `#131316` | `#FFFFFF` |
+| Superfície elevada | `#1B231E` | `#1C1C21` | `#F8F8F5` |
+| Painel recuado (veredito) | `#101612` | `#0F0F12` | `#F1F2EE` |
+| Borda sutil | `#2C3730` | `#2A2A32` | `#D4D8D0` |
+| Texto primário | `#F1F1E9` | `#F4F4F5` | `#131B16` |
+| Texto secundário | `#A6B3A9` | `#B4B4BE` | `#3E4A42` |
+| Marca / CTA primário | `#C5E8D5` / ink `#13251A` | `#F4F4F5` / ink `#0A0A0C` | `#13251A` / ink `#F4F7F5` |
+| Bloqueio / Erro | `#FFB0A3` (bg `#2F1C18`) | `#FFB0A3` (bg `#2D1917`) | `#852219` (bg `#FDF0EE`) |
+| Pendência / Aviso | `#E7CE9D` (bg `#2B2618`) | `#E7CE9D` (bg `#292316`) | `#694609` (bg `#FDF7E7`) |
 
-### Comparação das 3 abordagens avaliadas
-1. **Split Ledger Workspace *(escolhida)*:** rail enxuta (`248px`) por capacidade, barra superior fina (`50px`) com breadcrumb + seletor discreto **Aparência**, faixa horizontal de posição e superfície unificada dividida ao meio (*Nova transferência* × *Verificação de compliance*). Equilibra foco transacional imediato e feedback determinístico em tempo real.
-2. **Focused Single-Column:** coluna única centrada para o formulário, ocultando as quatro regras atrás de abas ou painéis secundários — descartada por reduzir a compreensão imediata da elegibilidade.
-3. **Dense Operational Desk:** painel multi-bloco com histórico, regras e logs sempre abertos — descartada por reproduzir estética de dashboard administrativo genérico.
+- Pilhas de sistema (Q10): `--font-sans-stack`, `--font-serif-stack` (exclusiva para o itálico editorial *"Regras à vista."*), `--font-mono-stack` (exclusiva para hashes, atoms e payload técnico).
+- Contraste WCAG 2.2 AA (`>= 4.5:1`) validado automaticamente em `tests/a11y/u10-transfer.test.ts` para os 3 temas + suporte `@media (forced-colors: active)`.
+- Precisão financeira: `BigInt` + strings de atoms (`10^-6`), com `formatAtomsParts` exibindo forma compacta sem perda de precisão (`150,00` quando os dígitos finais são zero; `20,000001` sempre exato) e valor completo de 6 decimais na revisão e na evidência.
 
-## 2. Tokens, paleta e tipografia
+## 2. Mapa de componentes (`apps/web/src/components/`)
 
-- **Paleta padrão (`deep-ocean` · Institucional):** canvas `#0C1117`, rail `#0A0F14`, superfície `#131C25`, superfície elevada `#1B2733`, divisores `#1E2833` / `#263340`, controles `#60768B` (>= 3:1 WCAG 1.4.11), texto `#E9EEF4` / `#A6B3C0` / `#8897A6` (>= 4.5:1 WCAG 1.4.3), acento `#38C6B0` reservado para ações primárias e seleção ativa.
-- **Variantes neutras:** `obsidian-mono` (grafite escuro) e `alabaster-mono` (claro neutro) acessíveis pelo popover discreto **Aparência** na barra superior.
-- **Tipografia self-hosted (SIL OFL 1.1):** `Space Grotesk` (títulos), `IBM Plex Sans` (leitura e controles) e `IBM Plex Mono` (`tabular-nums` para saldos, quantidades, hashes e códigos técnicos), com avisos preservados em [`OFL-NOTICES.txt`](../../apps/web/src/app/fonts/OFL-NOTICES.txt) e decisão final de Q10 registrada com A1.
+| Componente | Responsabilidade |
+| --- | --- |
+| `shell/AppShell.tsx` | Cabeçalho editorial compacto (`LapLlace`, navegação `Transferir`, `Mercado`, `Atividade`, `Regras`, indicador honesto de ambiente, `ThemeSwitcher`), landmark `<main id="conteudo-principal">` e rodapé discreto. |
+| `shell/ThemeSwitcher.tsx` | Popover acessível de troca de tema sem cookies (`localStorage`), troca atômica sem transição piscante (`[data-theme-switching]`). |
+| `assembly/LapLaceAssembly.tsx` | Componente cliente isolado (Canvas 2D + WAAPI `clip-path`, DPR `<= 1.5`, 4 cursores desktop / 2 mobile, 2,65 s, medição única em lote, `onceKey`, handle imperativo `replay()`/`skip()`, `Escape`, `prefers-reduced-motion`, `visibilitychange`, `ResizeObserver`, `IntersectionObserver`). Zero chamadas de API ou alteração de estado de negócio. |
+| `assembly/EditorialOpening.tsx` | Abertura editorial inspirada em Fynora + campo pontilhado Enrolment em região única, título `Ativos em movimento. Regras à vista.`, cartão demonstrativo `30,00 EURf` (`Ana → Bruno`) e CTA `Explorar demonstração ↗` sempre clicável. |
+| `transfer/ConcentrationIndicator.tsx` | Indicador de concentração por grupo com marca de base, barra projetada, linha de teto e escala declarada dinâmica (`>= 30%`, sem cortar projeções nem exibir barra verde em estado desconhecido). |
+| `transfer/RuleVerdict.tsx` | Coluna direita unificada para todos os estados (`idle`, `checking`, `allowed`, `blocked`, `stale`, `unavailable`, `pending`, `confirmed`, `reverted`), ação corretiva inline antes de detalhes técnicos e `<details>Ver as quatro regras</details>`. |
+| `transfer/ConfirmTransferDialog.tsx` | Diálogo nativo `<dialog>` (`showModal()`) de revisão explícita com valor exato em 6 decimais, contexto de política/rede, `Voltar` com foco inicial e retorno determinístico de foco ao fechar. |
+| `transfer/EvidenceDrawer.tsx` | Sheet lateral contextual (`<dialog>`) com resumo legível primeiro, título fiel à fonte (consulta vs recibo vs simulação), detalhes técnicos expansíveis, cópia de JSON e link de explorador apenas para `txHash` real validado. |
+| `transfer/TransferForm.tsx` | Compositor 55% da simulação local com valor protagonista (`48–64px`), seletor `EURf`/`USDf`, destinatário com monograma, CTA primário único e simulador de condições de borda recolhido. |
+| `transfer/TransferWorkbench.tsx` | Fluxo completo de simulação local (`LAPLACE_TEST_FIXTURES=1`), onde o botão corretivo altera apenas o campo e invalida o veredito (sem envio automático). |
+| `integration/publicTransferClient.ts` | Validadores puros e unitariamente testados de `/api/public/transfer`, `/api/demo-sessions` (rejeitando `synthetic`), `/api/preflight`, `/api/demo-actions` e `/api/transactions/:hash`. |
+| `integration/PublicTransfer.tsx` | Fluxo real I10 na Sepolia com a mesma linguagem visual Grafite & Jade, leitura sem lease nem cookies, admissão serializada via `navigator.locks`, quantidade fixa de demonstração (`30 EURf/USDf`), journal em `sessionStorage` e reconciliação de `UNKNOWN`. |
+| `transfer/SessionActivityTable.tsx` | Registro tabular responsivo (container query) distinguindo `Consulta` e `Envio`, filtros e estado vazio compacto (`Nenhuma transferência ainda.`). |
+| `transfer/ActivePolicyView.tsx` | Política vigente com métricas editoriais (`25%`, `7 dias`, `A ↔ B`), matriz direcional `4×4` legível, separação conceitual (carência vs taxa comercial vs allowance) e parâmetros técnicos em `<details>`. |
+| `market/MarketGateway.ts` & `market/MarketWorkspace.tsx` | Cliente e interface do mercado secundário U11 (`/mercado` e aba `Mercado`), com paginação `nextCursor` no mesmo snapshot, decomposição econômica dos `terms` do servidor, revisão explícita e indisponibilidade honesta em `503`/`401`. |
 
-## 3. Preparação para os próximos módulos
+## 3. Medição de bundle e animação
 
-- **Mercado secundário:** estrutura de rail pronta para o módulo **Operações → Mercado secundário**, preservando tipografia tabular para cotação, deságio, spread, penalidade e líquido sem gráficos ornamentais.
-- **Análise de impacto e Governança:** rail sob **Governança** e bloco de evolução em [`ActivePolicyView.tsx`](../../apps/web/src/components/transfer/ActivePolicyView.tsx) preparam comparação ativa vs. candidata (diferenciando impacto material de renovação de consentimento) e fluxo separado proposta → revisão → ativação.
+- **Pacotes adicionados:** `0` (sem Tailwind, Radix, Motion, GSAP ou Three.js).
+- **`LapLaceAssembly`:** 1 única leitura em lote de `getBoundingClientRect()` por execução, zero `setState` no loop `requestAnimationFrame`, DPR limitado a `1.5`, RAF/WAAPI/observers encerrados integralmente ao concluir (`2650 ms`), em `Escape`, ao sair da aba, ao redimensionar ou ao desmontar.
