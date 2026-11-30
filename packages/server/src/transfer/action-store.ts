@@ -1,29 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import type { DemoAction, Hash32, TransactionState } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { openDatabase } from "../database.ts";
 import { ensureLeaseSchema, lookupActiveRealLease } from "../session/leases.ts";
+import { atomic, checkedActionUpdate, checkedHash, expectChange, transactionHashPattern, transitionSources } from "./action-state.ts";
+import type { ActionUpdate } from "./action-state.ts";
 
 const route = "/api/demo-actions";
-const hashPattern = /^0x(?!0{64}$)[0-9a-fA-F]{64}$/;
-const maxUint64 = (1n << 64n) - 1n;
 
 type Transfer = Extract<DemoAction, { action: "TRANSFER" }>;
-type ReceiptStatus = "success" | "reverted";
-type Receipt = {
-  transactionHash: Hash32;
-  blockHash: Hash32;
-  blockNumber: string;
-  status: ReceiptStatus;
-};
-type Signing = { requestId: string; nonce: string; txHash: Hash32 };
-type Update = Signing & (
-  | { state: "SIGNED" | "BROADCAST" | "UNKNOWN" }
-  | { state: "MINED_SUCCESS" | "MINED_REVERT"; receipt: Receipt }
-);
 type Lease = { token: string; instanceId: string };
+export type TransferAdmission = Readonly<{
+  maxAmountAtoms: bigint;
+  maxActions: number;
+  windowMs: number;
+  bindingHash: string;
+}>;
 type ActionRow = {
   request_id: string;
   lease_token_hash: string;
@@ -37,32 +30,12 @@ type ActionRow = {
   receipt_block_number: string | null;
 };
 
-const transitionSources: Record<Update["state"], readonly TransactionState[]> = {
-  SIGNED: ["CREATED"],
-  BROADCAST: ["SIGNED"],
-  UNKNOWN: ["SIGNED", "BROADCAST"],
-  MINED_SUCCESS: ["SIGNED", "BROADCAST", "UNKNOWN"],
-  MINED_REVERT: ["SIGNED", "BROADCAST", "UNKNOWN"],
-};
-
 function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
 function canonicalTransfer({ action, args }: Transfer): Transfer {
   return { action, args: { asset: args.asset, recipientRole: args.recipientRole, amountAtoms: args.amountAtoms } };
-}
-
-function checkedHash(value: Hash32): Hash32 {
-  if (typeof value !== "string" || !hashPattern.test(value)) throw new Error("Invalid transaction metadata hash");
-  return `0x${value.slice(2).toLowerCase()}`;
-}
-
-function checkedUint64(value: string) {
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(value) || BigInt(value) > maxUint64) {
-    throw new Error("Invalid transaction metadata integer");
-  }
-  return value;
 }
 
 function snapshot(row: ActionRow) {
@@ -80,20 +53,14 @@ function snapshot(row: ActionRow) {
   };
 }
 
-function atomic<T>(database: DatabaseSync, apply: () => T): T {
-  database.exec("BEGIN IMMEDIATE");
-  try {
-    const result = apply();
-    database.exec("COMMIT");
-    return result;
-  } catch (error) {
-    if (database.isTransaction) database.exec("ROLLBACK");
-    throw error;
-  }
-}
-
-function expectChange(changes: number | bigint) {
-  if (changes !== 1) throw new Error("Incomplete action transition");
+function pendingAction(row: ActionRow) {
+  return {
+    ...snapshot(row),
+    instanceId: row.instance_id,
+    chainId: SEPOLIA_CHAIN_ID,
+    nonce: row.nonce,
+    input: JSON.parse(row.payload) as Transfer,
+  };
 }
 
 export function openTransferActionStore(path: string) {
@@ -127,6 +94,14 @@ export function openTransferActionStore(path: string) {
       CREATE UNIQUE INDEX IF NOT EXISTS demo_transfer_pending_instance
         ON demo_transfer_actions (chain_id, instance_id)
         WHERE state NOT IN ('MINED_SUCCESS', 'MINED_REVERT');
+      CREATE TABLE IF NOT EXISTS demo_transfer_admissions (
+        request_id TEXT PRIMARY KEY REFERENCES demo_transfer_actions (request_id),
+        instance_id TEXT NOT NULL,
+        admitted_at INTEGER NOT NULL,
+        binding_hash TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS demo_transfer_admission_window
+        ON demo_transfer_admissions (instance_id, admitted_at);
       CREATE TRIGGER IF NOT EXISTS demo_transfer_protect_pending
         BEFORE UPDATE OF pending ON demo_leases
         WHEN NEW.pending = 0 AND OLD.pending = 1 AND EXISTS (
@@ -182,7 +157,7 @@ export function openTransferActionStore(path: string) {
     },
 
     /** Only a newly created reservation may initiate the future submission path. */
-    reserve({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }) {
+    reserve({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }, admission?: TransferAdmission) {
       if (typeof idempotencyKey !== "string" || idempotencyKey.trim().length === 0 ||
           !isDemoAction(input) || input.action !== "TRANSFER") {
         return { ok: false as const, code: "INVALID_INPUT" as const };
@@ -191,7 +166,8 @@ export function openTransferActionStore(path: string) {
       const bodyHash = hash(payload);
       const keyHash = hash(idempotencyKey);
       return atomic(database, () => {
-        const lease = lookupActiveRealLease(database, token, Date.now());
+        const now = Date.now();
+        const lease = lookupActiveRealLease(database, token, now);
         if (lease?.kind !== "real" || lease.instanceId !== instanceId) {
           return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         }
@@ -200,15 +176,27 @@ export function openTransferActionStore(path: string) {
         if (lease.pending || pendingForInstance.get(SEPOLIA_CHAIN_ID, instanceId)) {
           return { ok: false as const, code: "TX_STATUS_UNKNOWN" as const };
         }
+        if (admission) {
+          const count = database.prepare(`
+            SELECT count(*) AS total FROM demo_transfer_admissions WHERE instance_id = ? AND admitted_at > ?
+          `).get(instanceId, now - admission.windowMs)?.total;
+          if (typeof count !== "number" || count >= admission.maxActions || BigInt(input.args.amountAtoms) > admission.maxAmountAtoms) {
+            return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+          }
+        }
         const requestId = randomUUID();
         expectChange(insert.run(requestId, lease.tokenHash, SEPOLIA_CHAIN_ID, instanceId, route, keyHash, bodyHash, payload).changes);
+        if (admission) {
+          expectChange(database.prepare("INSERT INTO demo_transfer_admissions VALUES (?, ?, ?, ?)")
+            .run(requestId, instanceId, now, admission.bindingHash).changes);
+        }
         expectChange(setPending.run(1, lease.tokenHash).changes);
         return { ok: true as const, created: true, action: snapshot(byRequestId.get(requestId) as ActionRow) };
       });
     },
 
     findByHash({ token, instanceId, txHash }: Lease & { txHash: Hash32 }) {
-      if (typeof txHash !== "string" || !hashPattern.test(txHash)) return null;
+      if (typeof txHash !== "string" || !transactionHashPattern.test(txHash)) return null;
       const lease = lookupActiveRealLease(database, token, Date.now());
       if (lease?.kind !== "real" || lease.instanceId !== instanceId) return null;
       const row = byHash.get(lease.tokenHash, SEPOLIA_CHAIN_ID, instanceId, checkedHash(txHash)) as ActionRow | undefined;
@@ -222,32 +210,33 @@ export function openTransferActionStore(path: string) {
         WHERE state NOT IN ('MINED_SUCCESS', 'MINED_REVERT')
         ORDER BY rowid
       `).all() as ActionRow[];
+      return rows.map(pendingAction);
+    },
+
+    /** Bound each pass, including rows that are still pending after their lease expires. */
+    pendingPage(after: number, limit: number) {
+      const rows = database.prepare(`
+        SELECT a.rowid AS position, a.*, d.binding_hash
+        FROM demo_transfer_actions a LEFT JOIN demo_transfer_admissions d USING (request_id)
+        WHERE a.rowid > ? AND state NOT IN ('MINED_SUCCESS', 'MINED_REVERT')
+        ORDER BY a.rowid LIMIT ?
+      `).all(after, limit) as (ActionRow & { position: number; binding_hash: string | null })[];
       return rows.map((row) => ({
-        ...snapshot(row),
-        instanceId: row.instance_id,
-        chainId: SEPOLIA_CHAIN_ID,
-        nonce: row.nonce,
-        input: JSON.parse(row.payload) as Transfer,
+        ...pendingAction(row), position: row.position, bindingHash: row.binding_hash,
       }));
     },
 
-    /** Trusted metadata only. Receipt observations must already be verified by the caller. */
-    record(update: Update, activeLease?: Lease) {
-      const { requestId, state } = update;
-      const nonce = checkedUint64(update.nonce);
-      const txHash = checkedHash(update.txHash);
-      let blockHash: Hash32 | null = null;
-      let blockNumber: string | null = null;
-      if (state === "MINED_SUCCESS" || state === "MINED_REVERT") {
-        const { receipt } = update;
-        const expectedStatus = state === "MINED_SUCCESS" ? "success" : "reverted";
-        if (checkedHash(receipt.transactionHash) !== txHash || receipt.status !== expectedStatus) {
-          throw new Error("Receipt does not match the transfer update");
-        }
-        blockHash = checkedHash(receipt.blockHash);
-        blockNumber = checkedUint64(receipt.blockNumber);
-      }
+    reservedAddresses(instanceId: string) {
+      return database.prepare(`
+        SELECT address FROM demo_real_addresses WHERE chain_id = ? AND instance_id = ? AND is_controller = 0
+        ORDER BY address
+      `).all(SEPOLIA_CHAIN_ID, instanceId).map(({ address }) => String(address));
+    },
 
+    /** Trusted metadata only. Receipt observations must already be verified by the caller. */
+    record(update: ActionUpdate, activeLease?: Lease) {
+      const { requestId, state } = update;
+      const { nonce, txHash, blockHash, blockNumber } = checkedActionUpdate(update);
       return atomic(database, () => {
         const row = byRequestId.get(requestId) as ActionRow | undefined;
         if (!row) throw new Error("Unknown action request");

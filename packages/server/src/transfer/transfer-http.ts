@@ -9,6 +9,7 @@ import type { verifyG1Manifest } from "../session/verify-g1-manifest.ts";
 import { openTransferActionStore } from "./action-store.ts";
 import { createTransferExecutor } from "./execute-transfer.ts";
 import { leaseToken, matchesReservation } from "./lease-http.ts";
+import { createTransferReconciler } from "./reconcile-transfer.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Transfer HTTP handlers are server-only");
 
@@ -23,6 +24,7 @@ type Config = Readonly<{
   databasePath: string;
   verifiedManifest: Manifest;
   executionFor: (binding: Binding) => Dependencies;
+  receiptTransport?: Parameters<typeof createTransferReconciler>[1];
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -119,6 +121,7 @@ export function createTransferHttp(config?: Config) {
   let bindings: ReturnType<typeof configuredBindings> | undefined;
   const databasePath = config?.databasePath;
   const executionFor = config?.executionFor;
+  const receiptTransport = config?.receiptTransport;
   if (config) {
     try {
       bindings = configuredBindings(config.verifiedManifest);
@@ -153,6 +156,37 @@ export function createTransferHttp(config?: Config) {
   }
 
   return {
+    /** Internal operator pass. Resume at nextAfter, then start from zero on the next sweep. */
+    async reconcilePending(after = 0, limit = 10) {
+      if (!databasePath || !bindings || !executionFor || !receiptTransport) throw new Error("Reconciliation unavailable");
+      if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 25) {
+        throw new Error("Invalid reconciliation bounds");
+      }
+      const store = openTransferActionStore(databasePath);
+      try {
+        const reconcile = createTransferReconciler(store, receiptTransport);
+        const page = store.pendingPage(after, limit);
+        const results = [];
+        for (const pending of page) {
+          const scope = bindings.get(pending.instanceId);
+          if (!scope || executionFor(scope.binding).admission?.bindingHash !== pending.bindingHash ||
+              !matchesReservation({ kind: "real", instanceId: pending.instanceId,
+                addresses: store.reservedAddresses(pending.instanceId) }, scope.addresses)) {
+            results.push({ requestId: pending.requestId, kind: "pending", reason: "INVALID_BINDING" });
+            continue;
+          }
+          const { binding } = scope;
+          const result = await reconcile(pending, {
+            ...binding, tokens: { EURf: binding.targets.EURf.address, USDf: binding.targets.USDf.address },
+          });
+          results.push({ requestId: pending.requestId, ...result });
+        }
+        return { results, nextAfter: page.length === limit ? page.at(-1)?.position ?? null : null };
+      } finally {
+        store.close();
+      }
+    },
+
     async postAction(request: Request) {
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");

@@ -34,20 +34,38 @@ function pending(reason: "INVALID_BINDING" | "WRONG_CHAIN" | "RPC_UNAVAILABLE" |
 }
 
 export function createTransferReceiptReader(transport: Transport) {
+  const observe = createCallReceiptReader(transport, SEPOLIA_CHAIN_ID);
+  return (expected: ExpectedTransfer) => {
+    if (!nonZeroAddress.test(expected.recipient)) return Promise.resolve(pending("INVALID_BINDING"));
+    try {
+      const calldata = encodeFunctionData({
+        abi: restrictedCurrencyAbi, functionName: "transfer",
+        args: [expected.recipient, BigInt(expected.amountAtoms)],
+      });
+      return observe({ ...expected, calldata });
+    } catch {
+      return Promise.resolve(pending("INVALID_BINDING"));
+    }
+  };
+}
+
+/** The controller supplies calldata reconstructed from the persisted action and trusted ABI. */
+export function createCallReceiptReader(transport: Transport, chainId: "31337" | typeof SEPOLIA_CHAIN_ID) {
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
 
-  // Caller supplies a persisted action and verified Sepolia binding. All RPC
+  // Caller supplies a persisted action and verified binding. All RPC
   // calls below are read-only and address the predicted hash or bound sender.
-  return async (expected: ExpectedTransfer) => {
+  return async (expected: Omit<ExpectedTransfer, "recipient" | "amountAtoms"> & { calldata: `0x${string}` }) => {
     if (!isHash(expected.txHash) || !/^(0|[1-9][0-9]{0,19})$/.test(expected.nonce) ||
-        ![expected.sender, expected.target, expected.recipient].every((value) => nonZeroAddress.test(value))) {
+        ![expected.sender, expected.target].every((value) => nonZeroAddress.test(value)) ||
+        !/^0x(?:[0-9a-f]{2}){4,}$/i.test(expected.calldata)) {
       return pending("INVALID_BINDING");
     }
     const nonce = BigInt(expected.nonce);
     if (nonce > maxUint64) return pending("INVALID_BINDING");
     try {
       const chain = await client.request({ method: "eth_chainId" });
-      if (quantity(chain) !== BigInt(SEPOLIA_CHAIN_ID)) return pending("WRONG_CHAIN");
+      if (quantity(chain) !== BigInt(chainId)) return pending("WRONG_CHAIN");
 
       const receipt = await client.request({ method: "eth_getTransactionReceipt", params: [expected.txHash] });
       if (!receipt || receipt.blockHash == null || receipt.blockNumber == null || receipt.transactionIndex == null) {
@@ -69,16 +87,12 @@ export function createTransferReceiptReader(transport: Transport) {
       const transaction = await client.request({ method: "eth_getTransactionByHash", params: [expected.txHash] });
       if (!transaction) return pending("TRANSACTION_UNAVAILABLE");
 
-      const calldata = encodeFunctionData({
-        abi: restrictedCurrencyAbi, functionName: "transfer",
-        args: [expected.recipient, BigInt(expected.amountAtoms)],
-      });
       if (!equalHex(transaction.hash, expected.txHash) || !equalHex(transaction.from, expected.sender) ||
           !equalHex(transaction.to, expected.target) || quantity(transaction.nonce) !== nonce ||
-          quantity(transaction.value) !== 0n || !equalHex(transaction.input, calldata) ||
+          quantity(transaction.value) !== 0n || !equalHex(transaction.input, expected.calldata) ||
           !equalHex(transaction.blockHash, blockHash) || quantity(transaction.blockNumber) !== blockNumber ||
           quantity(transaction.transactionIndex) !== txIndex ||
-          ("chainId" in transaction && transaction.chainId !== undefined && quantity(transaction.chainId) !== BigInt(SEPOLIA_CHAIN_ID))) {
+          ("chainId" in transaction && transaction.chainId !== undefined && quantity(transaction.chainId) !== BigInt(chainId))) {
         return pending("METADATA_MISMATCH");
       }
 

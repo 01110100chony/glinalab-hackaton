@@ -4,7 +4,7 @@ import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { transferDraft, verifySignedTransfer } from "../../../chain/src/transfer-envelope.ts";
 import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
 import type { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
-import type { openTransferActionStore } from "./action-store.ts";
+import type { openTransferActionStore, TransferAdmission } from "./action-store.ts";
 
 type Store = ReturnType<typeof openTransferActionStore>;
 type Deployment = Parameters<typeof createTransferPreflight>[2];
@@ -17,6 +17,7 @@ type ExecutionDependencies = Readonly<{
   prepare: (draft: TransferDraft, limits: TransferFeeLimits) => Promise<Serialized>;
   submit: (serialized: Serialized) => Promise<string>;
   limits: TransferFeeLimits;
+  admission?: TransferAdmission;
 }>;
 
 const failure = (
@@ -36,7 +37,7 @@ export function createTransferExecutor(
   const targets = { EURf: binding.targets.EURf.address, USDf: binding.targets.USDf.address };
   const recipients = { ...binding.recipients };
   const limits = Object.freeze({ ...dependencies.limits });
-  const { preflight, nonce, prepare, submit } = dependencies;
+  const { preflight, nonce, prepare, submit, admission } = dependencies;
 
   return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown }) => {
     if (!isDemoAction(request.input) || request.input.action !== "TRANSFER") return failure("INVALID_INPUT");
@@ -68,7 +69,7 @@ export function createTransferExecutor(
         return { kind: "denied" as const, observation };
       }
 
-      const result = store.reserve(reservation);
+      const result = store.reserve(reservation, admission);
       if (!result.ok) return { kind: "error" as const, code: result.code };
       if (!result.created) return { kind: "existing" as const, action: result.action };
       requestId = result.action.requestId;

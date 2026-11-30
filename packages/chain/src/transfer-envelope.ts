@@ -37,7 +37,7 @@ export function transferDraft(from: Address, to: Address, recipient: Address, am
   });
 }
 
-export async function verifySignedTransfer(serialized: TransactionSerialized, draft: TransferDraft, limits: TransferFeeLimits) {
+export async function verifySignedCall(serialized: TransactionSerialized, draft: TransferDraft, limits: TransferFeeLimits) {
   const { maxGas, maxFeePerGas: feeCap, maxPriorityFeePerGas: priorityCap, maxCostWei } = limits;
   if (typeof maxGas !== "bigint" || maxGas <= 0n || typeof feeCap !== "bigint" || feeCap <= 0n ||
       typeof priorityCap !== "bigint" || priorityCap < 0n || typeof maxCostWei !== "bigint" || maxCostWei <= 0n) {
@@ -63,3 +63,5 @@ export async function verifySignedTransfer(serialized: TransactionSerialized, dr
   if (!equalHex(signer, draft.from)) throw new Error("Signed transaction has an unexpected signer");
   return keccak256(serialized);
 }
+
+export const verifySignedTransfer = verifySignedCall;
