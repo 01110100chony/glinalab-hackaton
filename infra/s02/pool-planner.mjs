@@ -8,11 +8,11 @@ import { RECIPIENT_ROLES } from "../../packages/contracts-api/src/index.ts";
 import { normalizeScenarioAddress, validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
 import { parseG1Json } from "../../packages/server/src/session/verify-g1-manifest.ts";
 import { encodeSeedSteps } from "./g1-seed-plan.mjs";
-import { initializedRuntime } from "./g1-finalize-plan.mjs";
+import { initializedRuntime, verifyFrozenTokenArtifact } from "./g1-finalize-plan.mjs";
 import { buildMarketCreation } from "./market-preflight.mjs";
 
 export const chainId = "11155111";
-const hostRoles = ["public", "qa", "ensaio", "banca"];
+export const profiles = ["public", "qa", "ensaio", "banca"];
 const groupRoles = ["sender", ...RECIPIENT_ROLES, "reserve"];
 const walletRoles = ["sender", "approved", "approved-aux", "not-approved", "blocked-jurisdiction",
   "concentration-target", "concentration-aux", "reserve"];
@@ -24,7 +24,9 @@ const cap = {
   funding: 259239n, market: 34303247n,
 };
 const transferActionGas = 2n * 148488n;
-const marketActionGas = 2084358n + 170378n + 3057429n + 170378n + 933867n;
+const buyerActionGas = 3057429n + 170378n;
+const sellerActionGas = 2084358n + 170378n + 933867n;
+const marketActionGas = buyerActionGas + sellerActionGas;
 const policyEncoding = parseAbiParameters("bytes32, uint256, address, uint8, (uint16, uint64), (uint16, uint64), uint16");
 const fixture = new URL("../../fixtures/policy-v1.json", import.meta.url);
 const idPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -109,7 +111,13 @@ function referenceGas(step) {
   return step.id === "configure:concentration-target" ? 40663n : 40693n;
 }
 
-function budgets(operations, market, fees) {
+function usageReserve(market, usageFee) {
+  const senderGas = transferActionGas + (market ? buyerActionGas : 0n);
+  const sellerGas = market ? sellerActionGas : 0n;
+  return { senderGas, sellerGas, senderWei: senderGas * usageFee, sellerWei: sellerGas * usageFee };
+}
+
+function budgets(operations, market, fees, usage) {
   const sum = (kind, key) => operations.filter(op => op.kind === kind).reduce((total, op) => total + BigInt(op[key]), 0n);
   const rows = {
     transferSeedGas: sum("seed", "gas"),
@@ -118,9 +126,33 @@ function budgets(operations, market, fees) {
     marketActionGas: market ? marketActionGas : 0n,
     fundingGas: sum("funding", "gas"),
     fundingValueWei: sum("funding", "value"),
+    usageReserveWei: usage.senderWei + usage.sellerWei,
   };
-  const allGas = rows.transferSeedGas + rows.transferActionGas + rows.marketDeployGas + rows.marketActionGas + rows.fundingGas;
-  return { ...rows, gasOnlyMaxWei: allGas * fees, totalMaxWei: allGas * fees + rows.fundingValueWei };
+  const deploymentGasWei = (rows.transferSeedGas + rows.marketDeployGas) * fees;
+  const fundingFeeWei = rows.fundingGas * fees;
+  return { ...rows, deploymentGasWei, fundingFeeWei, totalMaxWei: deploymentGasWei + fundingFeeWei + rows.fundingValueWei };
+}
+
+const deriveEncoding = parseAbiParameters("bytes32, uint256, address, address, address, string, string, string");
+const deriveDomain = keccak256(toHex("LapLlace.S02.Pool.v1"));
+
+function instanceBindings(instance, operator, market) {
+  const shortWallets = Object.keys(instance.wallets ?? {}).length < walletRoles.length;
+  fields(instance.wallets, shortWallets ? (market ? ["sender", "approved"] : ["sender"]) : walletRoles);
+  const sender = normalizeScenarioAddress(instance.wallets.sender);
+  const seller = market ? normalizeScenarioAddress(instance.wallets.approved) : sender;
+  const derive = (kind, role) => keccak256(encodeAbiParameters(deriveEncoding, [
+    deriveDomain, BigInt(chainId), operator, sender, seller, instance.instanceId, kind, role,
+  ]));
+  const rawWallets = Object.fromEntries(walletRoles.map(role => [role,
+    Object.hasOwn(instance.wallets, role) ? instance.wallets[role] : `0x${derive("wallet", role).slice(-40)}`,
+  ]));
+  const shortGroups = Object.hasOwn(instance.groups ?? {}, "eurBaseAt");
+  fields(instance.groups, shortGroups ? ["eurBaseAt", "usdBaseAt"] : groupRoles);
+  const rawGroups = shortGroups ? Object.fromEntries(groupRoles.map(role => [role, {
+    ...instance.groups, groupId: derive("group", role),
+  }])) : instance.groups;
+  return { rawWallets, rawGroups };
 }
 
 export function json(value) {
@@ -128,42 +160,46 @@ export function json(value) {
 }
 
 export function planPool(input, artifacts, policyFixture) {
-  fields(input, ["schemaVersion", "chainId", "hosts", "pricing", "instances"]);
-  fields(input.hosts, hostRoles);
-  fields(input.pricing, ["maxFeePerGas", "maxPriorityFeePerGas"]);
+  fields(input, ["schemaVersion", "chainId", "serviceId", "pricing", "instances"]);
+  fields(input.pricing, ["maxFeePerGas", "maxPriorityFeePerGas", "usageMaxFeePerGas"]);
   const maxFee = uint(input.pricing.maxFeePerGas);
   const tip = uint(input.pricing.maxPriorityFeePerGas);
-  need(input.schemaVersion === "1" && input.chainId === chainId && maxFee > 0n && tip <= maxFee &&
+  const usageFee = uint(input.pricing.usageMaxFeePerGas);
+  need(input.schemaVersion === "1" && input.chainId === chainId && maxFee > 0n && tip <= maxFee && usageFee > 0n &&
+    typeof input.serviceId === "string" && idPattern.test(input.serviceId) &&
     Array.isArray(input.instances) && input.instances.length > 0, "Inventário, rede ou taxas inválidos.");
-  const hostIds = new Set();
-  for (const host of Object.values(input.hosts)) {
-    need(typeof host === "string" && idPattern.test(host), "Host deve ser um identificador privado de runtime.");
-    unique(host, hostIds);
-  }
+  verifyFrozenTokenArtifact(artifacts.token);
   const addresses = new Set();
   const refs = new Set();
   const ids = new Set();
   const groupsSeen = new Set();
-  const hosts = Object.fromEntries(hostRoles.map(role => [role, {
-    hostId: input.hosts[role], access: role === "public" ? "public" : "operator-only",
+  const deployers = new Map();
+  const catalogs = Object.fromEntries(profiles.map(profile => [profile, {
+    serviceId: input.serviceId, profile,
     instances: [], catalog: { chainId, instances: [] },
   }]));
   const policy = policyConfig(policyFixture);
   for (const instance of input.instances) {
-    fields(instance, ["instanceId", "host", "deployer", "senderKeyRef", "wallets", "groups", "validUntil", "funding", "market"]);
+    fields(instance, ["instanceId", "profile", "deployer", "senderKeyRef", "wallets", "groups", "validUntil", "funding", "market"]);
     fields(instance.deployer, ["address", "keyRef", "nextNonce"]);
-    fields(instance.wallets, walletRoles);
-    fields(instance.groups, groupRoles);
     fields(instance.funding, ["senderWei", "sellerWei"]);
     need(typeof instance.instanceId === "string" && idPattern.test(instance.instanceId) &&
-      Object.hasOwn(hosts, instance.host), "Instância ou host inválido.");
+      profiles.includes(instance.profile), "Instância ou perfil inválido.");
     const instanceId = unique(instance.instanceId, ids);
-    const operator = unique(normalizeScenarioAddress(instance.deployer.address), addresses);
-    const deployerRef = readSigners(instance.deployer.keyRef, refs);
+    const operator = normalizeScenarioAddress(instance.deployer.address);
+    let deployment = deployers.get(operator);
+    if (!deployment) {
+      unique(operator, addresses);
+      deployment = { keyRef: readSigners(instance.deployer.keyRef, refs), segments: [] };
+      deployers.set(operator, deployment);
+    }
+    need(deployment.keyRef === instance.deployer.keyRef, "Mesmo deployer com referências de signer inconsistentes.");
     const senderKeyRef = readSigners(instance.senderKeyRef, refs);
-    const wallets = Object.fromEntries(walletRoles.map(role => [role, unique(normalizeScenarioAddress(instance.wallets[role]), addresses)]));
+    const market = validateMarket(instance.market);
+    const { rawWallets, rawGroups } = instanceBindings(instance, operator, market);
+    const wallets = Object.fromEntries(walletRoles.map(role => [role, unique(normalizeScenarioAddress(rawWallets[role]), addresses)]));
     const groups = Object.fromEntries(groupRoles.map(role => {
-      const group = instance.groups[role];
+      const group = rawGroups[role];
       fields(group, ["groupId", "eurBaseAt", "usdBaseAt"]);
       return [role, { groupId: unique(hash32(group.groupId), groupsSeen),
         eurBaseAt: uint(group.eurBaseAt, 64).toString(), usdBaseAt: uint(group.usdBaseAt, 64).toString() }];
@@ -172,9 +208,10 @@ export function planPool(input, artifacts, policyFixture) {
     need(Object.values(groups).every(group => [group.eurBaseAt, group.usdBaseAt].every(anchor => BigInt(anchor) < expiry)),
       "Validade deve suceder os marcos do seed.");
     const funding = [uint(instance.funding.senderWei), uint(instance.funding.sellerWei)];
-    const market = validateMarket(instance.market);
     const sellerKeyRef = market ? readSigners(market.sellerKeyRef, refs) : null;
-    need(funding[0] > 0n && (market ? funding[1] > 0n : funding[1] === 0n), "Funding deve corresponder aos signers participantes.");
+    const usage = usageReserve(market, usageFee);
+    need(funding[0] >= usage.senderWei, "Funding do sender insuficiente para transferências e ações do comprador.");
+    need(market ? funding[1] >= usage.sellerWei : funding[1] === 0n, "Funding do vendedor não cobre as ações previstas.");
 
     let nonce = uint(instance.deployer.nextNonce, 64);
     const operations = [];
@@ -243,20 +280,33 @@ export function planPool(input, artifacts, policyFixture) {
       controllers: { eligibilityAdministrator: operator, policyProposer: operator }, accounts,
       expectedPolicy: { configHash: configHash(contracts.policyRegistry, policy), activationEpoch: "1" },
     };
-    const host = hosts[instance.host];
+    const host = catalogs[instance.profile];
     host.catalog.instances.push(catalogEntry);
     const targets = Object.fromEntries(targetRoles.map(role => [role, { address: contracts[role], codeHash: runtimes[role] }]));
-    host.instances.push({
-      instanceId, operator, deployerRef, nextNonce: nonce, operations, seed, allocations, targets,
-      market: marketBinding, budget: budgets(operations, market, maxFee),
-    });
+    const row = {
+      instanceId, operator, deployerRef: deployment.keyRef, nextNonce: nonce, operations, seed, allocations, targets,
+      market: marketBinding, usage, budget: budgets(operations, market, maxFee, usage), priorSegment: null,
+    };
+    host.instances.push(row);
+    deployment.segments.push({ profile: instance.profile, row });
   }
-  validateRealPoolCatalog({ chainId, instances: Object.values(hosts).flatMap(({ catalog }) =>
+  for (const { segments } of deployers.values()) {
+    segments.sort((a, b) => a.row.operations[0].nonce < b.row.operations[0].nonce ? -1 :
+      a.row.operations[0].nonce > b.row.operations[0].nonce ? 1 : 0);
+    for (let i = 1; i < segments.length; i++) {
+      const { profile, row: previous } = segments[i - 1];
+      const { row } = segments[i];
+      need(row.operations[0].nonce === previous.nextNonce, "Segmentos do deployer devem ser contíguos e sem colisões de nonce.");
+      row.priorSegment = { profile, instanceId: previous.instanceId, operation: previous.operations.at(-1).id,
+        nonce: previous.nextNonce - 1n };
+    }
+  }
+  validateRealPoolCatalog({ chainId, instances: Object.values(catalogs).flatMap(({ catalog }) =>
     catalog.instances.map(entry => ({ ...entry, status: "ready" }))) });
-  return hosts;
+  return catalogs;
 }
 
-export function simulateAlternatives(maxFee, senderFunding, sellerFunding) {
+export function simulateAlternatives(maxFee, usageFee) {
   const locks = [
     ...Array.from({ length: 6 }, (_, i) => ({ functionName: "registerGroup", id: i === 4 ? "register:concentration-target" : "" })),
     ...Array.from({ length: 5 }, (_, i) => ({ functionName: "configureGroup", id: ["", "", "configure:not-approved", "", "configure:concentration-target"][i] })),
@@ -264,18 +314,21 @@ export function simulateAlternatives(maxFee, senderFunding, sellerFunding) {
   ];
   const seed = cap.eligibilityRegistry + cap.policyRegistry + cap.EURf + cap.USDf +
     locks.reduce((sum, row) => sum + referenceGas(row), 0n);
+  const transfer = usageReserve(false, usageFee);
+  const withMarket = usageReserve(true, usageFee);
   return [3n, 5n, 10n].map(instances => ({
     instances,
-    hosts: { public: instances - 3n, qa: 1n, ensaio: 1n, banca: 1n },
-    transferGas: instances * (seed + transferActionGas),
-    marketIncrementGas: instances * (cap.market + marketActionGas),
-    transferFundingValueWei: instances * senderFunding,
-    marketIncrementFundingValueWei: instances * sellerFunding,
+    profiles: { public: instances - 3n, qa: 1n, ensaio: 1n, banca: 1n },
+    transferDeployGas: instances * seed,
+    marketIncrementDeployGas: instances * cap.market,
+    transferUsageGas: instances * transferActionGas,
+    marketIncrementUsageGas: instances * marketActionGas,
+    transferFundingValueWei: instances * transfer.senderWei,
+    marketIncrementFundingValueWei: instances * (withMarket.senderWei - transfer.senderWei + withMarket.sellerWei),
     transferFundingFeeWei: instances * cap.funding * maxFee,
     marketIncrementFundingFeeWei: instances * cap.funding * maxFee,
-    transferTotalWei: instances * ((seed + transferActionGas + cap.funding) * maxFee + senderFunding),
-    withMarketTotalWei: instances * ((seed + transferActionGas + cap.market + marketActionGas + 2n * cap.funding) * maxFee +
-      senderFunding + sellerFunding),
+    transferTotalWei: instances * ((seed + cap.funding) * maxFee + transfer.senderWei),
+    withMarketTotalWei: instances * ((seed + cap.market + 2n * cap.funding) * maxFee + withMarket.senderWei + withMarket.sellerWei),
   }));
 }
 
@@ -302,10 +355,10 @@ export async function writeHost(directory, role, files) {
 if (import.meta.main) {
   try {
     const [mode, ...args] = process.argv.slice(2);
-    if (mode === "simulate" && args.length === 3) {
-      const [gas, sender, seller] = args.map(value => uint(value));
-      need(gas > 0n, "Taxa de referência deve ser positiva.");
-      process.stdout.write(json(simulateAlternatives(gas, sender, seller)));
+    if (mode === "simulate" && args.length === 2) {
+      const [deployFee, usageFee] = args.map(value => uint(value));
+      need(deployFee > 0n && usageFee > 0n, "Taxas de referência devem ser positivas.");
+      process.stdout.write(json(simulateAlternatives(deployFee, usageFee)));
     } else if (mode === "plan" && args.length === 3) {
       const [inventory, artifacts, directory] = args;
       const { hosts } = await readPlanInputs(inventory, artifacts);
@@ -315,7 +368,7 @@ if (import.meta.main) {
         await writeHost(directory, role, { "plan.json": plan, "catalog.draft.json": catalog });
       }
     } else {
-      throw new Error("Uso: pool-planner.mjs plan <inventory.json> <artifacts.json> <new-output-dir> | simulate <maxFeeWei> <senderWei> <sellerWei>");
+      throw new Error("Uso: pool-planner.mjs plan <inventory.json> <artifacts.json> <new-output-dir> | simulate <deployMaxFeeWei> <usageMaxFeeWei>");
     }
   } catch (error) {
     console.error(error.message);
