@@ -41,3 +41,7 @@ Para I10, a estimativa do percurso permitido sustenta a proposta de um envio de 
 | `node node_modules/next/dist/bin/next build apps/web --webpack` | Build local passou. |
 | `playwright test --workers 1` e `playwright test --project public --workers 1` com `LAPLACE_TEST_PUBLIC_VISIT=1` para o segundo comando | 16 e 3 passaram. A prova pública automatizada usa respostas de teste. |
 | `npm run licenses:check` | Falhou por 14 entradas de runtime que exigem revisão. A extração integral Linux deste candidato aguarda o bloco Q10. |
+
+## Revisão independente integrada
+
+O corte de A5 `3bce531` foi integrado como `318d723`. A matriz exige simulação negativa na UI com zero envios e recibo revertido da operação separada em I10 e I20. Passaram 18 testes Node focados de Q10/Q11/Q12 e 13 testes Python de empacotamento. A pré-release Linux integral continua pendente. A1 completou a [simulação e proposta de gasto para o revert I10](s02-g1.md#proposta-de-prova-operacional-negativa-i10) enquanto A2 aguarda retomada automática no Orca. A3 também permanece atribuído à sessão original.
