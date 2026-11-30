@@ -6,10 +6,11 @@ import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { resolveActiveLease } from "../session/leases.ts";
 import { normalizeScenarioAddress } from "../session/real-pool.ts";
 import type { verifyG1Manifest } from "../session/verify-g1-manifest.ts";
-import { openTransferActionStore } from "./action-store.ts";
+import { openTransferActionStore, readTransferAction } from "./action-store.ts";
 import { createTransferExecutor } from "./execute-transfer.ts";
 import { leaseToken, matchesReservation } from "./lease-http.ts";
 import { createTransferReconciler } from "./reconcile-transfer.ts";
+import { isRecoveryRequest, recoveryOriginMatches } from "./recovery-http.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Transfer HTTP handlers are server-only");
 
@@ -26,6 +27,7 @@ type Config = Readonly<{
   executionFor: (binding: Binding) => Dependencies;
   receiptTransport?: Parameters<typeof createTransferReconciler>[1];
   assertStorage?: () => void;
+  recoveryOrigin?: string;
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -134,7 +136,7 @@ export function createTransferHttp(config?: Config) {
 
   async function withReservation(
     request: Request,
-    handle: (store: ReturnType<typeof openTransferActionStore>, token: string, binding: Binding, executeFor: Config["executionFor"]) => Response | Promise<Response>,
+    handle: (path: string, token: string, binding: Binding, executeFor: Config["executionFor"]) => Response | Promise<Response>,
   ) {
     const token = leaseToken(request);
     if (!token) return error(...errors.missing);
@@ -147,12 +149,7 @@ export function createTransferHttp(config?: Config) {
       const scope = bindings.get(lease.instanceId);
       if (!scope || !matchesReservation(lease, scope.addresses)) return error(...errors.forbidden);
 
-      const store = openTransferActionStore(databasePath);
-      try {
-        return await handle(store, token, scope.binding, executionFor);
-      } finally {
-        store.close();
-      }
+      return await handle(databasePath, token, scope.binding, executionFor);
     } catch {
       return error(...errors.snapshot);
     }
@@ -192,14 +189,23 @@ export function createTransferHttp(config?: Config) {
     },
 
     async postAction(request: Request) {
+      const recover = isRecoveryRequest(request);
+      if (recover && !recoveryOriginMatches(request, config?.recoveryOrigin)) return error(...errors.forbidden);
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");
-      if (!idempotencyKey?.trim() || new URL(request.url).search || !isDemoAction(input) || input.action !== "TRANSFER") {
+      if (!idempotencyKey?.trim() || idempotencyKey.length > 256 || new URL(request.url).search || !isDemoAction(input) || input.action !== "TRANSFER") {
         return error(...errors.invalid);
       }
-      return withReservation(request, async (store, token, binding, executeFor) => {
-        const execute = createTransferExecutor(store, binding, executeFor(binding));
-        const result = await execute({ token, instanceId: binding.instanceId, idempotencyKey, input });
+      return withReservation(request, async (path, token, binding, executeFor) => {
+        const store = openTransferActionStore(path);
+        let result: Outcome;
+        try {
+          result = await createTransferExecutor(store, binding, executeFor(binding))({
+            token, instanceId: binding.instanceId, idempotencyKey, input, recover,
+          });
+        } finally {
+          store.close();
+        }
         if (result.kind === "denied") return denied(result.observation);
         if (result.kind === "error") {
           const requestId = "requestId" in result ? result.requestId : undefined;
@@ -217,8 +223,8 @@ export function createTransferHttp(config?: Config) {
     async getAttempt(request: Request) {
       const key = request.headers.get("Idempotency-Key");
       if (!key?.trim() || key.length > 256 || new URL(request.url).search) return error(...errors.invalid);
-      return withReservation(request, (store, token, binding) => {
-        const action = store.findByKey({ token, instanceId: binding.instanceId, key });
+      return withReservation(request, (path, token, binding) => {
+        const action = readTransferAction(path, { token, instanceId: binding.instanceId, key });
         return action ? Response.json({ ...statusOf(action), receipt: action.receipt }, { headers: noStore }) :
           error(...errors.notFound);
       });
@@ -226,8 +232,8 @@ export function createTransferHttp(config?: Config) {
 
     async getTransaction(request: Request, hash: string) {
       if (!hashPattern.test(hash) || new URL(request.url).search) return error(...errors.invalid);
-      return withReservation(request, (store, token, binding) => {
-        const action = store.findByHash({ token, instanceId: binding.instanceId, txHash: hash as Hash32 });
+      return withReservation(request, (path, token, binding) => {
+        const action = readTransferAction(path, { token, instanceId: binding.instanceId, txHash: hash as Hash32 });
         if (!action) return error(...errors.notFound);
         return Response.json({ ...statusOf(action), receipt: action.receipt }, { headers: noStore });
       });

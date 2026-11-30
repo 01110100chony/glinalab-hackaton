@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -236,4 +237,88 @@ test("concurrent executors share the reservation across SQLite connections", asy
   } finally {
     concurrentStore.close();
   }
+});
+
+test("an expired CREATED claim survives reopen and fences the delayed executor before SIGNED", async (t) => {
+  const { path, store, binding, request, dependencies, calls } = setup(t);
+  let enter!: () => void;
+  let resume!: () => void;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  const released = new Promise<void>((resolve) => { resume = resolve; });
+  const delayed = createTransferExecutor(store, binding, { ...dependencies, async prepare() {
+    enter();
+    await released;
+    return signed;
+  } });
+  const previous = delayed(request);
+  await entered;
+  const recovery = { ...request, recover: true };
+  const reopened = openTransferActionStore(path);
+  try {
+    const recover = createTransferExecutor(reopened, binding, dependencies);
+    assert.equal((await recover(recovery)).kind, "existing");
+    using db = openDatabase(path);
+    db.exec("UPDATE demo_execution_claims SET expires_at = 0");
+    const [winner, other] = await Promise.all([recover(recovery), recover(recovery)]);
+    assert.equal(winner.kind, "attempted");
+    assert.equal(other.kind, "existing");
+    resume();
+    assert.equal((await previous).kind, "error");
+    assert.equal(calls.filter((call) => call === "submit").length, 1);
+    assert.equal((await recover(recovery)).kind, "existing");
+  } finally {
+    resume();
+    reopened.close();
+  }
+});
+
+test("explicit recovery revalidates a CREATED attempt and can create a missing attempt", async (t) => {
+  const { path, store, binding, request, dependencies, calls } = setup(t);
+  const interrupted = createTransferExecutor(store, binding, {
+    ...dependencies, preflight: async () => ({ ok: false, code: "RPC_UNAVAILABLE" }),
+  });
+  assert.equal((await interrupted(request)).kind, "error");
+  assert.equal(store.findByKey({ ...request, key: request.idempotencyKey }), null);
+  const failed = createTransferExecutor(store, binding, { ...dependencies, prepare: async () => { throw new Error("Interrupted"); } });
+  assert.equal((await failed({ ...request, recover: true })).kind, "error");
+  const id = store.listPending()[0].requestId;
+  const reopened = openTransferActionStore(path);
+  try {
+    const denied = createTransferExecutor(reopened, binding, {
+      ...dependencies, preflight: async () => ({ ...observation, execution: { allowed: false, code: "BALANCE_TOO_LOW" } }),
+    });
+    assert.equal((await denied({ ...request, recover: true })).kind, "denied");
+    assert.equal(calls.includes("submit"), false);
+    assert.equal(reopened.listPending()[0].requestId, id);
+    const executed = await createTransferExecutor(reopened, binding, dependencies)({ ...request, recover: true });
+    assert.ok(executed.kind === "attempted");
+    assert.equal(executed.action.requestId, id);
+    assert.equal(calls.filter((call) => call === "submit").length, 1);
+  } finally {
+    reopened.close();
+  }
+});
+
+test("two independent Node processes cannot both claim the same CREATED action", { timeout: 30000 }, async (t) => {
+  const { path, store, request } = setup(t);
+  const initial = store.reserve(request);
+  assert.ok(initial.ok && initial.created);
+  const url = new URL("../../packages/server/src/transfer/action-store.ts", import.meta.url).href;
+  const source = `
+    const { url, path, request } = JSON.parse(process.argv[1]);
+    const { openTransferActionStore } = await import(url);
+    const store = openTransferActionStore(path);
+    try {
+      const result = store.reserve(request, undefined, { recover: true });
+      process.stdout.write(result.ok && result.claimId ? "CLAIM" : "WAIT");
+    } finally {
+      store.close();
+    }
+  `;
+  const contenders = Array.from({ length: 2 }, () => new Promise<string>((resolve, reject) => {
+    execFile(process.execPath, ["--input-type=module", "--eval", source, JSON.stringify({ url, path, request })],
+      { timeout: 15000, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(stdout));
+  }));
+  assert.deepEqual((await Promise.all(contenders)).sort(), ["CLAIM", "WAIT"]);
+  assert.equal(store.listPending()[0].requestId, initial.action.requestId);
 });

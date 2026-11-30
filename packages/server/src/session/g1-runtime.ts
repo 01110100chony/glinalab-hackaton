@@ -160,7 +160,7 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
 
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   const actions = createTransferHttp({
-    databasePath, verifiedManifest, receiptTransport: transport, assertStorage,
+    databasePath, verifiedManifest, receiptTransport: transport, assertStorage, recoveryOrigin: config.admission.origin,
     executionFor(binding) {
       const signer = signers.get(binding.instanceId);
       if (!signer) throw new Error("Missing dedicated signer");
