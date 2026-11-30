@@ -17,7 +17,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | U10 P0 | S01 | A4 | commit `fb2d016` na branch de A4; revisão e handoff manual pendentes | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
 | C20 P0 | C11/S01 | A2 | integrado · origem `a828df2`; Foundry 38/38, incluindo MarketRace 11/11 | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
-| C21 P0 | C20 | A2 | commit `489e303` entregue em revisão · `ctx_adf3bb7e95b8` | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
+| C21 P0 | C20 | A2 | integrado de `489e303`; Foundry 56/56, formato e snapshot passaram; C22 e estimativa do Market pendentes | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
 | C22 P0 | C21 | A5 | TODO | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
 | B12 P0 | C21/B11 | A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
 | B13 P0 | B12 | A3 | TODO | persistir intent/nonce/hash; UNKNOWN não reenvia; key/body divergente 409 | `npm run test:api` | N |
