@@ -6,8 +6,8 @@ Base desta rodada `fe32a056ea21fa0751bf5ebc30b8dafb3a4be3ee`, incorporada à bra
 |---|---|
 | RPC Sepolia | O smoke de S00 leu chain ID 11155111 e bloco 12241130, hash `0xdbc9e4ccb0054d4246ee220848f060e2043ffeb2cad2c379811b39d766fb34dc`, via PublicNode. [Evidência local](../docs/evidence/bootstrap-local.md) |
 | Conta autorizada e faucet | A1 confirmou saldo de 0,2325 SepETH no endereço público `0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2` e chain ID 11155111. O keystore cifrado segue com o proprietário. A origem do faucet ainda deve constar no registro de A1. |
-| Deploy e manifesto | Procedimento e verificador preparados. A2 entregou a [estimativa do probe e dos contratos disponíveis](../docs/evidence/s02-gas.md). O envio depende da conferência dos limites no plano atualizado e da assinatura e transmissão pelo proprietário. |
-| Smoke com endereço | Skipped. Depende do endereço do deploy confirmado. |
+| Deploy e manifesto | BootstrapProbe confirmado na Sepolia em `0x76315D187f8b98041Ad7A192387c0e669C44af2b`. O manifesto G1 aguarda registries, seed e tokens. |
+| Smoke com endereço | Passou no bloco Sepolia 12242435. `atomScale()` retornou `1000000`. |
 | Host Node com SQLite | A1 confirmou pela CLI o serviço `glinalab-hackaton` em `production` e o volume de 500 MB em `/data`. O probe passou em dois processos locais. O ensaio no contêiner existente aguarda acesso SSH. |
 
 ## Ensaio local de deploy e persistência
@@ -35,15 +35,19 @@ O preflight de 30/11 observou o bloco Sepolia `12242365` (`0xaad443be91a6aa2569f
    ```
 
    `prepare` exige chain ID 11155111, compara os nonces `latest` e `pending`, estima o gás de criação, verifica o saldo atual e grava `plan.json` com os limites, nonce, endereço previsto e hashes Keccak dos bytecodes. A1 e o proprietário só avançam após conferir o plano e a estimativa conjunta.
-3. Em terminal local interativo e sem transcrição, somente o proprietário aponta `$s02Keystore` para o keystore cifrado e responde ao prompt do Cast. Use Foundry 1.10.1 ou a versão verificada por A1. Se o Cast precisar de RPC para preparar a assinatura, use `ETH_RPC_URL` com o mesmo endpoint por ambiente local. Deixe senha, arquivos de senha e chaves fora das variáveis e dos argumentos. O comando `mktx` assina localmente. Preserve sua saída restrita em arquivo separado, fora dos materiais de evidência.
+3. Em PowerShell interativo e sem transcrição, o proprietário usa a conta cifrada local `laplace-sepolia` no Cast 1.10.1 e responde ao prompt. Confira o plano aprovado, o hash do bytecode de criação e os nonces `latest` e `pending` antes de assinar. Verifique que a base fee pendente mais a taxa de prioridade continua dentro da taxa máxima. Deixe senha, arquivos de senha e chaves fora das variáveis e dos argumentos. Grave a assinatura fora dos materiais de evidência.
 
    ```powershell
    $s02Plan = Get-Content -LiteralPath (Join-Path $s02Dir 'plan.json') -Raw | ConvertFrom-Json
    $s02Bytecode = (Get-Content -LiteralPath $s02Artifact -Raw | ConvertFrom-Json).bytecode.object
    $s02Signed = Join-Path $s02Dir 'signed.hex'
-   if (Test-Path -LiteralPath $s02Signed) { throw 'Arquivo assinado já existe' }
-   cast mktx --chain 11155111 --keystore $s02Keystore --nonce $s02Plan.nonce --gas-limit $s02Plan.gas --gas-price $s02Plan.maxFeePerGas --priority-gas-price $s02Plan.maxPriorityFeePerGas --value 0 --create $s02Bytecode > $s02Signed
-   if ($LASTEXITCODE -ne 0) { throw 'Assinatura falhou' }
+   if ((Test-Path -LiteralPath $s02Signed) -or (Test-Path -LiteralPath (Join-Path $s02Dir 'intent.json'))) { throw 'Operação já iniciada. Reconcilie antes de assinar.' }
+   $s02Hash = cast keccak $s02Bytecode
+   if ($LASTEXITCODE -ne 0 -or $s02Hash -ine $s02Plan.creationHash) { throw 'Bytecode divergente.' }
+   $s02Raw = cast mktx --chain 11155111 --from $s02Plan.signer --account laplace-sepolia --nonce $s02Plan.nonce --gas-limit $s02Plan.gas --gas-price $s02Plan.maxFeePerGas --priority-gas-price $s02Plan.maxPriorityFeePerGas --value 0 --create $s02Bytecode
+   if ($LASTEXITCODE -ne 0 -or $s02Raw -isnot [string] -or $s02Raw -notmatch '^0x02(?:[0-9a-fA-F]{2})+$') { throw 'Assinatura EIP-1559 inválida.' }
+   [IO.File]::WriteAllText($s02Signed, $s02Raw, [Text.UTF8Encoding]::new($false))
+   Remove-Variable s02Raw
    ```
 
 4. O proprietário executa `submit` uma vez, conforme a autorização. O script confere chain ID, assinatura do endereço autorizado, criação sem valor, hash do bytecode de inicialização, nonce, teto e saldo. Em seguida grava `intent.json` de forma exclusiva com o hash calculado localmente e estado inicial `UNKNOWN`. Reconsulta a rede imediatamente antes de `eth_sendRawTransaction` e faz uma chamada sem retentativas da aplicação. Preserve a saída sanitizada ao lado do intento.
@@ -60,6 +64,12 @@ O preflight de 30/11 observou o bloco Sepolia `12242365` (`0xaad443be91a6aa2569f
    ```
 
    `CONFIRMED` exige a transação de criação esperada, recibo de sucesso, endereço previsto, pelo menos duas confirmações observadas e bloco canônico. O script compara o hash do bytecode implantado com o artefato e valida `eth_call` de `atomScale()` no bloco do recibo. `REVERTED`, `REORG_UNKNOWN`, `PENDING` e os demais estados intermediários saem com código 2. Erro de validação ou de leitura sai com código 1. Use os logs sanitizados e o JSON confirmado como evidência e exclua `signed.hex` do pacote de evidência. Após a confirmação, configure `SEPOLIA_SMOKE_CONTRACT_ADDRESS` e execute `npm run chain:smoke` como leitura separada. O bloco desse segundo smoke pode ser posterior ao do recibo.
+
+## Confirmação do BootstrapProbe na Sepolia
+
+O proprietário assinou e transmitiu `0x2e61829677946ae14dab9ffeaf9d69c47ba173f6310a467f599c0acf063c6e35`. A1 executou `node infra/s02/deploy-probe.mjs check <diretório da operação>` e verificou recibo com status 1, nonce 0, endereço previsto `0x76315D187f8b98041Ad7A192387c0e669C44af2b` e três confirmações no bloco canônico `12242432`, hash `0x05f712e468317154a0eb3ad0d33a627f7142ffc757d1013635287d5a4fed4762`. Foram 815.655 gas a 10 wei/gas, com custo efetivo de 8.156.550 wei. O Keccak-256 do runtime correspondeu a `0x269e8f684ee02a583b8fb47552d429b1062be6e54aa5ded269c7b3b302130f4b`.
+
+`npm run chain:smoke`, com `SEPOLIA_SMOKE_CONTRACT_ADDRESS` no endereço confirmado, passou com `atomScale() = 1000000` por `eth_call` no bloco `12242435`, hash `0x3ea7c5afc3d06860c65bb46126c0e0bff4bd60d342008334e9393942bcc3dab1`. Leitura e recibo são evidências distintas. [Plano das próximas etapas do G1](../docs/evidence/s02-g1.md#autorização-das-criações-na-sepolia)
 
 ## Verificar persistência no Railway
 

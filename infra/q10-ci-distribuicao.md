@@ -144,3 +144,5 @@ npm run licenses:check || lockfile=$?
 
 test "$physical" -eq 0 && test "$smoke" -eq 0 && test "$lockfile" -eq 0
 ```
+
+A1 reproduziu as sete fixtures e o retorno 1 da extração Windows histórica. O próximo candidato de entrega usará pilhas de fontes do sistema sem distribuir os WOFF2 de U10. A decisão segue o requisito do edital sobre reciprocidade obrigatória e a condição 5 da OFL, que exige manter a licença ao distribuir os próprios arquivos de fonte. A4 recebe o corte de tipografia depois da consulta I10. Preserve a procedência dos assets já auditados. O gate exige verificar a ausência física dos WOFF2 no novo candidato antes do aceite. [Texto oficial da SIL OFL 1.1](https://openfontlicense.org/open-font-license-official-text/)
