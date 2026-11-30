@@ -17,3 +17,17 @@ node --test --test-isolation=none tests/unit/b11-g1-runtime.test.ts tests/unit/b
 ```
 
 Os oito casos focados passaram. O teste imprime hashes, blocos, pernas e preços efetivos da execução. Cada rodada gera endereços e hashes próprios. O job de CI inclui a execução em Anvil depois de instalar Foundry e compilar os artefatos. Ainda faltam o frontend U11, dois contextos de navegador e a implantação aprovada para o aceite de I20. [Matriz de aceite](../../infra/q10-matriz-i10-i20.md)
+
+## E10 · Sensibilidade da cotação
+
+A quantidade é 30 EURf e a referência fictícia é 1,10 USDf por EURf. Os cenários abaixo variam o deságio no preço proposto ou a cobrança da penalidade na maturidade. O deságio já está no preço proposto.
+
+| Cenário | Preço proposto | Bruto e total do comprador | Spread | Penalidade | Líquido do vendedor |
+|---|---:|---:|---:|---:|---:|
+| Deságio de 2%, antes da maturidade | 1,078 | 32,34 | 0,3234 | 0,3234 | 31,6932 |
+| Deságio de 6%, antes da maturidade | 1,034 | 31,02 | 0,3102 | 0,3102 | 30,3996 |
+| Deságio de 2%, nova proposta na maturidade | 1,078 | 32,34 | 0,3234 | 0 | 32,0166 |
+
+Os totais estão em USDf. O contrato arredonda cada parcela para baixo em atoms. No teste de 199 atoms brutos, spread e penalidade ficam em 1 atom cada e o líquido em 197. Na maturidade, a proposta anterior expira e a nova proposta tem penalidade zero. A carência é verificada pela política de transferência.
+
+`npm run fixtures:check` conferiu os três vetores. `forge test --root contracts --offline --match-contract '^PricingTest$'` passou 6/6, com deságio, arredondamento, fronteira da maturidade e limites numéricos. [Vetores de preço](../../fixtures/economic_scenarios.json) · [Testes Solidity](../../contracts/test/unit/Pricing.t.sol)

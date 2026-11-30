@@ -65,10 +65,15 @@ function hash32(input: unknown): Hash32 {
   return ("0x" + input.slice(2).toLowerCase()) as Hash32;
 }
 
-function parseManifest(bytes: Uint8Array) {
+export function parseG1Json(bytes: Uint8Array): unknown {
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  const manifest = strictFields(JSON.parse(text), ["schemaVersion", "chainId", "blockNumber", "blockHash", "instances"]);
+  const value: unknown = JSON.parse(text);
   rejectDuplicateKeys(text);
+  return value;
+}
+
+function parseManifest(bytes: Uint8Array) {
+  const manifest = strictFields(parseG1Json(bytes), ["schemaVersion", "chainId", "blockNumber", "blockHash", "instances"]);
   if (manifest.schemaVersion !== SCHEMA_VERSION || manifest.chainId !== SEPOLIA_CHAIN_ID ||
       typeof manifest.blockNumber !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(manifest.blockNumber) ||
       !Array.isArray(manifest.instances) || !manifest.instances.length) throw new Error("Invalid G1 manifest");

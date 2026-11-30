@@ -22,6 +22,7 @@ type VerifiedConfig = Readonly<{
   transport: Parameters<typeof createTransferPreflight>[0];
   privateCatalog: unknown;
   verifiedManifest: Verification;
+  assertStorage?: () => void;
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -139,6 +140,7 @@ export function createPreflightPost(config?: VerifiedConfig) {
     if (!databasePath || !bindings) return failure("snapshot");
 
     try {
+      config?.assertStorage?.();
       const lease = resolveActiveLease(databasePath, token);
       if (!lease) return failure("missing");
       if (lease.kind !== "real") return failure("forbidden");
