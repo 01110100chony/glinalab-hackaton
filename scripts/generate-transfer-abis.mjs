@@ -8,6 +8,7 @@ const outputs = {
     ["restrictedCurrencyAbi", "RestrictedCurrency"],
   ],
   market: [["marketAbi", "Market"]],
+  lens: [["marketLensAbi", "MarketLens"]],
 };
 
 for (const [file, contracts] of Object.entries(outputs)) {

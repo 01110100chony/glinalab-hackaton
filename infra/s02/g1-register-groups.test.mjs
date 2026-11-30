@@ -34,6 +34,53 @@ mock.module("./g1-register-groups-evidence.mjs", {
 mock.module("viem", { namedExports: { ...viem, recoverTransactionAddress: async () => recovered } });
 const { run, validateReviewedPlan } = await import("./g1-register-groups.mjs");
 const steps = validateReviewedPlan(plan, abis.eligibility);
+test("canonical state reads use the verified archive directly; writes stay single-attempt on primary", async (t) => {
+  const { httpRpc } = await import("./g1-register-groups.mjs");
+  const calls = [];
+  const block = { blockHash: eligibility.receipt.blockHash, requireCanonical: true };
+  let refuseArchive = false;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const { method, params } = JSON.parse(options.body);
+    calls.push([url.host, method, params]);
+    if (method === "eth_chainId") return Response.json({ jsonrpc: "2.0", id: 1, result: "0xaa36a7" });
+    if (url.host === "primary.test" || refuseArchive) {
+      return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "secret-provider-detail" } }, { status: 403 });
+    }
+    return Response.json({ jsonrpc: "2.0", id: 1, result: "0x1234" });
+  });
+  const rpc = httpRpc("https://primary.test/sensitive", "submit", "https://archive.test/private");
+  for (const method of ["eth_getCode", "eth_call", "eth_getBalance"]) {
+    const params = [method === "eth_call" ? { to: eligibility.address, data: "0x" } : eligibility.address, block];
+    assert.equal(await rpc(method, params), "0x1234");
+    assert.deepEqual(calls.at(-1), ["archive.test", method, params]);
+  }
+  assert.deepEqual(calls.map(([, method]) => method), ["eth_chainId", "eth_getCode", "eth_call", "eth_getBalance"]);
+  refuseArchive = true;
+  await assert.rejects(rpc("eth_getCode", [eligibility.address, block]), { message: "RPC arquivo eth_getCode falhou (HTTP 403, c\u00f3digo -32602)." });
+  for (const [method, params] of [
+    ["eth_getBalance", [administrator, "pending"]], ["eth_getTransactionReceipt", [eligibility.receipt.transactionHash]],
+    ["eth_getTransactionCount", [administrator, "latest"]], ["eth_estimateGas", [{}, "0x1"]],
+    ["eth_sendRawTransaction", ["0x02"]],
+  ]) {
+    const start = calls.length;
+    await assert.rejects(rpc(method, params), { message: `RPC principal ${method} falhou (HTTP 403, c\u00f3digo -32602).` });
+    assert.deepEqual(calls.slice(start), [["primary.test", method, params]]);
+  }
+});
+
+test("wrong archive chain stops concurrent reads before any state request", async (t) => {
+  const { httpRpc } = await import("./g1-register-groups.mjs");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([url.host, JSON.parse(options.body).method]);
+    return Response.json({ jsonrpc: "2.0", id: 1, result: "0x1" });
+  });
+  const rpc = httpRpc("https://primary.test", "preflight", "https://archive.test");
+  const block = { blockHash: eligibility.receipt.blockHash, requireCanonical: true };
+  await Promise.all(["eth_getCode", "eth_getBalance"].map(method =>
+    assert.rejects(rpc(method, [eligibility.address, block]), /arquivo.*Sepolia/)));
+  assert.deepEqual(calls, [["archive.test", "eth_chainId"]]);
+});
 const { encodeAbiParameters, encodeEventTopics, encodeFunctionResult, decodeFunctionData, keccak256, toHex } = viem;
 const toBlockHash = (block) => toHex(BigInt(block), { size: 32 });
 

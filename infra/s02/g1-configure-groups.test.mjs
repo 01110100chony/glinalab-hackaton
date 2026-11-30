@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -403,6 +404,16 @@ test("duas criações isoladas e funding dependem dos vínculos e produzem prova
   const result = await run("check", fakeFunding);
   assert.equal(result.balanceWei, "296976000000000");
   assert.equal(result.seedEvidence.assets.length, 2);
+  const { manifest, manifestSha256 } = result.seedEvidence;
+  assert.equal(manifest.chainId, "11155111");
+  assert.equal(manifest.blockNumber, result.blockNumber);
+  assert.equal(manifest.blockHash, result.blockHash);
+  assert.equal(manifest.instances[0].instanceId, "g1-transfer-sepolia-1");
+  assert.deepEqual(Object.keys(manifest.instances[0].targets).sort(), ["EURf", "USDf", "eligibilityRegistry", "policyRegistry"]);
+  for (const { asset, address, runtimeHash } of result.seedEvidence.assets) {
+    assert.deepEqual(manifest.instances[0].targets[asset], { address, codeHash: runtimeHash });
+  }
+  assert.equal(manifestSha256, createHash("sha256").update(JSON.stringify(manifest)).digest("hex"));
   assert.equal(result.seedEvidence.links.length, 8);
   assert.equal(result.seedEvidence.policyRef.activationEpoch, "1");
   assert.equal(state.sends, 11);

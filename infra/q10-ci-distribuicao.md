@@ -300,3 +300,44 @@ Os seis registros novos no check são cópias físicas completas de bytes, cooki
 | Memória, persistência e smoke | Aceitar somente medições e respostas do tar construído para o SHA aprovado. Conservar a verificação separada do volume do host. |
 
 O tar de ensaio offline foi gerado com o snapshot histórico **Windows**, SHA-256 `5b8cd547afaa1dde1e5a1de46a5282c82223bac60b830333df758a3ac4a9b867`. A extração preservou o digest de conteúdo `e37b1c691cbb8a6b2e6d7f9b9a3c7e3494b4eeb66e9c739eafdbf8c07e63dd50`, o do inventário `800b7906b25575237a793e04d02be569de890e2d4db8cb844abba4b5f3515afc` e 65 manifests. O checker retornou 1 com 13 vínculos e os mesmos 21 achados. As 12 fixtures do checker, sete testes da pré-release e a validação YAML local passaram. O workflow e o smoke de 512 MiB seguem sem execução Linux nesta rodada. O lockfile retornou 1 com 14 opcionais.
+
+### GitHub Actions · execução 46491275474
+
+O job `verify` (`142104233749`) de 30/11/2026 terminou com `failure`, saída 1. Os dois checkouts conferiram `8055b4e2e673a2dca663d5eae99631f4943d08c6` no runner Ubuntu 24.04.5, imagem `20261122.23.1`. O setup de Node 24.14.1 x64 e npm 11.11.0 passou. A etapa do verificador registrou `source: failed` e `eligible: false`. `lockfile`, `install`, `build`, `stage`, `archive`, `physical`, `smoke` e `memory` ficaram `skipped`. A etapa de resumo passou. A consulta de artefatos retornou lista vazia. Esse run não gerou inventário de runtime, resposta HTTP, validação de persistência ou medição sob 512 MiB. [Run GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46491275474/job/142104233749)
+
+O resumo antigo não indicava qual subetapa de `source` falhou. O código passava `/dev/null` para `npm_config_userconfig` e `npm_config_globalconfig`. Em reprodução local com npm 11.11.0, dois papéis no mesmo arquivo vazio retornaram `double-loading config` e saída 1. Com dois arquivos vazios distintos, `npm --version` retornou `11.11.0` e saída 0. O verificador agora cria dois arquivos privados no diretório descartável e registra `sourceStep` com um valor fixo em falhas de plataforma, checkout, Node, npm ou archive. O stderr permanece em `private-logs/`. A fixação do npm no workflow é a mesma integrada por A1.
+
+| Verificação local | Resultado |
+|---|---|
+| `git archive --format=tar` da base, leitura PAX com `tarfile` | SHA de commit confirmado. SHA-256 do tar de fontes `e6121a8ed224db1bfb1bc2dd8eab362e50a34517e537d7244916a8074246d234`. SHA-256 do lockfile extraído `e862c39342241d528aa4b3702f128dbaee8ad37e49d554e1bd283e39243d6c76`. |
+| `python -B -m unittest discover -s infra/q10 -p prerelease_test.py -v` | 8/8. Exercita arquivos de configuração distintos, `sourceStep` sanitizado e independência do lockfile, check físico e smoke em fixture. |
+| `node --test --test-isolation=none infra/q10/check-runtime.test.mjs` | 12/12. |
+| `npm run licenses:check` | Saída 1, 14 entradas opcionais com licença sob revisão. O gate continua bloqueante. |
+| `node infra/q10/check-runtime.mjs <extração-Windows-histórica> <referência-correspondente>` | Saída 1. O snapshot original repetiu 65 manifests, 96 avisos verificados, zero nativos, 13 vínculos e 21 achados. Os hashes do inventário e do conteúdo são os do ensaio offline acima. |
+| Replay do aviso do DataLoader em cópia do mesmo snapshot Windows | O checker encontrou 97 avisos, incluindo todos os 17 do conjunto `next-server` com seus hashes. A cópia conservou 65 manifests, 13 vínculos e 21 achados. SHA-256 do inventário `236479802642dbd77b5c072711b0d1c3c727ed5efc8eaa150920a907d463502a` e do conteúdo `f6a45cbd69d1a9ee191436c66084a430eaccdeb130a36f473f909bac9d411b9b`. [Atribuição e aviso](q10-notice-sources.md#atribuição-adicional-do-agendador) |
+
+Os 21 achados do snapshot Windows correspondem a 18 WOFF2, dois achados de `client-only` e um de `next-server`. O aviso acrescentado atribui somente a adaptação comprovada do agendador. A cobertura integral e os imports do conjunto `next-server`, a origem de `client-only` e a verificação do tar Linux continuam pendentes. Para a próxima execução autorizada, use o [comando do verificador](#pré-release-linux-em-uma-execução) com o SHA candidato e registre os três resultados separadamente, incluindo os cinco códigos HTTP, o limite, o pico e os OOM kills quando medidos. O run `46491275474` permanece vermelho.
+
+### Linux x64 confirmado no run 46494132317
+
+Para o SHA `c7f183a6d1500f8cd407db75740b022db11c0517`, o job `142114329498` concluiu fonte, instalação, build, stage e extração. O check físico e o lockfile falharam separadamente, com `eligible: false` e saída 1. O inventário registrou 65 pacotes, 97 avisos, 18 fontes, zero nativos e 13 atribuições reconhecidas. A síntese contou 21 achados, distribuídos em 18 fontes sob revisão OFL, um marcador `client-only`, um texto de licença adjacente ausente e um componente desconhecido. O tar e as listagens por caminho ficaram no executor. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+| Evidência hospedada | SHA-256 |
+|---|---|
+| Archive de fontes | `6f699a9fad3107396963e3e7d3ba4d9a3fd2c94ecafe3b2cf53af522e137a9d9` |
+| Lockfile | `b937aaf87610a502c3e01865b5af110bbc988918f37d67bc3c215da285a590f5` |
+| Tar do runtime | `459ed422421947c9a891685777661ec55ff62f7fca1914c73eac683d178b59eb` |
+| Inventário | `0dabe4a243131241a0b647ccdcfd34ef2014add245edba2f3c678ffb429c8b04` |
+| Conteúdo da extração | `e1f3933f3b71dbf0ed7f98776c886dd5bce9b81ff4cebcfe7f876ef0e5c67219` |
+
+O smoke sem rede registrou 200 em health, 200 na raiz, 200 no chunk, 201 na primeira concessão e 503 após reiniciar sobre o mesmo SQLite descartável. O limite foi 536.870.912 bytes, com pico de 89.071.616 bytes (84,95 MiB) e zero OOM kills. Persistência de volume Railway exige sua própria evidência. [Job GitHub Actions](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46494132317/job/142114329498)
+
+A consulta de artefatos retornou lista vazia. A prova posterior de atribuição usa a extração histórica e os mapas fixados. A verificação do lockfile reproduziu as 14 ocorrências e a única entrada externa na família de sharp. [Marcador e bundles](q10-notice-sources.md#decisão-pendente-sobre-os-bytes-do-marcador) · [Proposta para os opcionais](q10-optional-decision.md)
+
+O replay local em cópia Windows confirmou 99 avisos no inventário, incluindo os 19 de `next-server`, com 13 vínculos e 21 achados preservados. SHA-256 do inventário `899daca09efd72cd6c375a3664039e22c7ea0153fc82a22dc04ffeb89ef2a308` e do conteúdo `db671d3941abfe11f2d9899fbc170a43ba81828ffba87941af1d0c8b2054c899`. Os 19 hashes foram verificados, e acrescentar um byte a qualquer aviso divergiu do digest fixado. As 12 fixtures do checker passaram. O replay é evidência somente dos avisos e do comportamento do check sobre a cópia histórica.
+
+### Correspondências físicas no run 46496850481
+
+O job `142123943227` processou `d8ff3a75935e5d0f4b4e3a54c3bb93c9209dd053` em Linux x64. Comparei o conjunto exato de 26 caminhos do resumo com os pinos. Conferiram os quatro bundles, os 19 avisos e os dois arquivos regulares de `client-only`. `error.js` veio como `null` no relatório de arquivo regular. A configuração serializada indicou `customCacheHandlers=false` e `optimizeCss=false`. As correspondências dos bytes observados ficam confirmadas. A atribuição integral de `next-server` e o aviso autêntico de `client-only` seguem sob revisão. [Pinos dos bundles](q10/next-server-map-inventory.json) · [Pinos dos avisos](q10/next-server-attribution-evidence.json) · [Resumo hospedado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46496850481/job/142123943227)
+
+O tar `dc48175f8ad5db265acecd2ec79b1cf7d166ad9532db3a07eced972face4962e` gerou inventário `8933baa8d760305b43db6e67faf2064f36f6e561078c3f0a4711615957cda363` e digest de conteúdo `b06ba622b5e40f6e8eeae13b11f7a5327b8bb7f1c894c4433925a75c9797377d`. Foram 65 pacotes, 99 avisos, 18 fontes, zero nativos e 21 achados. O smoke, incluindo SQLite após reinício, passou sob 512 MiB com pico de 89.923.584 bytes e zero OOM kills. Os gates físico e do lockfile falharam. Esse run comprova o tar da instalação padrão. O [experimento de build sem sharp/libvips](q10-build-without-sharp.md) cobre separadamente a árvore usada para compilar.

@@ -636,8 +636,20 @@
   ],
   "notices": [
     {
+      "path": "adaptations/dataloader@d336bd1/LICENSE",
+      "sha256": "35a11da7e877009ddc57405844209908cfc567adda0ec1daf410368c9f5b0d01"
+    },
+    {
+      "path": "adaptations/escape-string-regexp/LICENSE",
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
       "path": "adaptations/htmlescape@0527ca7/LICENSE",
       "sha256": "cdc92407a341221453152235dcdc0a9e102db9d535ef0cec9e3ca23a8143f90f"
+    },
+    {
+      "path": "adaptations/lodash@2da024c/LICENSE",
+      "sha256": "cb206fb0f0cecb7482b4977b713d1b9b21d322b5676ee3d0b55f42d8376f2bbe"
     },
     {
       "path": "adaptations/next-format-url/NOTICE",
@@ -698,6 +710,54 @@
     {
       "path": "rspack@1.6.7/THIRD-PARTY-LICENSE",
       "sha256": "7b38d6ebd7a6e0e6cb3f461b1d58911bd6557c7bcc13514c3d213522b37464ea"
+    }
+  ],
+  "scheduler": {
+    "nextSource": "packages/next/src/lib/scheduler.ts",
+    "nextSourceSha256": "d87e87b354c1b86247ce28807f64dc7d82e55943b43c1f75cd3f4e31be9fc26a",
+    "sourceMapMatches": 4,
+    "referencedCommit": "d336bd15282664e0be4b4a657cb796f09bafbc6b",
+    "referencedFile": "src/index.js",
+    "referencedFileSha256": "ec1053e3a3152d6820cace768772c5e5f454fca314a67a52fdd5b3ed5c115113",
+    "relationship": "attributed adaptation of the post-Promise scheduling pattern"
+  },
+  "additionalMappedAdaptations": [
+    {
+      "nextSource": "packages/next/src/server/lib/dedupe-fetch.ts",
+      "nextSourceSha256": "c74643948cb77295c95ec9a2dbf9324acf028dc7201f0576f75e94d3f3039567",
+      "bundles": ["app-route-turbo.runtime.prod.js"],
+      "references": [
+        {
+          "source": "https://github.com/facebook/react/blob/d4e78c42a94be027b4dc7ed2659a5fddfbf9bd4e/packages/react/src/ReactFetch.js",
+          "sha256": "a696ebc2d57ee27fe233c916dadc9f4273e890671f23bf27e3ea789ff7b86964",
+          "notice": "react@278794d7/LICENSE",
+          "relationship": "cited upstream for request normalization and cache-key construction; MIT notice bytes match the cited revision"
+        }
+      ]
+    },
+    {
+      "nextSource": "packages/next/src/shared/lib/escape-regexp.ts",
+      "nextSourceSha256": "d0ba1bef0d75706f36071d6fc2244656af569f2a4f43e24723a2245b2490d3e9",
+      "bundles": [
+        "app-page-turbo-experimental.runtime.prod.js",
+        "app-page-turbo.runtime.prod.js",
+        "app-route-turbo.runtime.prod.js",
+        "pages-turbo.runtime.prod.js"
+      ],
+      "references": [
+        {
+          "source": "https://github.com/sindresorhus/escape-string-regexp/blob/v2.0.0/index.js",
+          "sha256": "48b8be4119e6f09b8942c490397fc047da012e0cc223d75a76363856af68fce4",
+          "notice": "adaptations/escape-string-regexp/LICENSE",
+          "relationship": "cited project with equal regexp and replacement; compared tag is not a proven ancestral version"
+        },
+        {
+          "source": "https://github.com/lodash/lodash/blob/2da024c3b4f9947a48517639de7560457cd4ec6c/escapeRegExp.js",
+          "sha256": "6cf68ee43cff331e878a31095e794276e612dbd73a1397e390e1d28afb34092f",
+          "notice": "adaptations/lodash@2da024c/LICENSE",
+          "relationship": "cited implementation of the regexp test before replacing; character class differs"
+        }
+      ]
     }
   ],
   "reviewStatus": "attributions-confirmed-for-listed-sources; next-server-gate-blocked"

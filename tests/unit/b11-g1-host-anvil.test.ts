@@ -1,0 +1,332 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createPublicClient, createWalletClient, custom, http, keccak256, stringToHex, toHex } from "viem";
+import type { Abi, Address, Hash, Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { transferDraft } from "../../packages/chain/src/transfer-envelope.ts";
+import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
+import { openDatabase } from "../../packages/server/src/database.ts";
+import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
+import { createLocalG1SignerProvider } from "../../packages/server/src/session/g1-signer-provider.ts";
+
+const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
+const chainId = 11155111;
+const gasBudget = 2_000_000_000_000_000n;
+const mint = 1_000_000_000n;
+const amount = 1_000_000n;
+
+function bind(server: Server) {
+  return new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("No port"));
+      resolve(address.port);
+    });
+  });
+}
+
+function close(server: Server) {
+  return new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+}
+
+async function anvil(t: TestContext) {
+  const probe = createServer();
+  const port = await bind(probe);
+  await close(probe);
+  // Match the production chain ID without using any public network.
+  const process = spawn("anvil", [
+    "--quiet", "--host", "127.0.0.1", "--port", String(port), "--chain-id", String(chainId),
+    "--hardfork", "cancun", "--accounts", "6", "--mnemonic-random",
+  ], { stdio: "ignore", windowsHide: true });
+  let failed: Error | undefined;
+  process.on("error", (error) => { failed = error; });
+  const exited = new Promise<void>((resolve) => process.once("close", () => resolve()));
+  t.after(async () => {
+    if (process.exitCode === null) process.kill();
+    await exited;
+  });
+  const transport = http(`http://127.0.0.1:${port}`, { retryCount: 0, timeout: 5000 });
+  const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+  for (let n = 0; n < 50; n++) {
+    if (failed) throw failed;
+    if (process.exitCode !== null) throw new Error("Anvil exited before setup");
+    const observed = await client.getChainId().catch(() => null);
+    if (observed !== null) {
+      assert.equal(observed, chainId);
+      return { client, transport, url: `http://127.0.0.1:${port}` };
+    }
+    await delay(100);
+  }
+  throw new Error("Anvil unavailable on loopback");
+}
+
+async function listen(t: TestContext, host: ReturnType<typeof createG1Host>) {
+  const server = createServer(async (incoming, outgoing) => {
+    try {
+      const url = new URL(incoming.url ?? "/", "https://fixture.invalid");
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(Buffer.from(chunk as Uint8Array));
+      const req = new Request(url, {
+        method: incoming.method, headers: incoming.headers as Record<string, string>,
+        ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
+      });
+      const prefix = "/api/transactions/";
+      const response = url.pathname === "/api/demo-sessions" ? await host.http.createDemoSession(req) :
+        url.pathname === "/api/preflight" ? await host.http.preflight(req) :
+          url.pathname === "/api/demo-actions" ? await host.http.postAction(req) :
+            url.pathname.startsWith(prefix) ? await host.http.getTransaction(req, url.pathname.slice(prefix.length)) :
+              new Response(null, { status: 404 });
+      outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+      outgoing.end(await response.text());
+    } catch {
+      outgoing.writeHead(500).end();
+    }
+  });
+  const port = await bind(server);
+  t.after(() => close(server));
+  return `http://127.0.0.1:${port}/api/`;
+}
+
+async function restartReconciliation(environment: Record<string, string>, volumeRoot: string, url: string) {
+  // Use the same SQLite in a fresh process with its own module cache and cursor.
+  const source = `
+    import { http } from "viem";
+    import { createG1Host } from "./packages/server/src/session/g1-host.ts";
+    import { createG1Scheduler } from "./packages/server/src/session/g1-scheduler.ts";
+    const { environment, volumeRoot, url } = JSON.parse(process.argv[1]);
+    const host = createG1Host(environment, { volumeRoot, transport: http(url, { retryCount: 0, timeout: 5000 }), pageSize: 1 });
+    let resolve;
+    const done = new Promise((ok) => { resolve = ok; });
+    const expiry = setTimeout(() => resolve(false), 8000);
+    const scheduler = createG1Scheduler({
+      async reconcileOnce() {
+        const result = await host.reconcileOnce();
+        if (result.status === "scanned" && result.recorded === 1) resolve(true);
+        if (result.status === "blocked") resolve(false);
+        return result;
+      },
+    }, 10);
+    scheduler.start();
+    const success = await done;
+    clearTimeout(expiry);
+    await scheduler.stop();
+    if (!success) process.exitCode = 1;
+  `;
+  const worker = spawn(process.execPath, ["--input-type=module", "--eval", source, JSON.stringify({ environment, volumeRoot, url })],
+    { stdio: "ignore", windowsHide: true, timeout: 12000 });
+  await new Promise<void>((resolve, reject) => {
+    worker.once("error", reject);
+    worker.once("close", (code) => code === 0 ? resolve() : reject(new Error("Fresh G1 worker did not reconcile")));
+  });
+}
+
+test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
+  skip: !artifacts && "Set LAPLACE_G1_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
+  timeout: 60000,
+}, async (t) => {
+  const { client, transport, url } = await anvil(t);
+  const rpc = client.transport.request;
+  const [operator, approved, unapproved, blocked, concentrated, reserve] = await rpc({ method: "eth_accounts" }) as Address[];
+  assert.ok(operator && approved && unapproved && blocked && concentrated && reserve);
+  const privateKey = generatePrivateKey();
+  const { address: sender } = privateKeyToAccount(privateKey);
+  const keyRef = "key:" + randomUUID();
+  const wallet = createWalletClient({ transport, account: operator });
+  const mined = (hash: Hash) => client.waitForTransactionReceipt({ hash, pollingInterval: 25 });
+  const deploy = async (name: string, abi: Abi, args: readonly unknown[]) => {
+    const artifact = JSON.parse(readFileSync(join(artifacts!, `${name}.sol`, `${name}.json`), "utf8")) as { bytecode: { object: Hex } };
+    const receipt = await mined(await wallet.deployContract({ abi, bytecode: artifact.bytecode.object, chain: null, args }));
+    assert.equal(receipt.status, "success");
+    assert.ok(receipt.contractAddress);
+    return receipt.contractAddress;
+  };
+  const registry = await deploy("EligibilityRegistry", eligibilityRegistryAbi, [operator]);
+  const group = (id: string) => stringToHex(id, { size: 32 });
+  for (const [role, address, jurisdiction, allowed] of [
+    ["sender", sender, 1, true], ["approved", approved, 2, true], ["not-approved", unapproved, 2, false],
+    ["blocked-jurisdiction", blocked, 3, true], ["concentration-target", concentrated, 2, true],
+    ["reserve", reserve, 2, true],
+  ] as const) {
+    for (const [functionName, args] of [
+      ["registerGroup", [group(role), 1n, 1n]],
+      ["configureGroup", [group(role), allowed, jurisdiction, 4_000_000_000n]],
+      ["linkWallet", [address, group(role)]],
+    ] as const) {
+      const hash = await wallet.writeContract({ abi: eligibilityRegistryAbi as Abi, address: registry, chain: null, functionName, args });
+      assert.equal((await mined(hash)).status, "success");
+    }
+  }
+  const policyRegistry = await deploy("PolicyRegistry", policyRegistryAbi, [operator, {
+    formatVersion: 1, eur: { maxConcentrationBps: 2500, lockDurationSeconds: 0n },
+    usd: { maxConcentrationBps: 2500, lockDurationSeconds: 0n }, allowedPairsMask: 1632,
+  }]);
+  const allocations = [sender, concentrated, reserve].map((wallet, i) => ({ wallet, amount: [150_000_000n, 250_000_000n, 600_000_000n][i] }));
+  assert.equal(allocations.reduce((total, item) => total + item.amount, 0n), mint);
+  const EURf = await deploy("RestrictedCurrency", restrictedCurrencyAbi, [registry, policyRegistry, 0, allocations]);
+  const USDf = await deploy("RestrictedCurrency", restrictedCurrencyAbi, [registry, policyRegistry, 1, allocations]);
+  await rpc({ method: "anvil_setBalance", params: [sender, toHex(gasBudget * 5n)] });
+  const contracts = { EURf, USDf, eligibilityRegistry: registry, policyRegistry };
+  const seed = await client.getBlock();
+  await rpc({ method: "evm_mine", params: [] });
+  const targets = Object.fromEntries(await Promise.all(Object.entries(contracts).map(async ([name, address]) => {
+    const code = await client.getCode({ address });
+    assert.ok(code);
+    return [name, { address, codeHash: keccak256(code) }];
+  })));
+  const policy = await client.readContract({ abi: policyRegistryAbi, address: policyRegistry, functionName: "activePolicy" });
+  const instanceId = "anvil-g1";
+  const catalog = { chainId: String(chainId), instances: [{
+    instanceId, scenario: "transfer", status: "ready", contracts,
+    expectedPolicy: { configHash: policy.configHash, activationEpoch: String(policy.activationEpoch) },
+    controllers: { eligibilityAdministrator: operator, policyProposer: operator },
+    accounts: {
+      sender: { address: sender, groupId: group("sender"), keyRef },
+      ...Object.fromEntries(Object.entries({
+        approved, "not-approved": unapproved, "blocked-jurisdiction": blocked, "concentration-target": concentrated,
+      }).map(([role, address]) => [role, { address, groupId: group(role) }])),
+    },
+  }] };
+  const manifest = JSON.stringify({
+    schemaVersion: "1", chainId: String(chainId), blockNumber: String(seed.number),
+    blockHash: seed.hash, instances: [{ instanceId, targets }],
+  });
+
+  const local = mkdtempSync(join(tmpdir(), "lapllace-g1-anvil-"));
+  t.after(() => rmSync(local, { recursive: true, force: true }));
+  const volumeRoot = join(local, "data");
+  mkdirSync(volumeRoot);
+  const file = (name: string) => join(local, name);
+  const databasePath = join(volumeRoot, "g1.sqlite");
+  const marker = "fixture-local-volume";
+  writeFileSync(databasePath, "");
+  writeFileSync(join(volumeRoot, ".lapllace-g1-volume"), marker);
+  writeFileSync(file("catalog.json"), JSON.stringify(catalog));
+  writeFileSync(file("manifest.json"), manifest);
+  function secret(name: string, key: Hex) {
+    writeFileSync(file(name), JSON.stringify({ schemaVersion: "1", signers: { [keyRef]: key } }), { mode: 0o600 });
+  }
+  secret("dedicated.json", privateKey);
+  secret("wrong.json", generatePrivateKey());
+  writeFileSync(file("config.json"), JSON.stringify({
+    schemaVersion: "1", catalogPath: file("catalog.json"), manifestPath: file("manifest.json"),
+    manifestSha256: createHash("sha256").update(manifest).digest("hex"), volumeId: marker,
+    limits: {
+      maxGas: "200000", maxFeePerGas: "10000000000", maxPriorityFeePerGas: "1000000000",
+      maxCostWei: String(gasBudget), maxAmountAtoms: String(amount), maxActions: 1, windowMs: 300000,
+    },
+  }));
+  const env = {
+    LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: file("config.json"),
+    LAPLACE_G1_SIGNERS_PATH: file("dedicated.json"), LAPLACE_SQLITE_PATH: databasePath,
+  };
+
+  // Budget and funding failures refuse the signer or sign no envelope.
+  const dedicated = createLocalG1SignerProvider(file("dedicated.json"), transport, gasBudget * 6n);
+  const binding = { chainId: "11155111", instanceId, address: sender, keyRef } as const;
+  assert.equal(await dedicated.resolveSigner(binding, new AbortController().signal), null);
+  const signer = await createLocalG1SignerProvider(file("dedicated.json"), transport, gasBudget)
+    .resolveSigner(binding, new AbortController().signal);
+  assert.ok(signer);
+  const draft = transferDraft(sender, EURf, approved, String(amount), 0);
+  const generousFees = {
+    maxGas: 200000n, maxFeePerGas: 10000000000n, maxPriorityFeePerGas: 1000000000n, maxCostWei: gasBudget,
+  };
+  await assert.rejects(signer.prepare(draft, { ...generousFees, maxGas: 21000n }), /Dedicated G1 signer unavailable/);
+  await assert.rejects(signer.prepare(draft, { ...generousFees, maxCostWei: 1n }), /Dedicated G1 signer unavailable/);
+  const wrong = createG1Host({ ...env, LAPLACE_G1_SIGNERS_PATH: file("wrong.json") }, { volumeRoot, transport });
+  assert.deepEqual(await wrong.status(), { status: "blocked", code: "PROVIDER_UNAVAILABLE" });
+  const missing = createG1Host({ ...env, LAPLACE_G1_SIGNERS_PATH: file("missing.json") }, { volumeRoot, transport });
+  assert.deepEqual(await missing.status(), { status: "blocked", code: "PROVIDER_UNAVAILABLE" });
+  assert.equal(readFileSync(databasePath).length, 0);
+
+  let submissions = 0;
+  const loseAcknowledgment = custom({
+    async request({ method, params }) {
+      const result = await rpc({ method, params } as Parameters<typeof rpc>[0]);
+      if (method === "eth_sendRawTransaction") {
+        submissions++;
+        throw new Error("Fixture dropped the response after local acceptance");
+      }
+      return result;
+    },
+  }, { retryCount: 2 });
+  const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
+  const base = await listen(t, host);
+  async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
+    const result = await fetch(prefix + path, {
+      method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
+      headers: { ...(cookie ? { cookie } : {}), ...(key ? { "Idempotency-Key": key } : {}) },
+    });
+    const body = await result.json();
+    assert.equal(result.status, status, path + " returned " + (typeof body.code === "string" ? body.code : result.status));
+    assert.equal(result.headers.get("cache-control"), "no-store");
+    return { body, cookie: result.headers.get("set-cookie") };
+  }
+  const lease = await call(base, "demo-sessions", 201, { scenario: "transfer" });
+  assert.deepEqual(Object.keys(lease.body).sort(), ["expiresAt", "scenario", "source"]);
+  assert.equal(lease.body.source, "real");
+  assert.match(lease.cookie ?? "", /HttpOnly; SameSite=strict; Secure$/);
+  const cookie = lease.cookie!.split(";")[0];
+  assert.equal(JSON.stringify(lease.body).includes(sender), false);
+  assert.equal(JSON.stringify(lease.body).includes(keyRef), false);
+  await call(base, "demo-sessions", 503, { scenario: "transfer" });
+  const transfer = { action: "TRANSFER", args: { asset: "EURf", recipientRole: "approved", amountAtoms: String(amount) } };
+  const denied = { ...transfer, args: { ...transfer.args, recipientRole: "not-approved" } };
+  const tooMuch = { ...transfer, args: { ...transfer.args, amountAtoms: String(amount + 1n) } };
+  assert.equal((await call(base, "preflight", 200, transfer, cookie)).body.materialResult.allowed, true);
+  assert.equal((await call(base, "preflight", 200, denied, cookie)).body.materialResult.allowed, false);
+  await call(base, "demo-actions", 422, denied, cookie, "denied");
+  await call(base, "demo-actions", 403, tooMuch, cookie, "too-much");
+  const submitted = (await call(base, "demo-actions", 202, transfer, cookie, "one")).body;
+  assert.equal(submitted.code, "TX_STATUS_UNKNOWN");
+  const txHash: Hash = submitted.details.txHash;
+  assert.equal((await call(base, "demo-actions", 202, transfer, cookie, "one")).body.requestId, submitted.requestId);
+  assert.equal((await call(base, "demo-actions", 409, tooMuch, cookie, "one")).body.code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(submissions, 1);
+  const receipt = await mined(txHash);
+  assert.equal(receipt.status, "success");
+  const tx = await client.getTransaction({ hash: txHash });
+  assert.equal(tx.from.toLowerCase(), sender.toLowerCase());
+  assert.equal(tx.to?.toLowerCase(), EURf.toLowerCase());
+  assert.equal(tx.value, 0n);
+  assert.ok(tx.gas <= 200000n && tx.maxFeePerGas != null && tx.gas * tx.maxFeePerGas <= gasBudget);
+  const balance = (address: Address) => client.readContract({ abi: restrictedCurrencyAbi, address: EURf, functionName: "balanceOf", args: [address] });
+  assert.equal(await balance(approved), amount);
+  assert.equal(await balance(sender), allocations[0].amount - amount);
+  const before = await call(base, "transactions/" + txHash, 200, undefined, cookie);
+  assert.equal(before.body.receipt, null);
+  assert.equal(before.body.status, "UNKNOWN");
+
+  const reopened = createG1Host(env, { volumeRoot, transport: loseAcknowledgment, pageSize: 1 });
+  const secondBase = await listen(t, reopened);
+  const provisional = await reopened.reconcileOnce();
+  assert.deepEqual("waiting" in provisional && provisional.waiting, { INSUFFICIENT_CONFIRMATIONS: 1 });
+  await rpc({ method: "evm_mine", params: [] });
+  await restartReconciliation(env, volumeRoot, url);
+  const terminal = (await call(secondBase, "transactions/" + txHash, 200, undefined, cookie)).body;
+  assert.equal(terminal.status, "MINED_SUCCESS");
+  assert.deepEqual(terminal.receipt, {
+    origin: "receipt", status: "success", blockNumber: String(receipt.blockNumber), blockHash: receipt.blockHash,
+  });
+  await call(secondBase, "demo-actions", 403, transfer, cookie, "would-exceed-frequency");
+  await call(secondBase, "demo-sessions", 503, { scenario: "transfer" });
+  assert.equal(submissions, 1);
+  assert.equal(await client.getTransactionCount({ address: sender }), 1);
+  using database = openDatabase(databasePath);
+  assert.equal(database.prepare("SELECT count(*) AS count FROM demo_transfer_actions").get()?.count, 1);
+  assert.equal(database.prepare("SELECT pending FROM demo_leases").get()?.pending, 0);
+  t.diagnostic(JSON.stringify({
+    network: "anvil-loopback", chainId, txHash, blockHash: receipt.blockHash, blockNumber: String(receipt.blockNumber),
+    gasUsed: String(receipt.gasUsed), gasLimit: String(tx.gas), nonce: tx.nonce, submissionAttempts: submissions,
+  }));
+});

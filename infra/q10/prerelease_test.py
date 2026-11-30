@@ -75,6 +75,20 @@ class RuntimeArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             physical_summary(fixture)
 
+    def test_attribution_evidence_distinguishes_empty_missing_and_private_values(self):
+        from prerelease import attribution_evidence, sha256
+        marker = self.root / "node_modules/client-only/index.js"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        server = self.root / "apps/web/server.js"
+        server.parent.mkdir(parents=True)
+        server.write_text('const nextConfig = {"cacheHandlers":{"demo":"private/path"},"experimental":{"optimizeCss":false}};\n')
+        evidence = attribution_evidence(self.root)
+        self.assertEqual(evidence["sha256"]["node_modules/client-only/index.js"], sha256(marker))
+        self.assertIsNone(evidence["sha256"]["node_modules/client-only/error.js"])
+        self.assertEqual(evidence["configuration"], {"customCacheHandlers": True, "optimizeCss": False})
+        self.assertNotIn("private/path", json.dumps(evidence))
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)
@@ -82,7 +96,35 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertNotIn("http", smoke_summary(log.replace('"afterRestart":503', '"afterRestart":201')))
         self.assertNotIn("memory", smoke_summary(log.replace("1234", "undefined")))
 
+    def test_source_failure_reports_step_without_stderr(self):
+        from unittest.mock import patch
+        from prerelease import prerelease
 
+        candidate = "a" * 40
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+
+        def runner(args, *, cwd, env, stdout, stderr, timeout, check):
+            if args[0] == "git":
+                stdout.write((candidate + "\n").encode())
+            elif args[0] == "node":
+                stdout.write(b"linux/x64/v24.14.1\n")
+            else:
+                self.assertEqual(args, ["npm", "--version"])
+                stderr.write(b"private stderr")
+                return subprocess.CompletedProcess(args, 1)
+            return subprocess.CompletedProcess(args, 0)
+
+        with patch("prerelease.platform.system", return_value="Linux"), \
+                patch("prerelease.platform.machine", return_value="x86_64"), \
+                patch("prerelease.subprocess.run", side_effect=runner), \
+                redirect_stdout(io.StringIO()) as printed:
+            report = prerelease(candidate, checkout, self.root / "out")
+        self.assertFalse(report["eligible"])
+        self.assertEqual(report["sourceStep"], "npm")
+        self.assertEqual(report["phases"]["source"], "failed")
+        self.assertEqual(set(report["phases"].values()), {"failed", "skipped"})
+        self.assertNotIn("private stderr", printed.getvalue())
 
     def test_lockfile_and_physical_fail_independently(self):
         from unittest.mock import patch
@@ -103,6 +145,13 @@ class RuntimeArchiveTest(unittest.TestCase):
                     elif name == "node":
                         stdout.write(b"linux/x64/v24.14.1\n")
                     elif name == "npm":
+                        user = Path(env["npm_config_userconfig"])
+                        glob = Path(env["npm_config_globalconfig"])
+                        self.assertNotEqual(user, glob)
+                        self.assertEqual(user.parent, output)
+                        self.assertEqual(glob.parent, output)
+                        self.assertEqual(user.read_bytes(), b"")
+                        self.assertEqual(glob.read_bytes(), b"")
                         stdout.write(b"11.11.0\n")
                     elif name == "git-archive":
                         with tarfile.open(output / "source.tar", "w:", pax_headers={"comment": candidate}) as tar:
@@ -136,6 +185,7 @@ class RuntimeArchiveTest(unittest.TestCase):
                         redirect_stdout(io.StringIO()):
                     report = prerelease(candidate, checkout, output)
                 self.assertFalse(report["eligible"])
+                self.assertNotIn("sourceStep", report)
                 self.assertEqual(report["phases"][failed_gate], "failed")
                 self.assertEqual(report["phases"]["physical" if failed_gate == "lockfile" else "lockfile"], "passed")
                 self.assertEqual(report["phases"]["smoke"], "passed")

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { keccak256, toHex } from "viem";
 import { administrator, chainId, eligibility, planDigest, policy } from "./g1-register-groups-evidence.mjs";
@@ -116,7 +117,16 @@ export function runFinalization(rpc, options) {
           const { hash: transactionHash, blockNumber, blockHash } = tokenReceipts[i];
           assets.push({ ...await proveToken(rpc, artifact.abi, token, block), transactionHash, blockNumber, blockHash });
         }
+        const targets = Object.fromEntries(assets.map(({ asset, address, runtimeHash }) =>
+          [asset, { address, codeHash: runtimeHash }]));
+        targets.eligibilityRegistry = { address: eligibility.address, codeHash: keccak256(eligibilityCode) };
+        targets.policyRegistry = { address: policy.address, codeHash: keccak256(policyCode) };
+        const manifest = {
+          schemaVersion: "1", chainId: String(chainId), blockNumber, blockHash,
+          instances: [{ instanceId: "g1-transfer-sepolia-1", targets }],
+        };
         return {
+          manifest, manifestSha256: createHash("sha256").update(JSON.stringify(manifest)).digest("hex"),
           chainId, planKeccak256: planDigest, administrator, blockHash, blockNumber,
           eligibilityRegistry: eligibility.address, policyRegistry: policy.address,
           registryRuntimeHashes: { eligibility: eligibility.runtimeHash, policy: policy.runtimeHash },
