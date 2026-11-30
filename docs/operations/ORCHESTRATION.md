@@ -27,7 +27,9 @@ Passe `--terminal` e omita `--agent` e `--worktree`. A1 usa uma vinculação por
 
 ## Entrega e coordenação
 
-Worker lê AGENTS e a especificação da tarefa, confirma SHA/branch/paths, implementa, testa, corrige por até dois ciclos focados, faz commit e entrega o handoff abaixo. Use `ask` para bloqueio e envie exatamente um `worker_done` com IDs e instruções do preâmbulo, depois encerre o turno. Para falha que impede concluir a tarefa, use `--outcome failed`. Uma verificação realizada que detecta problema deve ter seu resultado real no handoff, de acordo com a semântica do Orca.
+Cada especialista mantém uma Task ativa por bloco de funcionalidade. A especificação lista os IDs originais, paths, dependências de construção e aceite, pré-requisitos externos, testes e critérios de parada. O worker lê AGENTS e a especificação, confirma SHA/branch/paths e avança autonomamente pelos itens elegíveis do bloco. Se uma etapa depender de outro módulo, use interfaces congeladas e fixtures identificadas enquanto a dependência real não estiver disponível. Continue os itens independentes do mesmo bloco.
+
+Use checkpoints ao entregar uma funcionalidade verificável, ao mudar o contrato com outro módulo ou diante de bloqueio que exija decisão. Evite mensagens sobre progresso de rotina. Execute testes focados nas mudanças e rode a suíte completa no gate de integração ou entrega. Corrija por até dois ciclos focados por problema. Consolide os commits, testes e evidência em um handoff por bloco, com os IDs originais e o resultado de cada um. Use `ask` para bloqueio e envie exatamente um `worker_done` por dispatch. Depois encerre o turno. Use `--outcome failed` se um bloqueio impedir a entrega prevista. Registre os resultados observados mesmo quando a verificação encontra um problema.
 
 ```powershell
 orca orchestration send --type worker_done --task-id <taskId> --dispatch-id <dispatchId> --subject "<ID concluído>" --body-file <handoff> --outcome succeeded --json
@@ -37,6 +39,7 @@ Use a identidade `--from` fornecida no preâmbulo quando aplicável. A4 usa o me
 
 ```yaml
 task_id: ID_ORIGINAL
+backlog_ids: [] # Quando o bloco cobre vários IDs, registre o estado e evidências de cada um no handoff
 dispatch_id: ID_ORCA # omitir no handoff manual
 status: review
 base_commit: SHA
@@ -58,6 +61,8 @@ next_ready_tasks: []
 A1 opera por avisos de wake do Orca. Se o aviso exigir consulta, use `check` no próprio contexto; nesta versão o check de consumo marca o batch, e `--peek` só inspeciona. Processe a entrega inteira. ACK é para recibos legados que o pedirem. Use `worker-show`/ `worker-read --limit 50` quando precisar de contexto. Sem trabalho elegível, encerre o turno. Em terminal que exigir espera, trate 15 min como intervalo de supervisão humana; o wake nativo é suficiente no chat. Sem polls de fundo.
 
 Revise o diff por critério de aceite, mande a revisão independente aplicável, rode somente a verificação do risco e integre em `main` quando aprovada. O estado do Orca descreve a execução; `STATUS.md` registra review, verified e merged. Mantenha a prioridade do Gate G1 e pause somente frentes afetadas por bloqueios locais.
+
+A1 agrupa autorizações externas por fase coerente. Cada aprovação identifica rede, signer, alvos, funções, valores, nonces previstos, limites de gás, taxas, teto financeiro e dependências. Faça preflight individual antes de assinar, confira o recibo canônico e os efeitos antes de avançar e reconcilie `UNKNOWN` pelo intento existente. Divergência material interrompe a fase. Prepare fases futuras sem transmitir. Q10 e a revisão independente seguem bloqueantes no aceite aplicável. A4 recebe seus blocos e devolve os checkpoints manualmente pelo proprietário.
 
 ## Modelos e orçamento
 

@@ -5,9 +5,9 @@ import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
 import { resolveActiveLease } from "../session/leases.ts";
 import { validateRealPoolCatalog } from "../session/real-pool.ts";
+import { leaseToken, matchesReservation } from "./lease-http.ts";
 
 type Deployment = Parameters<typeof createTransferPreflight>[2];
-type Lease = NonNullable<ReturnType<typeof resolveActiveLease>>;
 type Observed = Extract<Awaited<ReturnType<ReturnType<typeof createTransferPreflight>>>, { ok: true }>;
 type Verification = {
   chainId: typeof SEPOLIA_CHAIN_ID;
@@ -44,14 +44,6 @@ const errors = {
   snapshot: [503, "SNAPSHOT_UNAVAILABLE", "Estado da demonstração indisponível.", true],
   rpc: [503, "RPC_UNAVAILABLE", "Consulta à rede indisponível.", true],
 } as const satisfies Record<string, readonly [number, ApiError["code"], string, boolean]>;
-
-function leaseToken(request: Request) {
-  const matches = (request.headers.get("cookie") ?? "").split(";")
-    .map((part) => part.trim()).filter((part) => part.startsWith("lapllace_demo="));
-  if (matches.length !== 1) return null;
-  const token = matches[0].slice("lapllace_demo=".length);
-  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
-}
 
 function configure(config: VerifiedConfig) {
   const { transport } = config;
@@ -91,11 +83,6 @@ function configure(config: VerifiedConfig) {
   }));
   if (bindings.size !== manifest.instances.length) throw new Error("Duplicate transfer manifest instance");
   return bindings;
-}
-
-function matchesReservation(lease: Lease, expected: readonly string[]) {
-  return lease.kind === "real" && lease.addresses.length === expected.length &&
-    lease.addresses.every((address, index) => address === expected[index]);
 }
 
 function responseData(result: Observed) {
