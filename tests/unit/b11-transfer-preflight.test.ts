@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   custom, decodeFunctionData, encodeErrorResult, encodeFunctionResult, keccak256, RpcRequestError,
@@ -6,6 +9,11 @@ import {
 import type { Abi, Address, Hash, Hex } from "viem";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { createTransferPreflight } from "../../packages/chain/src/transfer-preflight.ts";
+import { POST as defaultPreflightPost } from "../../apps/web/src/app/api/preflight/route.ts";
+
+import { openLeaseStore } from "../../packages/server/src/session/leases.ts";
+import { validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
+import { createPreflightPost } from "../../packages/server/src/transfer/preflight-post.ts";
 
 function hex32(value: number): Hash { return `0x${value.toString(16).padStart(64, "0")}`; }
 function address(value: number): Address { return `0x${value.toString(16).padStart(40, "0")}`; }
@@ -32,17 +40,17 @@ const deployment = {
 };
 const { sender, recipients, targets } = deployment;
 
-function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolean; wrongNetwork?: boolean; wrongCode?: boolean } = {}) {
+function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolean; wrongNetwork?: boolean; wrongCode?: boolean; sepolia?: boolean; expired?: boolean; wrongGroup?: boolean; inconsistent?: boolean } = {}) {
   let observedHeaders = 0;
   let calls = 0;
   const transport = custom({
     async request({ method, params }) {
       calls++;
       if (options.offline) throw new Error("fixture provider unavailable");
-      if (method === "eth_chainId") return options.wrongNetwork ? "0x1" : "0x7a69";
+      if (method === "eth_chainId") return options.wrongNetwork ? "0x1" : options.sepolia ? "0xaa36a7" : "0x7a69";
       if (method === "eth_getBlockByNumber") {
         if (options.missing) return null;
-        assert.equal(params?.[0], "0x2a");
+        assert.ok(params?.[0] === "0x2a" || (options.sepolia && params?.[0] === "latest"));
         return { number: "0x2a", hash: options.reorg && observedHeaders++ > 0 ? hex32(9) : hash, timestamp: "0x100" };
       }
       assert.deepEqual(params?.[1], { blockHash: hash, requireCanonical: true });
@@ -62,7 +70,7 @@ function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolea
         case "eligibilityRegistry": result = targets.eligibilityRegistry.address; break;
         case "policyRegistry": result = targets.policyRegistry.address; break;
         case "activePolicy": result = { configHash, activationEpoch: 1n }; break;
-        case "walletState": result = { groupId: wallet === sender ? hex32(10) : hex32(11), suspended: false, epoch: 1n }; break;
+        case "walletState": result = { groupId: wallet === sender ? hex32(10) : hex32(options.wrongGroup ? 12 : 11), suspended: false, epoch: 1n }; break;
         case "balanceOf": result = wallet === sender ? 50n : 0n; break;
         case "groupBalance": result = wallet === hex32(10) ? 50n : 0n; break;
         case "fixedSupply": result = 1000n; break;
@@ -76,7 +84,7 @@ function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolea
           break;
         case "transfer": {
           assert.equal(call.from?.toLowerCase(), sender);
-          const reason = denied && amount !== 0n ? encodeErrorResult({
+          const reason = denied && amount !== 0n && !options.inconsistent ? encodeErrorResult({
             abi: restrictedCurrencyAbi, errorName: "TransferRestricted", args: [3, 2n, 0n, 1000n],
           }) : typeof amount === "bigint" && amount > 50n ? encodeErrorResult({
             abi: restrictedCurrencyAbi, errorName: "ERC20InsufficientBalance", args: [sender, 50n, amount],
@@ -92,7 +100,7 @@ function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolea
       return encodeFunctionResult({ abi, functionName, result });
     },
   }, { retryCount: 0 });
-  return { run: createTransferPreflight(transport, { kind: "anvil" }, deployment), calls: () => calls };
+  return { transport, run: createTransferPreflight(transport, { kind: "anvil" }, deployment), calls: () => calls };
 }
 
 function transfer(asset = "EURf", recipientRole = "approved", amountAtoms = "1") {
@@ -145,4 +153,174 @@ test("fails closed on invalid input, unauthorized chain, wrong bytecode, absent 
     assert.deepEqual(await fixture(failure).run(input, 42n), { ok: false, code: "SNAPSHOT_UNAVAILABLE" });
   }
   assert.deepEqual(await fixture({ offline: true }).run(input, 42n), { ok: false, code: "RPC_UNAVAILABLE" });
+});
+
+function serverFixture(context: { after: (callback: () => void) => void }, options: Parameters<typeof fixture>[0] = {}) {
+  const directory = mkdtempSync(join(tmpdir(), "lapllace-preflight-"));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const databasePath = join(directory, "demo.sqlite");
+  const rpc = fixture({ ...options, sepolia: true });
+  const entry = catalogEntry("test-transfer", 0);
+  const other = catalogEntry("other-transfer", 30);
+  const privateCatalog = { chainId: "11155111", instances: [entry, other] };
+  const catalog = validateRealPoolCatalog(privateCatalog);
+  const verifiedManifest = {
+    chainId: catalog.chainId,
+    manifestHash: deployment.manifestHash,
+    instances: [{ ...deployment, instanceId: entry.instanceId }],
+  };
+  const config = { databasePath, transport: rpc.transport, privateCatalog, verifiedManifest };
+  const store = openLeaseStore(databasePath);
+  try {
+    const acquire = (id: string, now?: number) => {
+      const instance = catalog.readyInstances.find((entry) => entry.instanceId === id);
+      assert.ok(instance);
+      const lease = store.acquireReal({ chainId: catalog.chainId, instance }, 60_000, now);
+      assert.ok(lease);
+      return lease.token;
+    };
+    const active = acquire(entry.instanceId, options.expired ? Date.now() - 60_000 : undefined);
+    const foreign = acquire(other.instanceId);
+    const synthetic = store.acquire(() => [{ id: "synthetic-transfer-1", scenario: "transfer" }], "transfer", 60_000);
+    assert.ok(synthetic);
+    return { config, active, foreign, synthetic: synthetic.token, calls: rpc.calls, post: createPreflightPost(config) };
+  } finally {
+    store.close();
+  }
+}
+
+function catalogEntry(instanceId: string, offset: number) {
+  const role = (value: number, groupId = hex32(11)) => ({ address: address(value + offset), groupId });
+  return {
+    instanceId,
+    status: "ready",
+    scenario: "transfer",
+    contracts: {
+      EURf: address(1 + offset), USDf: address(2 + offset),
+      eligibilityRegistry: address(3 + offset), policyRegistry: address(4 + offset),
+    },
+    controllers: { eligibilityAdministrator: address(90), policyProposer: address(91) },
+    accounts: {
+      sender: { ...role(10, hex32(10)), keyRef: `key:00000000-0000-4000-8000-${String(offset).padStart(12, "0")}` },
+      approved: role(11), "not-approved": role(12), "blocked-jurisdiction": role(13), "concentration-target": role(14),
+    },
+    expectedPolicy: { configHash: offset === 0 ? configHash : hex32(6), activationEpoch: "1" },
+  };
+}
+
+function postRequest(body: unknown, token?: string, query = "") {
+  return new Request(`http://localhost/api/preflight${query}`, {
+    method: "POST",
+    headers: token ? { cookie: `lapllace_demo=${token}` } : {},
+    body: JSON.stringify(body),
+  });
+}
+
+async function response(response: Response, status: number) {
+  assert.equal(response.status, status);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("set-cookie"), null);
+  const body = await response.json();
+  assert.match(body.requestId, /^[a-f0-9-]{36}$/);
+  if (status !== 200) assert.deepEqual(Object.keys(body).sort(), ["action", "code", "details", "message", "requestId", "retryable"]);
+  return body;
+}
+
+test("HTTP preflight binds the active real lease and preserves allowed, policy and ERC20 decisions", async (t) => {
+  const { post, active } = serverFixture(t);
+  const allowed = await response(await post(postRequest(transfer(), active)), 200);
+  const denied = await response(await post(postRequest(transfer("USDf", "not-approved"), active)), 200);
+  const balance = await response(await post(postRequest(transfer("EURf", "approved", "51"), active)), 200);
+  assert.equal(allowed.schemaVersion, "1");
+  assert.equal(allowed.chainId, "11155111");
+  assert.equal(allowed.origin, "eth_call");
+  assert.deepEqual(allowed.snapshot, denied.snapshot);
+  assert.deepEqual(allowed.policyRef, { configHash, activationEpoch: "1" });
+  assert.deepEqual(allowed.administrativeResult, { allowed: true, code: null });
+  assert.deepEqual(denied.materialResult, {
+    allowed: false, failureMask: "2", primaryReason: "RECIPIENT_NOT_APPROVED", availableAt: "0",
+    maxIncomingAtoms: "1000", reasons: ["RECIPIENT_NOT_APPROVED"],
+  });
+  assert.deepEqual(denied.administrativeResult, { allowed: false, code: "TRANSFER_RESTRICTED" });
+  assert.equal(balance.materialResult.allowed, true);
+  assert.deepEqual(balance.administrativeResult, { allowed: false, code: "BALANCE_TOO_LOW" });
+  assert.deepEqual(allowed.sender, { groupId: hex32(10), balanceAtoms: "50", groupBalanceAtoms: "50" });
+  assert.deepEqual(allowed.recipient, { groupId: hex32(11), balanceAtoms: "0", groupBalanceAtoms: "0" });
+  assert.equal(allowed.supplyAtoms, "1000");
+  assert.ok(!JSON.stringify(allowed).includes(active));
+  assert.ok(!JSON.stringify(allowed).includes(sender));
+  assert.ok(!JSON.stringify(allowed).includes(targets.EURf.address));
+});
+
+test("HTTP preflight rejects missing, expired, synthetic and unbound leases before RPC", async (t) => {
+  const { post, active, foreign, synthetic, config, calls } = serverFixture(t, { expired: true });
+  for (const token of [undefined, "x".repeat(43), active, `${active}; lapllace_demo=${foreign}`]) {
+    assert.equal((await response(await post(postRequest(transfer(), token)), 401)).code, "NOT_AUTHORIZED");
+  }
+  for (const token of [synthetic, foreign]) {
+    assert.equal((await response(await post(postRequest(transfer(), token)), 403)).code, "NOT_AUTHORIZED");
+  }
+  const other = catalogEntry(config.privateCatalog.instances[1].instanceId, 60);
+  const renamedDeployment = {
+    instanceId: other.instanceId,
+    sender: other.accounts.sender.address,
+    recipients: {
+      approved: other.accounts.approved.address, "not-approved": other.accounts["not-approved"].address,
+      "blocked-jurisdiction": other.accounts["blocked-jurisdiction"].address,
+      "concentration-target": other.accounts["concentration-target"].address,
+    },
+    targets: {
+      EURf: { address: other.contracts.EURf, codeHash }, USDf: { address: other.contracts.USDf, codeHash },
+      eligibilityRegistry: { address: other.contracts.eligibilityRegistry, codeHash },
+      policyRegistry: { address: other.contracts.policyRegistry, codeHash },
+    },
+  };
+  const swapped = createPreflightPost({
+    ...config,
+    privateCatalog: { ...config.privateCatalog, instances: [other] },
+    verifiedManifest: { ...config.verifiedManifest, instances: [renamedDeployment] },
+  });
+  assert.equal((await response(await swapped(postRequest(transfer(), foreign)), 403)).code, "NOT_AUTHORIZED");
+  assert.equal(calls(), 0);
+});
+
+test("HTTP preflight rejects overrides, unsupported actions and unverified configuration before RPC", async (t) => {
+  const { post, active, config, calls } = serverFixture(t);
+  const input = transfer();
+  for (const field of ["chainId", "contract", "url", "key", "from", "to", "blockNumber", "stateOverride"]) {
+    assert.equal((await response(await post(postRequest({ ...input, args: { ...input.args, [field]: "x" } }, active)), 400)).code,
+      "INVALID_INPUT");
+  }
+  assert.equal((await response(await post(postRequest({ ...input, chainId: "31337" }, active)), 400)).code, "INVALID_INPUT");
+  assert.equal((await response(await post(postRequest({ action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "1" } }, active)), 400)).code,
+    "INVALID_INPUT");
+  assert.equal((await response(await post(postRequest(input, active, "?blockNumber=1")), 400)).code, "INVALID_INPUT");
+  const decoded = await response(await post(new Request("http://localhost/api/preflight", { method: "POST", body: "{" })), 400);
+  assert.equal(decoded.code, "INVALID_INPUT");
+  const manifests = [
+    { ...config.verifiedManifest, instances: [] },
+    { ...config.verifiedManifest, manifestHash: hex32(0) },
+    { ...config.verifiedManifest, instances: [{ ...config.verifiedManifest.instances[0], sender: recipients.approved }] },
+  ];
+  for (const verifiedManifest of manifests) {
+    assert.equal((await response(await createPreflightPost({ ...config, verifiedManifest })(postRequest(input, active)), 503)).code,
+      "SNAPSHOT_UNAVAILABLE");
+  }
+  assert.equal((await response(await defaultPreflightPost(postRequest(input, active)), 503)).code, "SNAPSHOT_UNAVAILABLE");
+  assert.equal(calls(), 0);
+});
+
+test("HTTP preflight keeps RPC unavailable distinct from incoherent state", async (t) => {
+  for (const [options, code] of [
+    [{ offline: true }, "RPC_UNAVAILABLE"],
+    [{ wrongCode: true }, "SNAPSHOT_UNAVAILABLE"],
+    [{ wrongGroup: true }, "SNAPSHOT_UNAVAILABLE"],
+    [{ inconsistent: true }, "SNAPSHOT_UNAVAILABLE"],
+  ] as const) {
+    const { post, active } = serverFixture(t, options);
+    const body = await response(await post(postRequest(transfer("EURf", "not-approved"), active)), 503);
+    assert.equal(body.code, code);
+    assert.deepEqual(body.details, {});
+    assert.ok(!JSON.stringify(body).includes("fixture provider"));
+  }
 });
