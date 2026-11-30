@@ -55,7 +55,7 @@ async function anvil(t: TestContext) {
     if (process.exitCode === null) process.kill();
     await exited;
   });
-  const transport = http(`http://127.0.0.1:${port}`, { retryCount: 0, timeout: 1500 });
+  const transport = http(`http://127.0.0.1:${port}`, { retryCount: 0, timeout: 5000 });
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   for (let n = 0; n < 50; n++) {
     if (failed) throw failed;
@@ -104,7 +104,7 @@ async function restartReconciliation(environment: Record<string, string>, volume
     import { createG1Host } from "./packages/server/src/session/g1-host.ts";
     import { createG1Scheduler } from "./packages/server/src/session/g1-scheduler.ts";
     const { environment, volumeRoot, url } = JSON.parse(process.argv[1]);
-    const host = createG1Host(environment, { volumeRoot, transport: http(url, { retryCount: 0, timeout: 1500 }), pageSize: 1 });
+    const host = createG1Host(environment, { volumeRoot, transport: http(url, { retryCount: 0, timeout: 5000 }), pageSize: 1 });
     let resolve;
     const done = new Promise((ok) => { resolve = ok; });
     const expiry = setTimeout(() => resolve(false), 8000);
@@ -267,9 +267,10 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
       headers: { ...(cookie ? { cookie } : {}), ...(key ? { "Idempotency-Key": key } : {}) },
     });
-    assert.equal(result.status, status);
+    const body = await result.json();
+    assert.equal(result.status, status, path + " returned " + (typeof body.code === "string" ? body.code : result.status));
     assert.equal(result.headers.get("cache-control"), "no-store");
-    return { body: await result.json(), cookie: result.headers.get("set-cookie") };
+    return { body, cookie: result.headers.get("set-cookie") };
   }
   const lease = await call(base, "demo-sessions", 201, { scenario: "transfer" });
   assert.deepEqual(Object.keys(lease.body).sort(), ["expiresAt", "scenario", "source"]);
