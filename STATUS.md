@@ -9,7 +9,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
 | S02 P0 | S00 | A5 | bloqueada · [evidência parcial integrada](infra/s02-sepolia.md) em `170ba21`; signer/faucet e host pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
-| C10 P0 | S01 | A2 | correção em revisão · rejeitar prazo fora de uint64 e expor avaliação por contexto | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
+| C10 P0 | S01 | A2 | correção em execução · `ctx_805bb54e0710`; limite uint64 e avaliação por contexto | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
 | C11 P0 | C10 | A2 | TODO | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
 | B10 P0 | S01/S02 | A3 | preparo offline em execução · `ctx_e952bacf04e9`; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
