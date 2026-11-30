@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import type { DemoSessionRequest } from "@lapllace/contracts-api";
 import { openDatabase } from "../database.ts";
+import { normalizeScenarioAddress } from "./real-pool.ts";
+import type { validateRealPoolCatalog } from "./real-pool.ts";
 
 export interface ScenarioInstance {
   id: string;
@@ -12,6 +15,16 @@ export interface ScenarioInstance {
 export type ScenarioPool = (scenario: ScenarioInstance["scenario"]) => readonly ScenarioInstance[];
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+
+type RealCatalog = ReturnType<typeof validateRealPoolCatalog>;
+type VerifiedRealInstance = Readonly<{
+  chainId: RealCatalog["chainId"];
+  instance: RealCatalog["readyInstances"][number];
+}>;
+
+function requireInsert(changes: number | bigint) {
+  if (changes !== 1) throw new Error("Incomplete real lease reservation");
+}
 
 export function openLeaseStore(path: string) {
   const database = openDatabase(path);
@@ -25,6 +38,19 @@ export function openLeaseStore(path: string) {
         pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
       ) STRICT;
       CREATE INDEX IF NOT EXISTS demo_leases_instance ON demo_leases(instance_id, expires_at);
+      CREATE TABLE IF NOT EXISTS demo_real_instances (
+        chain_id TEXT NOT NULL,
+        instance_id TEXT NOT NULL,
+        PRIMARY KEY (chain_id, instance_id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS demo_real_addresses (
+        chain_id TEXT NOT NULL,
+        address TEXT NOT NULL,
+        instance_id TEXT NOT NULL,
+        is_controller INTEGER NOT NULL CHECK (is_controller IN (0, 1)),
+        PRIMARY KEY (chain_id, address),
+        FOREIGN KEY (chain_id, instance_id) REFERENCES demo_real_instances (chain_id, instance_id)
+      ) STRICT;
     `);
   } catch (error) {
     database.close();
@@ -51,6 +77,69 @@ export function openLeaseStore(path: string) {
         }
       }
       return null;
+    },
+    /**
+     * Use the same persistent lease database for all callers. B11 must verify
+     * this catalog entry against the trusted manifest and a pinned chain block
+     * before calling. A conflict returns null; storage failures throw.
+     * Once committed, the instance and its on-chain resources are consumed
+     * even after expiry or reconciliation. The caller may try another entry.
+     */
+    acquireReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now = Date.now()) {
+      const expiresAt = now + ttlMs;
+      if (chainId !== SEPOLIA_CHAIN_ID || instance.status !== "ready" ||
+          !Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 ||
+          !Number.isSafeInteger(expiresAt)) {
+        throw new Error("Invalid real lease request");
+      }
+
+      const { instanceId } = instance;
+      const exclusive = [
+        ...Object.values(instance.contracts),
+        instance.accounts.sender.address,
+        ...Object.values(instance.accounts.recipients).map((account) => account.address),
+      ].map(normalizeScenarioAddress);
+      const controllers = new Set(Object.values(instance.controllers).map(normalizeScenarioAddress));
+      if (exclusive.some((address) => controllers.has(address)) || new Set(exclusive).size !== exclusive.length) {
+        throw new Error("Overlapping real lease resources");
+      }
+
+      const token = randomBytes(32).toString("base64url");
+      const findInstance = database.prepare("SELECT 1 FROM demo_real_instances WHERE chain_id = ? AND instance_id = ?");
+      const findAddress = database.prepare("SELECT is_controller FROM demo_real_addresses WHERE chain_id = ? AND address = ?");
+      const insertInstance = database.prepare("INSERT INTO demo_real_instances (chain_id, instance_id) VALUES (?, ?)");
+      const insertAddress = database.prepare(
+        "INSERT INTO demo_real_addresses (chain_id, address, instance_id, is_controller) VALUES (?, ?, ?, ?)",
+      );
+      const insertLease = database.prepare("INSERT INTO demo_leases (token_hash, instance_id, expires_at) VALUES (?, ?, ?)");
+
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const usedInstance = findInstance.get(chainId, instanceId);
+        const usedAddress = exclusive.some((address) => findAddress.get(chainId, address));
+        const usedController = [...controllers].some((address) => findAddress.get(chainId, address)?.is_controller === 0);
+        if (usedInstance || usedAddress || usedController) {
+          database.exec("ROLLBACK");
+          return null;
+        }
+
+        requireInsert(insertInstance.run(chainId, instanceId).changes);
+        for (const address of exclusive) {
+          requireInsert(insertAddress.run(chainId, address, instanceId, 0).changes);
+        }
+        for (const address of controllers) {
+          if (!findAddress.get(chainId, address)) {
+            requireInsert(insertAddress.run(chainId, address, instanceId, 1).changes);
+          }
+        }
+        const realLeaseId = `real:${chainId}:${instanceId}`;
+        requireInsert(insertLease.run(digest(token), realLeaseId, expiresAt).changes);
+        database.exec("COMMIT");
+        return { token, expiresAt };
+      } catch (error) {
+        if (database.isTransaction) database.exec("ROLLBACK");
+        throw error;
+      }
     },
     // Reserve the lease before starting work that may broadcast. A later
     // timeout keeps this fence set until the operation is reconciled.
