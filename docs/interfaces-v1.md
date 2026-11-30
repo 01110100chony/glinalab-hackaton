@@ -29,3 +29,9 @@ Uma decisão consultada retorna HTTP 200 com `Cache-Control: no-store` e os segu
 | `sender`, `recipient`, `supplyAtoms` | Cada participante tem `{groupId, balanceAtoms, groupBalanceAtoms}` para o ativo consultado. `supplyAtoms` é a oferta fixa. Valores são strings decimais. |
 
 HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução. O endpoint de sessão ainda retorna apenas leases sintéticos nesta etapa de integração.
+
+## Manifesto de implantação G1
+
+O manifesto v1 contém `schemaVersion: "1"`, `chainId: "11155111"`, `blockNumber` em string decimal, `blockHash` e `instances`. Cada instância contém um `instanceId` único de transferência no catálogo privado e `targets` com os quatro papéis `EURf`, `USDf`, `eligibilityRegistry` e `policyRegistry`. Cada alvo tem `address` e `codeHash` em hexadecimal. `codeHash` é o Keccak-256 do runtime completo observado no bloco de seed, incluindo imutáveis e metadados.
+
+S02 verifica os recibos de deploy, os saldos e o seed antes de o operador fixar o SHA-256 dos bytes UTF-8 exatos do manifesto na configuração confiável. O contrato usa esse digest com prefixo `0x` como `manifestHash`. O manifesto descreve dados públicos da implantação. A configuração privada mantém catálogo, referências de chave e transporte. O verificador B10 só retorna `verifiedManifest` após autenticar os bytes e confirmar o vínculo do catálogo no bloco canônico, com confirmação adicional.
