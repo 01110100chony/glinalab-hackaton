@@ -1,397 +1,334 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import type { Asset, UIntDec } from "@lapllace/contracts-api";
 import { formatAtomsParts, formatBrasiliaTimestamp } from "../integration/atoms";
-import { describeFailureMask } from "../integration/errorCatalog";
-import type {
-  ExecutionResponse,
-  PreflightResponse,
-  TransferSessionState,
-} from "../integration/transferGateway";
-import { CheckCircleIcon, CloseIcon, CopyIcon } from "../ui/Icons";
-import { MonetaryAmount } from "../ui/MonetaryAmount";
-import { StatusPill } from "../ui/StatusPill";
+import type { ActivityRecord } from "../integration/transferGateway";
+import { ArrowUpRightIcon, ChevronDownIcon, CloseIcon, CopyIcon } from "../ui/Icons";
 import { useModalDialog } from "../ui/useModalDialog";
+import type { CompactRuleRow } from "./RuleVerdict";
 import styles from "./EvidenceDrawer.module.css";
 
-type DrawerTabId = "summary" | "rules" | "provenance" | "payload";
-
-const TABS: ReadonlyArray<{ id: DrawerTabId; label: string }> = [
-  { id: "summary", label: "Resumo" },
-  { id: "rules", label: "Regras e máscara" },
-  { id: "provenance", label: "Proveniência" },
-  { id: "payload", label: "Payload canônico" },
-];
+export interface EvidenceViewModel {
+  kicker: string;
+  title: string;
+  outcomeLabel: string;
+  outcomeTone: "ok" | "warn" | "danger" | "info";
+  asset: Asset;
+  amountAtoms: UIntDec;
+  senderDisplay: string;
+  recipientDisplay: string;
+  timestampDisplay: string;
+  sourceLabel: string;
+  networkLabel: string;
+  note: string;
+  explorerUrl?: string | null;
+  explorerLabel?: string;
+  rules?: ReadonlyArray<CompactRuleRow>;
+  technicalFields: ReadonlyArray<{ label: string; value: string }>;
+  rawPayload: Record<string, unknown>;
+}
 
 interface EvidenceDrawerProps {
   open: boolean;
-  session: TransferSessionState;
-  preflight: PreflightResponse | null;
-  execution: ExecutionResponse | null;
+  evidence: EvidenceViewModel | null;
   onClose: () => void;
 }
 
-export function EvidenceDrawer({
-  open,
-  session,
-  preflight,
-  execution,
-  onClose,
-}: EvidenceDrawerProps) {
-  const [activeTab, setActiveTab] = useState<DrawerTabId>("summary");
-  const [copied, setCopied] = useState(false);
-  const dialogRef = useModalDialog({ open, onClose: () => onClose() });
+export function evidenceFromActivityRecord(
+  record: ActivityRecord,
+  senderDisplay: string,
+  networkLabel: string,
+): EvidenceViewModel {
+  const isExecution = record.kind === "EXECUTION" && record.executionSnapshot;
+  const isFixture = record.mode === "development-fixture";
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex = index;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
-    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = TABS.length - 1;
-    else return;
+  const title = isExecution
+    ? record.txState === "MINED_SUCCESS"
+      ? isFixture
+        ? "Resultado da simulação."
+        : "Comprovante da transferência."
+      : record.txState === "UNKNOWN"
+        ? "Tentativa em reconciliação."
+        : "Tentativa sem liquidação."
+    : "Evidência da consulta.";
 
-    event.preventDefault();
-    const nextTab = TABS[nextIndex];
-    setActiveTab(nextTab.id);
-    document.getElementById(`evidence-tab-${nextTab.id}`)?.focus();
+  const kicker = isExecution
+    ? isFixture
+      ? "Simulação local"
+      : "Execução"
+    : "Consulta de regras";
+
+  const sourceLabel = isExecution
+    ? isFixture
+      ? "Simulação local (sem envio em rede)"
+      : record.origin === "receipt"
+        ? "Recibo confirmado em bloco"
+        : "Registro da sessão"
+    : isFixture
+      ? "Simulação local (somente leitura)"
+      : "Consulta on-chain (eth_call)";
+
+  const technicalFields: Array<{ label: string; value: string }> = [
+    { label: "Quantidade em atoms (10^-6)", value: record.amountAtoms },
+    { label: "Origem técnica", value: record.origin },
+    { label: "Época da política", value: record.preflightSnapshot.activationEpoch },
+    { label: "Hash da política", value: record.preflightSnapshot.configHash ?? "Indisponível em simulação local" },
+    { label: "Máscara de falhas (failureMask)", value: String(record.preflightSnapshot.failureMask) },
+    { label: "ID da consulta", value: record.preflightSnapshot.requestId },
+  ];
+
+  if (record.executionSnapshot) {
+    technicalFields.push(
+      { label: "ID da execução", value: record.executionSnapshot.requestId },
+      { label: "Chave de idempotência", value: record.executionSnapshot.idempotencyKey },
+      { label: "Estado da transação", value: record.executionSnapshot.txState },
+      { label: "Hash da transação", value: record.executionSnapshot.txHash ?? "Indisponível" },
+      { label: "Bloco", value: record.executionSnapshot.blockNumber ?? "Indisponível" },
+    );
+  }
+
+  return {
+    kicker,
+    title,
+    outcomeLabel: record.outcomeLabel,
+    outcomeTone: record.tone,
+    asset: record.asset,
+    amountAtoms: record.amountAtoms,
+    senderDisplay,
+    recipientDisplay: record.recipientDisplay,
+    timestampDisplay: formatBrasiliaTimestamp(record.timestampEpoch),
+    sourceLabel,
+    networkLabel: isFixture ? "Não conectada (simulação local)" : networkLabel,
+    note: isExecution
+      ? record.executionSnapshot?.explanationSource ?? record.summary
+      : isFixture
+        ? "Esta consulta valida as regras localmente e não transmite ativos."
+        : "Esta consulta foi executada em leitura e não transmite ativos.",
+    explorerUrl: record.explorerUrl,
+    explorerLabel: "Ver transação no explorador",
+    rules: record.preflightSnapshot.rules.map((r) => ({
+      id: r.id,
+      label: r.name,
+      status: r.summary,
+      passed: r.passed,
+    })),
+    technicalFields,
+    rawPayload: {
+      kind: record.kind,
+      origin: record.origin,
+      mode: record.mode,
+      txState: record.txState,
+      action: record.preflightSnapshot.actionPayload,
+      preflight: {
+        requestId: record.preflightSnapshot.requestId,
+        allowed: record.preflightSnapshot.allowed,
+        failureMask: record.preflightSnapshot.failureMask,
+        maxIncomingAtoms: record.preflightSnapshot.maxIncomingAtoms,
+        activationEpoch: record.preflightSnapshot.activationEpoch,
+        configHash: record.preflightSnapshot.configHash,
+        primaryError: record.preflightSnapshot.primaryError,
+      },
+      execution: record.executionSnapshot
+        ? {
+            requestId: record.executionSnapshot.requestId,
+            idempotencyKey: record.executionSnapshot.idempotencyKey,
+            txState: record.executionSnapshot.txState,
+            txHash: record.executionSnapshot.txHash,
+            blockNumber: record.executionSnapshot.blockNumber,
+            error: record.executionSnapshot.error,
+          }
+        : null,
+    },
   };
+}
 
-  const maskFlags = preflight ? describeFailureMask(preflight.failureMask) : [];
+export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps) {
+  const titleId = useId();
+  const [copied, setCopied] = useState(false);
 
-  const canonicalJson = preflight
-    ? JSON.stringify(
-        {
-          sessionId: session.sessionId,
-          mode: preflight.mode,
-          origin: preflight.origin,
-          demoAction: preflight.actionPayload,
-          preflightRequestId: preflight.requestId,
-          failureMask: String(preflight.failureMask),
-          primaryErrorCode: preflight.primaryError?.code ?? null,
-          policyRef: {
-            configHash: preflight.configHash,
-            activationEpoch: preflight.activationEpoch,
-          },
-          execution: execution
-            ? {
-                requestId: execution.requestId,
-                idempotencyKey: execution.idempotencyKey,
-                txState: execution.txState,
-                txHash: execution.txHash,
-                blockNumber: execution.blockNumber,
-                explorerUrl: execution.explorerUrl,
-              }
-            : null,
-        },
-        null,
-        2,
-      )
-    : "";
+  const handleClose = useCallback(() => {
+    setCopied(false);
+    onClose();
+  }, [onClose]);
 
-  const handleCopyJson = async () => {
-    if (!canonicalJson) return;
+  const dialogRef = useModalDialog({ open: open && evidence !== null, onClose: handleClose });
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const jsonPayload = evidence ? JSON.stringify(evidence.rawPayload, null, 2) : "";
+
+  async function handleCopy() {
+    if (!jsonPayload) return;
     try {
-      await navigator.clipboard?.writeText(canonicalJson);
+      await navigator.clipboard.writeText(jsonPayload);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
-  };
+  }
+
+  const parts = evidence ? formatAtomsParts(evidence.amountAtoms) : null;
+  const outcomeClass =
+    evidence?.outcomeTone === "ok"
+      ? styles.outcomeOk
+      : evidence?.outcomeTone === "danger"
+        ? styles.outcomeDanger
+        : evidence?.outcomeTone === "warn"
+          ? styles.outcomeWarn
+          : "";
 
   return (
     <dialog
       ref={dialogRef}
+      className={styles.dialog}
+      aria-labelledby={titleId}
       data-testid="evidence-drawer"
-      className={styles.drawer}
-      aria-labelledby="evidence-drawer-title"
     >
-      <div className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Auditoria técnica e proveniência</p>
-          <h1 id="evidence-drawer-title" className={styles.title}>
-            Evidências da operação
-          </h1>
-        </div>
-        <button
-          type="button"
-          autoFocus
-          className={styles.closeButton}
-          aria-label="Fechar painel de evidências"
-          onClick={onClose}
-        >
-          <CloseIcon size={18} />
-        </button>
-      </div>
-
-      {preflight ? (
-        <div className={styles.heroBand}>
-          <div className={styles.heroAmount}>
-            <MonetaryAmount
-              atoms={preflight.actionPayload.args.amountAtoms}
-              asset={preflight.actionPayload.args.asset}
-              emphasize
-            />
-            <code className={`${styles.atomsChip} tabular-nums`}>
-              {preflight.actionPayload.args.amountAtoms} atoms
-            </code>
-          </div>
-          <div className={styles.statusRow}>
-            <StatusPill
-              tone={preflight.allowed ? "ok" : "danger"}
-              label={preflight.allowed ? "Pré-verificação permitida" : "Pré-verificação bloqueada"}
-              compact
-            />
-            {execution ? (
-              <StatusPill
-                tone={
-                  execution.txState === "MINED_SUCCESS"
-                    ? "ok"
-                    : execution.txState === "UNKNOWN"
-                      ? "warn"
-                      : "danger"
-                }
-                label={execution.txState}
-                compact
-              />
-            ) : (
-              <StatusPill tone="neutral" label="Somente consulta" compact />
-            )}
-          </div>
-        </div>
-      ) : null}
-
-      <div className={styles.tabList} role="tablist" aria-label="Seções da evidência">
-        {TABS.map((tab, index) => {
-          const selected = activeTab === tab.id;
-          return (
+      {evidence && parts ? (
+        <>
+          <div className={styles.header}>
+            <div>
+              <p className={styles.kicker}>{evidence.kicker}</p>
+              <h2 id={titleId} className={styles.title}>
+                {evidence.title}
+              </h2>
+            </div>
             <button
-              key={tab.id}
-              id={`evidence-tab-${tab.id}`}
               type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`evidence-panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              className={`${styles.tabButton} ${selected ? styles.tabActive : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              className={styles.closeBtn}
+              onClick={() => dialogRef.current?.close("close")}
+              aria-label="Fechar painel de evidência"
+              data-testid="close-evidence-btn"
             >
-              {tab.label}
+              <CloseIcon size={16} />
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      <div className={styles.content}>
-        {!preflight ? (
-          <p className={styles.empty}>
-            Nenhuma pré-verificação ou execução selecionada para inspeção.
-          </p>
-        ) : (
-          <>
-            <div
-              id="evidence-panel-summary"
-              role="tabpanel"
-              aria-labelledby="evidence-tab-summary"
-              hidden={activeTab !== "summary"}
-              className={styles.panelSection}
-            >
-              <dl className={styles.auditTable}>
-                <div>
-                  <dt>Identificador da sessão</dt>
-                  <dd className="tabular-nums">
-                    <code>{session.sessionId}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Identificador da consulta</dt>
-                  <dd className="tabular-nums">
-                    <code>{preflight.requestId}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Destinatário e grupo</dt>
-                  <dd>
-                    <code>{preflight.actionPayload.args.recipientRole}</code> ·{" "}
-                    {preflight.concentration.recipientGroupId}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Política e epoch ativo</dt>
-                  <dd className="tabular-nums">
-                    {preflight.policyLabel} (epoch {preflight.activationEpoch})
-                  </dd>
-                </div>
-                <div>
-                  <dt>Epochs de origem (grupo / carteira)</dt>
-                  <dd className="tabular-nums">
-                    {session.participant.groupEpoch} / {session.participant.walletEpoch}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Horário da consulta</dt>
-                  <dd className="tabular-nums">
-                    {formatBrasiliaTimestamp(preflight.evaluatedAtEpoch)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Chave de idempotência</dt>
-                  <dd className="tabular-nums">
-                    <code>{execution?.idempotencyKey ?? "Não gerada (somente consulta)"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Resultado da execução</dt>
-                  <dd>
-                    {execution
-                      ? `${execution.txState} — ${execution.explanationSource}`
-                      : "Nenhuma execução submetida nesta tentativa."}
-                  </dd>
-                </div>
-              </dl>
+          <div className={styles.body}>
+            <div className={styles.amountHero}>
+              <div className={`${styles.amountDisplay} tabular-nums`}>
+                {parts.compact}
+                <span className={styles.amountUnit}>{evidence.asset}</span>
+              </div>
+              <p className={`${styles.exactLine} tabular-nums`}>
+                Valor exato: {parts.full} {evidence.asset}
+              </p>
             </div>
 
-            <div
-              id="evidence-panel-rules"
-              role="tabpanel"
-              aria-labelledby="evidence-tab-rules"
-              hidden={activeTab !== "rules"}
-              className={styles.panelSection}
-            >
-              <dl className={styles.auditTable}>
-                <div>
-                  <dt>failureMask (uint256)</dt>
-                  <dd className="tabular-nums">
-                    <code>{String(preflight.failureMask)}</code> (0x
-                    {preflight.failureMask.toString(16)})
-                  </dd>
-                </div>
-                <div>
-                  <dt>Código principal</dt>
+            <dl className={styles.definitionList}>
+              <div className={styles.defRow}>
+                <dt>De</dt>
+                <dd>{evidence.senderDisplay}</dd>
+              </div>
+              <div className={styles.defRow}>
+                <dt>Para</dt>
+                <dd>{evidence.recipientDisplay}</dd>
+              </div>
+              <div className={styles.defRow}>
+                <dt>Resultado</dt>
+                <dd className={outcomeClass}>{evidence.outcomeLabel}</dd>
+              </div>
+              <div className={styles.defRow}>
+                <dt>Horário</dt>
+                <dd className="tabular-nums">{evidence.timestampDisplay}</dd>
+              </div>
+              <div className={styles.defRow}>
+                <dt>Fonte</dt>
+                <dd>{evidence.sourceLabel}</dd>
+              </div>
+              <div className={styles.defRow}>
+                <dt>Rede</dt>
+                <dd>{evidence.networkLabel}</dd>
+              </div>
+              {evidence.explorerUrl ? (
+                <div className={styles.defRow}>
+                  <dt>Explorador</dt>
                   <dd>
-                    <code>{preflight.primaryError?.code ?? "NONE"}</code>
+                    <a
+                      href={evidence.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={styles.explorerLink}
+                    >
+                      <span>{evidence.explorerLabel ?? "Ver na Sepolia"}</span>
+                      <ArrowUpRightIcon size={13} />
+                    </a>
                   </dd>
                 </div>
-                <div>
-                  <dt>Máximo adicional (maxIncomingAtoms)</dt>
-                  <dd className="tabular-nums">
-                    {formatAtomsParts(preflight.maxIncomingAtoms).full}{" "}
-                    {preflight.actionPayload.args.asset} (<code>{preflight.maxIncomingAtoms}</code> atoms)
-                  </dd>
-                </div>
-                <div>
-                  <dt>Liberação de carência (availableAt)</dt>
-                  <dd className="tabular-nums">
-                    {preflight.availableAtEpoch
-                      ? `${formatBrasiliaTimestamp(preflight.availableAtEpoch)} (${preflight.availableAtEpoch})`
-                      : "Não aplicável"}
-                  </dd>
-                </div>
-              </dl>
+              ) : null}
+            </dl>
 
-              <div className={styles.subBlock}>
-                <h2 className={styles.subTitle}>Flags de regra avaliadas</h2>
-                {maskFlags.length === 0 ? (
-                  <p className={styles.mutedText}>
-                    Nenhum bit de falha ativo na máscara (failureMask = 0).
-                  </p>
-                ) : (
-                  <ul className={styles.flagList}>
-                    {maskFlags.map((flag) => (
-                      <li key={flag.key}>
-                        <code>{flag.key}</code> — {flag.label}
+            {evidence.rules && evidence.rules.length > 0 ? (
+              <details className={styles.disclosure}>
+                <summary className={styles.disclosureSummary}>
+                  <span>Regras avaliadas</span>
+                  <ChevronDownIcon size={15} className={styles.chevron} />
+                </summary>
+                <div className={styles.disclosureBody}>
+                  <ul className={styles.ruleList}>
+                    {evidence.rules.map((rule) => (
+                      <li key={rule.id} className={styles.ruleItem}>
+                        <span className={styles.ruleItemLabel}>{rule.label}</span>
+                        <span className={rule.passed ? styles.outcomeOk : styles.outcomeDanger}>
+                          {rule.status}
+                        </span>
                       </li>
                     ))}
                   </ul>
-                )}
-              </div>
-            </div>
+                </div>
+              </details>
+            ) : null}
 
-            <div
-              id="evidence-panel-provenance"
-              role="tabpanel"
-              aria-labelledby="evidence-tab-provenance"
-              hidden={activeTab !== "provenance"}
-              className={styles.panelSection}
-            >
-              <p className={styles.honestyCallout}>
-                <strong>Proveniência transparente:</strong> esta instância opera em modo de simulação local. Nenhum hash de transação, bloco de execução ou link de explorador é fabricado sem recibo real confirmado na rede.
-              </p>
+            <details className={styles.disclosure} open>
+              <summary className={styles.disclosureSummary}>
+                <span>Detalhes técnicos</span>
+                <ChevronDownIcon size={15} className={styles.chevron} />
+              </summary>
+              <div className={styles.disclosureBody}>
+                <dl className={styles.techGrid}>
+                  {evidence.technicalFields.map((field) => (
+                    <div key={field.label} className={styles.techItem}>
+                      <dt>{field.label}</dt>
+                      <dd>{field.value}</dd>
+                    </div>
+                  ))}
+                </dl>
 
-              <dl className={styles.auditTable}>
-                <div>
-                  <dt>Modo e origem</dt>
-                  <dd>
-                    <code>{preflight.mode}</code> · origin: <code>{preflight.origin}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Rede configurada</dt>
-                  <dd className="tabular-nums">
-                    {session.networkLabel} · chainId {session.chainId}
-                  </dd>
-                </div>
-                <div>
-                  <dt>configHash da política</dt>
-                  <dd>
-                    <code>{preflight.configHash ?? "null (sem contrato implantado nesta visualização)"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>txHash observado</dt>
-                  <dd>
-                    <code>{execution?.txHash ?? "null (sem envio em testnet neste modo)"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Bloco observado</dt>
-                  <dd>
-                    <code>{execution?.blockNumber ?? "null (aguarda confirmação em rede)"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Explorador público</dt>
-                  <dd>
-                    {execution?.explorerUrl ? (
-                      <a href={execution.explorerUrl} target="_blank" rel="noreferrer">
-                        Abrir recibo no explorador
-                      </a>
-                    ) : (
-                      "Indisponível em modo de simulação local"
-                    )}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div
-              id="evidence-panel-payload"
-              role="tabpanel"
-              aria-labelledby="evidence-tab-payload"
-              hidden={activeTab !== "payload"}
-              className={styles.panelSection}
-            >
-              <div className={styles.payloadTop}>
-                <p className={styles.mutedText}>
-                  Estrutura canônica validada por <code>isDemoAction</code>.
-                </p>
                 <button
                   type="button"
-                  className={styles.copyButton}
-                  onClick={() => {
-                    void handleCopyJson();
-                  }}
+                  className={styles.copyBtn}
+                  onClick={handleCopy}
+                  data-testid="copy-evidence-json-btn"
                 >
-                  {copied ? <CheckCircleIcon size={14} /> : <CopyIcon size={14} />}
-                  <span>{copied ? "Copiado" : "Copiar JSON"}</span>
+                  <CopyIcon size={14} />
+                  <span>{copied ? "JSON copiado" : "Copiar JSON técnico"}</span>
                 </button>
+
+                <pre className={styles.jsonBlock}>
+                  <code>{jsonPayload}</code>
+                </pre>
               </div>
-              <pre className={styles.codeBlock}>{canonicalJson}</pre>
-            </div>
-          </>
-        )}
-      </div>
+            </details>
+
+            <p className={styles.note}>{evidence.note}</p>
+          </div>
+
+          <div className={styles.footer}>
+            <button
+              type="button"
+              className={styles.doneBtn}
+              onClick={() => dialogRef.current?.close("done")}
+            >
+              Fechar
+            </button>
+          </div>
+        </>
+      ) : null}
     </dialog>
   );
 }

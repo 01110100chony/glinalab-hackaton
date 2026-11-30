@@ -1,302 +1,246 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ASSETS, type Asset, type RecipientRole } from "@lapllace/contracts-api";
-import { formatAtomsParts, parseDecimalToAtoms } from "../integration/atoms";
+import type { FormEvent, RefObject } from "react";
+import type { Asset, RecipientRole, UIntDec } from "@lapllace/contracts-api";
+import { formatAtomsParts } from "../integration/atoms";
 import type { FixtureCondition, RecipientOption } from "../integration/transferGateway";
-import { ChevronDownIcon } from "../ui/Icons";
+import { ArrowRightIcon, ChevronDownIcon, LockIcon, SlidersIcon } from "../ui/Icons";
 import styles from "./TransferForm.module.css";
-
-export interface DemoPreset {
-  id: string;
-  label: string;
-  description: string;
-  asset: Asset;
-  recipientRole: RecipientRole;
-  amountText: string;
-  condition: FixtureCondition;
-}
-
-export const DEMO_PRESETS: ReadonlyArray<DemoPreset> = [
-  {
-    id: "preset-allowed",
-    label: "Permitida (30 EURf)",
-    description: "Bruno · Jurisdição B · dentro do teto",
-    asset: "EURf",
-    recipientRole: "approved",
-    amountText: "30",
-    condition: "normal",
-  },
-  {
-    id: "preset-not-approved",
-    label: "Não aprovado",
-    description: "Carla · sem aprovação cadastral",
-    asset: "EURf",
-    recipientRole: "not-approved",
-    amountText: "30",
-    condition: "normal",
-  },
-  {
-    id: "preset-jurisdiction",
-    label: "Jurisdição C",
-    description: "Diego · rota A → C bloqueada",
-    asset: "EURf",
-    recipientRole: "blocked-jurisdiction",
-    amountText: "30",
-    condition: "normal",
-  },
-  {
-    id: "preset-concentration",
-    label: "Concentração (>25%)",
-    description: "Érica · 230 + 30 = 26,00%",
-    asset: "EURf",
-    recipientRole: "concentration-target",
-    amountText: "30",
-    condition: "normal",
-  },
-];
-
-const CONDITION_OPTIONS: ReadonlyArray<{ value: FixtureCondition; label: string; help: string }> = [
-  { value: "normal", label: "Operação padrão", help: "Avalia as quatro regras sobre o cenário base." },
-  { value: "lockup-active", label: "Carência mínima ativa", help: "Simula envio antes do prazo de 7 dias." },
-  { value: "eligibility-revoked", label: "Habilitação expirada", help: "Simula expiração cadastral do remetente." },
-  { value: "policy-changed", label: "Política alterada após consulta", help: "Dispara proteção contra versão obsoleta." },
-  { value: "tx-timeout-unknown", label: "Timeout após envio", help: "Pré-verificação passa; envio retorna confirmação incerta." },
-  { value: "tx-reverted", label: "Reversão na validação final", help: "Pré-verificação passa; execução reverte sem alterar saldos." },
-  { value: "rpc-unavailable", label: "Serviço de consulta indisponível", help: "Simula indisponibilidade sem confirmar operações." },
-];
 
 interface TransferFormProps {
   asset: Asset;
   recipientRole: RecipientRole;
   amountText: string;
+  amountError: string | null;
+  availableBalanceAtoms: UIntDec;
   condition: FixtureCondition;
   recipients: RecipientOption[];
-  availableBalanceAtoms: string;
   isBusy: boolean;
-  isPreflightStale: boolean;
-  preflightAllowed: boolean | null;
+  canReviewDirectly: boolean;
+  hasActiveUnknown: boolean;
+  amountInputRef?: RefObject<HTMLInputElement | null>;
   onChangeAsset: (asset: Asset) => void;
   onChangeRecipient: (role: RecipientRole) => void;
-  onChangeAmountText: (value: string) => void;
+  onChangeAmount: (value: string) => void;
   onChangeCondition: (condition: FixtureCondition) => void;
-  onRunPreflight: () => void;
-  onRequestReview: () => void;
+  onPrimarySubmit: () => void;
+  onConsultOnly: () => void;
+  assemblyTarget?: string;
+}
+
+const CONDITION_OPTIONS: ReadonlyArray<{ value: FixtureCondition; label: string }> = [
+  { value: "normal", label: "Fluxo padrão (regras vigentes)" },
+  { value: "lockup-active", label: "Carência mínima ativa (7 dias)" },
+  { value: "eligibility-revoked", label: "Habilitação do remetente expirada" },
+  { value: "policy-changed", label: "Política atualizada durante a consulta" },
+  { value: "rpc-unavailable", label: "Serviço de consulta indisponível" },
+  { value: "tx-timeout-unknown", label: "Tempo limite após envio (pendente)" },
+  { value: "tx-reverted", label: "Reversão na validação final" },
+];
+
+function getInitials(displayName: string): string {
+  const firstWord = displayName.split("·")[0]?.trim() ?? displayName;
+  const cleaned = firstWord.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  return cleaned.slice(0, 2).toUpperCase() || "PA";
+}
+
+function formatRecipientOptionLabel(recipient: RecipientOption): string {
+  const name = recipient.displayName.split("·")[0]?.trim() ?? recipient.displayName;
+  if (!recipient.approved) return `${name} · sem aprovação`;
+  if (recipient.role === "blocked-jurisdiction") return `${name} · ${recipient.jurisdictionLabel}`;
+  if (recipient.role === "concentration-target") return `${name} · grupo próximo do limite`;
+  return `${name} · participante habilitado`;
 }
 
 export function TransferForm({
   asset,
   recipientRole,
   amountText,
+  amountError,
+  availableBalanceAtoms,
   condition,
   recipients,
-  availableBalanceAtoms,
   isBusy,
-  isPreflightStale,
-  preflightAllowed,
+  canReviewDirectly,
+  hasActiveUnknown,
+  amountInputRef,
   onChangeAsset,
   onChangeRecipient,
-  onChangeAmountText,
+  onChangeAmount,
   onChangeCondition,
-  onRunPreflight,
-  onRequestReview,
+  onPrimarySubmit,
+  onConsultOnly,
+  assemblyTarget,
 }: TransferFormProps) {
-  const [amountTouched, setAmountTouched] = useState(false);
-  const [harnessOpen, setHarnessOpen] = useState(false);
+  const selectedRecipient =
+    recipients.find((item) => item.role === recipientRole) ?? recipients[0];
+  const balanceParts = formatAtomsParts(availableBalanceAtoms);
+  const initials = getInitials(selectedRecipient.displayName);
+  const recipientWarning =
+    !selectedRecipient.approved || selectedRecipient.role === "blocked-jurisdiction";
 
-  const parsed = parseDecimalToAtoms(amountText);
-  const showAmountError = amountTouched && !parsed.ok;
-  const selectedRecipient = recipients.find((r) => r.role === recipientRole) ?? recipients[0];
-  const selectedCondition = CONDITION_OPTIONS.find((c) => c.value === condition) ?? CONDITION_OPTIONS[0];
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setAmountTouched(true);
-    if (!parsed.ok) {
-      document.getElementById("transfer-amount")?.focus();
-      return;
-    }
-    onRunPreflight();
-  };
-
-  const handleReviewClick = () => {
-    setAmountTouched(true);
-    if (!parsed.ok) {
-      document.getElementById("transfer-amount")?.focus();
-      return;
-    }
-    onRequestReview();
-  };
+    onPrimarySubmit();
+  }
 
   return (
-    <section aria-labelledby="transfer-form-heading" className={styles.section}>
-      <div className={styles.sectionHeader}>
-        <h2 id="transfer-form-heading" className={styles.sectionTitle}>
-          Nova transferência
-        </h2>
-        <span className={`${styles.availableTag} tabular-nums`}>
-          Disponível: {formatAtomsParts(availableBalanceAtoms).full} {asset}
+    <form
+      className={styles.composer}
+      onSubmit={handleSubmit}
+      noValidate
+      aria-label="Composição da transferência"
+      data-assembly-target={assemblyTarget}
+    >
+      <div className={styles.topRow}>
+        <label htmlFor="transfer-amount-input" className={styles.fieldLabel}>
+          Quanto deseja enviar?
+        </label>
+
+        <div className={styles.assetToggle} role="group" aria-label="Ativo fictício">
+          {(["EURf", "USDf"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`${styles.assetBtn} ${asset === option ? styles.assetBtnActive : ""}`}
+              aria-pressed={asset === option}
+              disabled={isBusy || hasActiveUnknown}
+              onClick={() => onChangeAsset(option)}
+              data-testid={`asset-${option}`}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.amountWrap}>
+        <input
+          ref={amountInputRef}
+          id="transfer-amount-input"
+          name="amount"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={amountText}
+          disabled={isBusy || hasActiveUnknown}
+          onChange={(event) => onChangeAmount(event.target.value)}
+          placeholder="0,00"
+          className={`${styles.amountInput} ${amountError ? styles.amountInputError : ""} tabular-nums`}
+          aria-invalid={amountError ? "true" : "false"}
+          aria-describedby={amountError ? "transfer-amount-error" : "transfer-amount-help"}
+          data-testid="amount-input"
+        />
+        <span className={styles.amountSuffix} aria-hidden="true">
+          {asset}
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className={styles.form}>
-        <fieldset className={styles.assetFieldset}>
-          <legend className={styles.fieldLabel}>Ativo</legend>
-          <div className={styles.segmentedControl}>
-            {ASSETS.map((item) => (
-              <label key={item} className={styles.segmentOption}>
-                <input
-                  type="radio"
-                  name="transfer-asset"
-                  value={item}
-                  checked={asset === item}
-                  onChange={() => onChangeAsset(item)}
-                  className={styles.nativeRadio}
-                />
-                <span>{item}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      {amountError ? (
+        <p id="transfer-amount-error" role="alert" className={styles.errorLine}>
+          {amountError}
+        </p>
+      ) : (
+        <p id="transfer-amount-help" className={`${styles.helperLine} tabular-nums`}>
+          Disponível nesta simulação: {balanceParts.compact} {asset}
+        </p>
+      )}
 
-        <div className={styles.fieldGroup}>
-          <label htmlFor="transfer-recipient" className={styles.fieldLabel}>
-            Destinatário
-          </label>
-          <span id="recipient-hint" className={styles.fieldHint}>
-            {selectedRecipient.scenarioNote}
+      <div className={styles.recipientBlock}>
+        <label htmlFor="recipient-select" className={styles.fieldLabel}>
+          Destinatário
+        </label>
+
+        <div className={styles.recipientRow}>
+          <span
+            className={`${styles.avatar} ${recipientWarning ? styles.avatarWarn : ""}`}
+            aria-hidden="true"
+          >
+            {initials}
           </span>
           <select
-            id="transfer-recipient"
-            aria-describedby="recipient-hint"
+            id="recipient-select"
+            name="recipientRole"
+            className={styles.recipientSelect}
             value={recipientRole}
+            disabled={isBusy || hasActiveUnknown}
             onChange={(event) => onChangeRecipient(event.target.value as RecipientRole)}
-            className={styles.select}
+            data-testid="recipient-select"
           >
-            {recipients.map((rec) => (
-              <option key={rec.role} value={rec.role}>
-                {rec.displayName} · {rec.groupId} · {rec.jurisdictionLabel}
+            {recipients.map((option) => (
+              <option key={option.role} value={option.role}>
+                {formatRecipientOptionLabel(option)}
               </option>
             ))}
           </select>
         </div>
 
-        <div className={styles.fieldGroup}>
-          <div className={styles.labelRow}>
-            <label htmlFor="transfer-amount" className={styles.fieldLabel}>
-              Quantidade ({asset})
-            </label>
-            <div className={styles.chipsRow} role="group" aria-label="Valores sugeridos">
-              {["10", "20", "30", "50"].map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`${styles.quickChip} ${amountText.trim() === val ? styles.quickChipActive : ""}`}
-                  onClick={() => {
-                    setAmountTouched(true);
-                    onChangeAmountText(val);
-                  }}
-                >
-                  {val}
-                </button>
-              ))}
-            </div>
-          </div>
+        <p className={styles.recipientDetail} data-testid="recipient-detail">
+          Grupo {selectedRecipient.groupId} · {selectedRecipient.jurisdictionLabel}
+        </p>
+      </div>
 
-          <span id="amount-hint" className={styles.fieldHint}>
-            Informe um valor positivo (até 6 casas decimais).
-          </span>
+      <div className={styles.actionsBlock}>
+        <button
+          type="submit"
+          className={styles.primaryBtn}
+          disabled={isBusy || hasActiveUnknown || Boolean(amountError)}
+          data-testid="review-transfer-btn"
+        >
+          <span>{canReviewDirectly ? "Revisar transferência" : "Consultar e revisar"}</span>
+          <ArrowRightIcon size={16} />
+        </button>
 
-          <div className={styles.amountInputRow}>
-            <input
-              id="transfer-amount"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              value={amountText}
-              aria-invalid={showAmountError ? "true" : "false"}
-              aria-describedby={showAmountError ? "amount-hint amount-error-msg" : "amount-hint"}
-              onBlur={() => setAmountTouched(true)}
-              onChange={(event) => {
-                if (!amountTouched) setAmountTouched(true);
-                onChangeAmountText(event.target.value);
-              }}
-              className={`${styles.input} tabular-nums ${showAmountError ? styles.inputInvalid : ""}`}
-            />
-            <span className={styles.inputSuffix}>{asset}</span>
-          </div>
+        <div className={styles.secondaryRow}>
+          <p className={styles.stepNote}>
+            <LockIcon size={13} />
+            <span>O envio exige uma confirmação separada.</span>
+          </p>
 
-          <p
-            id="amount-error-msg"
-            className={showAmountError ? styles.errorText : styles.errorHidden}
+          <button
+            type="button"
+            className={styles.textActionBtn}
+            disabled={isBusy || hasActiveUnknown || Boolean(amountError)}
+            onClick={onConsultOnly}
+            data-testid="preflight-submit-btn"
           >
-            {parsed.ok ? "" : parsed.reason}
+            Consultar regras
+          </button>
+        </div>
+      </div>
+
+      <details className={styles.edgeDisclosure} data-testid="edge-simulator-disclosure">
+        <summary className={styles.edgeSummary}>
+          <span className={styles.edgeSummaryLeft}>
+            <SlidersIcon size={14} />
+            <span>Simular condições de borda</span>
+            {condition !== "normal" ? <span className={styles.edgeActiveDot} aria-hidden="true" /> : null}
+          </span>
+          <ChevronDownIcon size={14} className={styles.chevron} />
+        </summary>
+        <div className={styles.edgeBody}>
+          <label htmlFor="condition-select" className="visually-hidden">
+            Condição de simulação local
+          </label>
+          <select
+            id="condition-select"
+            className={styles.edgeSelect}
+            value={condition}
+            disabled={isBusy || hasActiveUnknown}
+            onChange={(event) => onChangeCondition(event.target.value as FixtureCondition)}
+            data-testid="condition-select"
+          >
+            {CONDITION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className={styles.edgeHint}>
+            Altera apenas a simulação local para testar bloqueios, carência, reconciliação e reversão.
           </p>
         </div>
-
-        <div className={styles.actionsRow}>
-          <button
-            type="button"
-            disabled={isBusy}
-            className={styles.primaryAction}
-            onClick={handleReviewClick}
-          >
-            {isPreflightStale || preflightAllowed === null
-              ? "Verificar e revisar envio"
-              : preflightAllowed
-                ? "Revisar e transferir"
-                : "Reavaliar operação"}
-          </button>
-          <button
-            type="submit"
-            disabled={isBusy}
-            className={styles.secondaryAction}
-          >
-            {isBusy ? "Verificando..." : "Pré-verificar regras"}
-          </button>
-        </div>
-
-        <div className={styles.harnessBox}>
-          <button
-            type="button"
-            className={styles.harnessToggle}
-            aria-expanded={harnessOpen}
-            aria-controls="harness-panel"
-            onClick={() => setHarnessOpen((prev) => !prev)}
-          >
-            <span>Simulador de borda e falhas ({selectedCondition.label})</span>
-            <ChevronDownIcon
-              size={15}
-              className={harnessOpen ? styles.chevronOpen : styles.chevron}
-            />
-          </button>
-
-          {harnessOpen ? (
-            <div id="harness-panel" className={styles.harnessContent}>
-              <label htmlFor="fixture-condition" className={styles.fieldLabel}>
-                Condição simulada
-              </label>
-              <span id="condition-hint" className={styles.fieldHint}>
-                {selectedCondition.help}
-              </span>
-              <select
-                id="fixture-condition"
-                aria-describedby="condition-hint"
-                value={condition}
-                onChange={(event) => onChangeCondition(event.target.value as FixtureCondition)}
-                className={styles.select}
-              >
-                {CONDITION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-        </div>
-      </form>
-    </section>
+      </details>
+    </form>
   );
 }

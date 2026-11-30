@@ -99,6 +99,7 @@
     color: var(--text-primary);
     text-align: start;
     overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1,
@@ -107,7 +108,7 @@
   h4 {
     font-family: var(--font-display-stack);
     color: var(--text-primary);
-    line-height: 1.2;
+    line-height: 1.18;
     text-wrap: balance;
   }
 
@@ -115,20 +116,25 @@
     text-wrap: pretty;
   }
 
+  a {
+    color: var(--accent-text);
+    text-underline-offset: 3px;
+  }
+
   :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 3px solid var(--focus-ring);
-    outline-offset: 2px;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
   }
 
   dialog:modal {
     overscroll-behavior: contain;
     color: var(--text-primary);
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-control);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-elevated);
     padding: 0;
-    max-inline-size: min(40rem, calc(100vi - 2rem));
+    max-inline-size: min(38rem, calc(100vi - 2rem));
     max-block-size: calc(100dvb - 2rem);
     margin: auto;
   }
@@ -137,6 +143,17 @@
     background-color: var(--backdrop-scrim);
     overflow: hidden;
     overscroll-behavior: contain;
+  }
+
+  /* Native disclosure progressive reveal */
+  details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  details:not([open])::details-content {
+    block-size: 0;
   }
 
   :root[data-theme-switching] *,
@@ -152,6 +169,11 @@
         border-color var(--transition-fast),
         color var(--transition-fast);
     }
+
+    details::details-content {
+      transition: block-size 200ms ease, content-visibility 200ms ease, display 200ms ease;
+      transition-behavior: allow-discrete;
+    }
   }
 }
 
@@ -165,7 +187,7 @@
     background-color: var(--accent-primary);
     color: var(--accent-on-primary);
     font-weight: 600;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-btn);
     text-decoration: none;
   }
 
@@ -186,35 +208,11 @@
   }
 
   .tabular-nums {
-    font-family: var(--font-mono-stack);
     font-variant-numeric: tabular-nums;
   }
-}
 
-@layer components {
-  .prepShell {
-    min-block-size: 100dvh;
-    display: grid;
-    place-items: center;
-    padding: var(--space-8);
-    background-color: var(--bg-canvas);
-  }
-
-  .prepCard {
-    max-inline-size: 34rem;
-    padding: var(--space-8);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-surface);
-  }
-
-  .prepTitle {
-    font-size: var(--text-xl);
-    margin-block-end: var(--space-3);
-  }
-
-  .prepLead {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
+  .mono-tech {
+    font-family: var(--font-mono-stack);
+    font-variant-numeric: tabular-nums;
   }
 }

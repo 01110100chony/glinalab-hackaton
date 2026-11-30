@@ -1,0 +1,233 @@
+"use client";
+
+import type { ReactNode } from "react";
+import {
+  AlertTriangleIcon,
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  FileSearchIcon,
+  InfoIcon,
+  RotateCcwIcon,
+  XCircleIcon,
+} from "../ui/Icons";
+import { ConcentrationIndicator, type ConcentrationMeterProps } from "./ConcentrationIndicator";
+import styles from "./RuleVerdict.module.css";
+
+export type VerdictKind =
+  | "idle"
+  | "checking"
+  | "allowed"
+  | "blocked"
+  | "stale"
+  | "unavailable"
+  | "pending"
+  | "confirmed"
+  | "reverted";
+
+export interface CompactRuleRow {
+  id: string;
+  label: string;
+  status: string;
+  passed: boolean;
+}
+
+interface RuleVerdictProps {
+  kind: VerdictKind;
+  headingLeft?: string;
+  headingRight: string;
+  title: string;
+  description: string;
+  statusMeta?: string;
+  asStatusRegion?: boolean;
+  correction?: {
+    label: string;
+    onClick: () => void;
+    tone?: "danger" | "warn";
+  } | null;
+  primaryAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    testId?: string;
+  } | null;
+  secondaryLink?: {
+    label: string;
+    href: string;
+  } | null;
+  concentration?: ConcentrationMeterProps | null;
+  rules?: ReadonlyArray<CompactRuleRow>;
+  rulesSummaryLabel?: string;
+  onOpenEvidence?: () => void;
+  evidenceDisabled?: boolean;
+  evidenceLabel?: string;
+  extraFooter?: ReactNode;
+  assemblyTarget?: string;
+}
+
+export function RuleVerdict({
+  kind,
+  headingLeft = "Verificação de regras",
+  headingRight,
+  title,
+  description,
+  statusMeta,
+  asStatusRegion = false,
+  correction,
+  primaryAction,
+  secondaryLink,
+  concentration,
+  rules,
+  rulesSummaryLabel = "Ver as quatro regras",
+  onOpenEvidence,
+  evidenceDisabled = false,
+  evidenceLabel = "Ver evidência da consulta",
+  extraFooter,
+  assemblyTarget,
+}: RuleVerdictProps) {
+  const isDanger = kind === "blocked" || kind === "reverted";
+  const isWarn = kind === "stale" || kind === "unavailable" || kind === "pending";
+  const isNeutral = kind === "idle" || kind === "checking";
+
+  const iconClass = isDanger
+    ? styles.iconDanger
+    : isWarn
+      ? styles.iconWarn
+      : isNeutral
+        ? styles.iconNeutral
+        : styles.iconCircle;
+
+  const titleClass = isDanger
+    ? `${styles.title} ${styles.titleDanger}`
+    : isWarn
+      ? `${styles.title} ${styles.titleWarn}`
+      : styles.title;
+
+  const renderIcon = () => {
+    if (kind === "allowed" || kind === "confirmed") return <CheckIcon size={18} />;
+    if (kind === "blocked" || kind === "reverted") return <XCircleIcon size={18} />;
+    if (kind === "stale" || kind === "checking") return <RotateCcwIcon size={16} />;
+    if (kind === "unavailable" || kind === "pending") return <AlertTriangleIcon size={17} />;
+    return <InfoIcon size={17} />;
+  };
+
+  return (
+    <aside
+      className={styles.verdict}
+      aria-label={headingLeft}
+      data-testid="rule-verdict"
+      data-verdict-kind={kind}
+      data-assembly-target={assemblyTarget}
+    >
+      <div className={styles.topRow}>
+        <span>{headingLeft}</span>
+        <span>{headingRight}</span>
+      </div>
+
+      <div className={styles.statusBlock}>
+        <div className={`${styles.iconCircle} ${iconClass}`} aria-hidden="true">
+          {renderIcon()}
+        </div>
+
+        <div
+          role={asStatusRegion ? "status" : undefined}
+          aria-live={asStatusRegion ? "polite" : undefined}
+          aria-atomic={asStatusRegion ? "true" : undefined}
+          data-testid="verdict-status-region"
+        >
+          <h2 className={titleClass} data-testid="verdict-title">
+            {title}
+          </h2>
+          <p className={styles.description} data-testid="verdict-description">
+            {description}
+          </p>
+          {statusMeta ? (
+            <p className={styles.statusMeta} data-testid="verdict-meta">
+              {statusMeta}
+            </p>
+          ) : null}
+        </div>
+
+        {correction ? (
+          <button
+            type="button"
+            className={`${styles.correctionBtn} ${
+              correction.tone === "warn" ? styles.correctionBtnWarn : ""
+            }`}
+            onClick={correction.onClick}
+            data-testid="verdict-correction-btn"
+          >
+            {correction.label}
+          </button>
+        ) : null}
+
+        {primaryAction || secondaryLink ? (
+          <div className={styles.actionGroup}>
+            {primaryAction ? (
+              <button
+                type="button"
+                className={styles.primaryAction}
+                onClick={primaryAction.onClick}
+                disabled={primaryAction.disabled}
+                data-testid={primaryAction.testId}
+              >
+                {primaryAction.label}
+              </button>
+            ) : null}
+            {secondaryLink ? (
+              <a
+                href={secondaryLink.href}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.externalLink}
+              >
+                <span>{secondaryLink.label}</span>
+                <ArrowUpRightIcon size={14} />
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {concentration ? <ConcentrationIndicator {...concentration} /> : null}
+
+      {rules && rules.length > 0 ? (
+        <details className={styles.rulesDisclosure} data-testid="rules-disclosure">
+          <summary className={styles.rulesSummary}>
+            <span>{rulesSummaryLabel}</span>
+            <ChevronDownIcon size={15} className={styles.chevron} />
+          </summary>
+          <ul className={styles.rulesList}>
+            {rules.map((rule) => (
+              <li key={rule.id} className={styles.ruleRow}>
+                <span className={styles.ruleLabel}>{rule.label}</span>
+                <span className={rule.passed ? styles.rulePass : styles.ruleFail}>
+                  {rule.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      {onOpenEvidence || extraFooter ? (
+        <div className={styles.footerRow}>
+          {onOpenEvidence ? (
+            <button
+              type="button"
+              className={styles.evidenceBtn}
+              onClick={onOpenEvidence}
+              disabled={evidenceDisabled}
+              data-testid="open-evidence-btn"
+            >
+              <FileSearchIcon size={15} />
+              <span>{evidenceLabel}</span>
+              <ArrowUpRightIcon size={14} />
+            </button>
+          ) : null}
+          {extraFooter}
+        </div>
+      ) : null}
+    </aside>
+  );
+}

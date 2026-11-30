@@ -1,248 +1,185 @@
 "use client";
 
-import { useState } from "react";
-import {
-  decodePairsMask,
-  formatBpsPercent,
-  formatDurationPtBr,
-} from "../integration/atoms";
-import type { TransferSessionState } from "../integration/transferGateway";
-import { CheckCircleIcon, ChevronDownIcon } from "../ui/Icons";
-import { StatusPill } from "../ui/StatusPill";
+import type { PolicyConfigJson, UIntDec } from "@lapllace/contracts-api";
+import { decodePairsMask, formatBpsPercent, formatDurationPtBr } from "../integration/atoms";
+import { ArrowUpRightIcon, ChevronDownIcon } from "../ui/Icons";
 import styles from "./ActivePolicyView.module.css";
 
 interface ActivePolicyViewProps {
-  session: TransferSessionState;
+  policyConfig: PolicyConfigJson;
+  activationEpoch: UIntDec;
+  configHash: string | null;
+  sourceLabel: string;
+  footnote: string;
+  deployedLinks?: ReadonlyArray<{ label: string; href: string }>;
 }
 
-const MATRIX_CODES = [0, 1, 2, 3] as const;
-const MATRIX_SHORT: Record<number, string> = {
-  0: "Desc. (0)",
-  1: "Jurisdição A",
-  2: "Jurisdição B",
-  3: "Jurisdição C",
-};
+const HEADERS = ["0 · Desc.", "1 · A", "2 · B", "3 · C"] as const;
+const ROW_LABELS = ["0 · Desconhecida", "1 · Jurisdição A", "2 · Jurisdição B", "3 · Jurisdição C"] as const;
 
-export function ActivePolicyView({ session }: ActivePolicyViewProps) {
-  const [techOpen, setTechOpen] = useState(false);
-  const { policy } = session;
-  const cells = decodePairsMask(policy.config.pairsMask);
+export function ActivePolicyView({
+  policyConfig,
+  activationEpoch,
+  configHash,
+  sourceLabel,
+  footnote,
+  deployedLinks,
+}: ActivePolicyViewProps) {
+  const cells = decodePairsMask(policyConfig.pairsMask);
+  const eurCap = formatBpsPercent(policyConfig.eur.capBps);
+  const usdCap = formatBpsPercent(policyConfig.usd.capBps);
+  const lockLabel = formatDurationPtBr(policyConfig.eur.lockDurationSeconds).split(" (")[0];
+
+  const rows = [0, 1, 2, 3].map((fromCode) =>
+    cells.filter((cell) => cell.fromCode === fromCode),
+  );
 
   return (
-    <div className={styles.page} data-testid="active-policy-view">
-      <header className={styles.pageHeader}>
-        <div className={styles.titleBlock}>
-          <div className={styles.titleRow}>
-            <h1 id="conteudo-principal" tabIndex={-1} className={styles.pageTitle}>
-              Políticas vigentes
-            </h1>
-            <StatusPill
-              tone="ok"
-              label={`Ativa · Versão ${policy.activationEpoch}`}
-              compact
-            />
-          </div>
-          <p className={styles.pageLead}>
-            Regras aplicadas a toda transferência positiva e parâmetros de referência para futuras comparações de impacto.
+    <section className={styles.section} aria-label="Política vigente" data-testid="policy-section">
+      <div className={styles.headerRow}>
+        <div>
+          <p className={styles.kicker}>Política vigente</p>
+          <h1 className={styles.title}>Regras claras.</h1>
+        </div>
+        <p className={styles.sourceMeta}>{sourceLabel}</p>
+      </div>
+
+      <div className={styles.metricsGrid}>
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Concentração</span>
+          <strong className={`${styles.metricValue} tabular-nums`}>{eurCap}</strong>
+          <p className={styles.metricDesc}>
+            Teto por grupo sobre a oferta fixa (EURf {eurCap} · USDf {usdCap}).
           </p>
         </div>
 
-        <button
-          type="button"
-          className={styles.disabledAction}
-          aria-disabled="true"
-          onClick={(event) => event.preventDefault()}
-        >
-          Comparar política candidata (em breve)
-        </button>
-      </header>
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Carência</span>
+          <strong className={`${styles.metricValue} tabular-nums`}>{lockLabel}</strong>
+          <p className={styles.metricDesc}>
+            Prazo mínimo rígido após habilitação do grupo no ativo.
+          </p>
+        </div>
 
-      <section aria-label="Parâmetros resumidos da política ativa" className={styles.summaryStrip}>
-        <div className={styles.stripCell}>
-          <span className={styles.stripLabel}>Concentração máxima</span>
-          <strong className={`${styles.stripValue} tabular-nums`}>
-            {formatBpsPercent(policy.config.eur.capBps)}
-          </strong>
-          <span className={styles.stripMeta}>Agregado por grupo em EURf e USDf</span>
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Rotas</span>
+          <strong className={styles.metricValue}>A ↔ B</strong>
+          <p className={styles.metricDesc}>
+            A → A e B → B também permitidas; jurisdição C bloqueada nesta política.
+          </p>
         </div>
-        <div className={styles.stripCell}>
-          <span className={styles.stripLabel}>Carência rígida</span>
-          <strong className={styles.stripValue}>7 dias</strong>
-          <span className={styles.stripMeta}>Marco por participante e ativo</span>
-        </div>
-        <div className={styles.stripCell}>
-          <span className={styles.stripLabel}>Pares autorizados</span>
-          <strong className={styles.stripValue}>A ↔ A · A ↔ B · B ↔ B</strong>
-          <span className={styles.stripMeta}>Jurisdição C e desconhecida restritas</span>
-        </div>
-        <div className={styles.stripCell}>
-          <span className={styles.stripLabel}>Escopo de execução</span>
-          <strong className={styles.stripValue}>Simulação local</strong>
-          <span className={styles.stripMeta}>Avaliação determinística de regras</span>
-        </div>
-      </section>
+      </div>
 
-      <div className={styles.workspaceGrid}>
-        <section aria-labelledby="jurisdiction-matrix-heading" className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <h2 id="jurisdiction-matrix-heading" className={styles.panelTitle}>
-                Matriz direcional de jurisdições
-              </h2>
-              <p className={styles.panelSub}>
-                Origem nas linhas, destinatário nas colunas. A permissão é verificada em ambas as rotas.
-              </p>
-            </div>
-          </div>
+      <div className={styles.block}>
+        <h2 className={styles.blockTitle}>Matriz direcional de jurisdições</h2>
+        <p className={styles.blockDesc}>
+          Cada transferência valida o par origem → destino na política ativa.
+        </p>
 
-          <div className={styles.matrixScroll}>
-            <table className={styles.matrixTable}>
-              <caption className="visually-hidden">
-                Matriz 4 por 4 de jurisdições permitidas e bloqueadas na política ativa
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Origem \ Destino</th>
-                  {MATRIX_CODES.map((col) => (
-                    <th key={col} scope="col">
-                      {MATRIX_SHORT[col]}
-                    </th>
+        <div className={styles.matrixWrap}>
+          <table className={styles.matrix} data-testid="jurisdiction-matrix">
+            <thead>
+              <tr>
+                <th scope="col">Origem \ Destino</th>
+                {HEADERS.map((col) => (
+                  <th key={col} scope="col">
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((rowCells, fromIndex) => (
+                <tr key={ROW_LABELS[fromIndex]}>
+                  <th scope="row">{ROW_LABELS[fromIndex]}</th>
+                  {rowCells.map((cell) => (
+                    <td
+                      key={`${cell.fromCode}-${cell.toCode}`}
+                      className={cell.allowed ? styles.cellAllowed : styles.cellBlocked}
+                    >
+                      {cell.allowed ? "✓ Permitida" : "— Bloqueada"}
+                    </td>
                   ))}
                 </tr>
-              </thead>
-              <tbody>
-                {MATRIX_CODES.map((row) => (
-                  <tr key={row}>
-                    <th scope="row">{MATRIX_SHORT[row]}</th>
-                    {MATRIX_CODES.map((col) => {
-                      const cell = cells.find((c) => c.fromCode === row && c.toCode === col)!;
-                      return (
-                        <td key={col}>
-                          <span className={cell.allowed ? styles.matrixAllowed : styles.matrixBlocked}>
-                            {cell.allowed ? (
-                              <>
-                                <CheckCircleIcon size={13} />
-                                <span>Permitido</span>
-                              </>
-                            ) : (
-                              <>
-                                <span aria-hidden="true" className={styles.matrixDash}>
-                                  —
-                                </span>
-                                <span>Bloqueado</span>
-                              </>
-                            )}
-                          </span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className={styles.techBox}>
-            <button
-              type="button"
-              className={styles.techToggle}
-              aria-expanded={techOpen}
-              aria-controls="policy-technical-details"
-              onClick={() => setTechOpen((prev) => !prev)}
-            >
-              <span>Parâmetros técnicos e proveniência da configuração</span>
-              <ChevronDownIcon
-                size={15}
-                className={techOpen ? styles.chevronOpen : styles.chevron}
-              />
-            </button>
-
-            {techOpen ? (
-              <dl id="policy-technical-details" className={styles.techGrid}>
-                <div>
-                  <dt>formatVersion</dt>
-                  <dd className="tabular-nums">
-                    <code>{policy.config.formatVersion}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>activationEpoch</dt>
-                  <dd className="tabular-nums">
-                    <code>{policy.activationEpoch}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>allowedPairsMask</dt>
-                  <dd className="tabular-nums">
-                    <code>{policy.config.pairsMask}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>eur / usd capBps</dt>
-                  <dd className="tabular-nums">
-                    <code>
-                      {policy.config.eur.capBps} / {policy.config.usd.capBps}
-                    </code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>lockDurationSeconds</dt>
-                  <dd className="tabular-nums">
-                    <code>{formatDurationPtBr(policy.config.eur.lockDurationSeconds)}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>configHash</dt>
-                  <dd>
-                    <code>{policy.configHash ?? "null (simulação local)"}</code>
-                  </dd>
-                </div>
-              </dl>
-            ) : null}
-          </div>
-        </section>
-
-        <aside aria-labelledby="policy-concepts-heading" className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <h2 id="policy-concepts-heading" className={styles.panelTitle}>
-                Separação de compliance e regras comerciais
-              </h2>
-              <p className={styles.panelSub}>
-                Limites obrigatórios no ativo versus condições de mercado e autorização técnica.
-              </p>
-            </div>
-          </div>
-
-          <ul className={styles.conceptList}>
-            <li className={styles.conceptItem}>
-              <strong>Carência mínima de 7 dias vs. penalidade de 30 dias</strong>
-              <p>
-                A carência bloqueia transferências antes da liberação do grupo. Taxas ou penalidades comerciais pertencem apenas ao mercado secundário e nunca antecipam a carência.
-              </p>
-            </li>
-            <li className={styles.conceptItem}>
-              <strong>Elegibilidade cadastral vs. autorização de gasto</strong>
-              <p>
-                Allowance ERC-20 define apenas quanto um contrato pode movimentar. A habilitação real de remetente e destinatário vem exclusivamente do registro de elegibilidade.
-              </p>
-            </li>
-            <li className={styles.conceptItem}>
-              <strong>Concentração agregada por grupo</strong>
-              <p>
-                Saldos de múltiplas carteiras pertencentes ao mesmo grupo são somados antes de verificar o teto sobre a oferta fixa. Movimentos intragrupo e reduções permanecem permitidos.
-              </p>
-            </li>
-          </ul>
-
-          <div className={styles.roadmapBox}>
-            <p className={styles.roadmapTitle}>Evolução: análise comparativa de políticas</p>
-            <p className={styles.roadmapBody}>
-              Quando o módulo de governança estiver ativo, esta área permitirá ensaiar uma política candidata sobre negociações abertas usando o mesmo avaliador determinístico da liquidação.
-            </p>
-          </div>
-        </aside>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+
+      <div className={styles.principlesGrid}>
+        <div className={styles.principle}>
+          <h2 className={styles.blockTitle}>O grupo inteiro entra na conta.</h2>
+          <p className={styles.blockDesc}>
+            Somamos os saldos de todas as carteiras vinculadas ao mesmo grupo antes de verificar o
+            limite de concentração. Criar novas carteiras não aumenta a margem.
+          </p>
+        </div>
+
+        <div className={styles.principle}>
+          <h2 className={styles.blockTitle}>Carência, taxa comercial e allowance são distintos.</h2>
+          <p className={styles.blockDesc}>
+            Allowance autoriza gasto ERC-20; habilitação vem do registro de elegibilidade. A
+            penalidade comercial do mercado secundário nunca antecipa a carência rígida de 7 dias.
+          </p>
+        </div>
+      </div>
+
+      {deployedLinks && deployedLinks.length > 0 ? (
+        <div className={styles.linksRow} aria-label="Evidências públicas na Sepolia">
+          {deployedLinks.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.proofLink}
+            >
+              <span>{link.label}</span>
+              <ArrowUpRightIcon size={14} />
+            </a>
+          ))}
+        </div>
+      ) : null}
+
+      <details className={styles.disclosure} data-testid="policy-technical-disclosure">
+        <summary className={styles.disclosureSummary}>
+          <span>Parâmetros técnicos da política</span>
+          <ChevronDownIcon size={15} className={styles.chevron} />
+        </summary>
+        <dl className={styles.techList}>
+          <div className={styles.techItem}>
+            <dt>Versão do formato</dt>
+            <dd>v{policyConfig.formatVersion}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>Época de ativação</dt>
+            <dd>{activationEpoch}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>allowedPairsMask</dt>
+            <dd>{policyConfig.pairsMask}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>EURf capBps / carência</dt>
+            <dd>
+              {policyConfig.eur.capBps} bps / {policyConfig.eur.lockDurationSeconds} s
+            </dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>USDf capBps / carência</dt>
+            <dd>
+              {policyConfig.usd.capBps} bps / {policyConfig.usd.lockDurationSeconds} s
+            </dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>Hash de configuração (configHash)</dt>
+            <dd>{configHash ?? "Indisponível em simulação local"}</dd>
+          </div>
+        </dl>
+      </details>
+
+      <p className={styles.footnote}>{footnote}</p>
+    </section>
   );
 }

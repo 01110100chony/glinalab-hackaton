@@ -1,221 +1,57 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import {
-  ArrowRightLeftIcon,
-  BrandMark,
-  CloseIcon,
-  HistoryIcon,
-  LayersIcon,
-  MenuIcon,
-  ScaleIcon,
-  ShieldCheckIcon,
-} from "../ui/Icons";
-import { useModalDialog } from "../ui/useModalDialog";
+import type { ReactNode } from "react";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import styles from "./AppShell.module.css";
 
-export type WorkspaceSection = "transfer" | "rules" | "history";
+export type WorkspaceSection = "intro" | "transfer" | "market" | "activity" | "rules";
+
+export type EnvironmentKind = "local-simulation" | "sepolia-read" | "sepolia-session" | "market-anvil";
 
 interface AppShellProps {
   activeSection: WorkspaceSection;
   onSelectSection: (section: WorkspaceSection) => void;
+  showMarket?: boolean;
   activityCount: number;
-  participantName: string;
-  participantMeta: string;
-  onResetSession: () => void;
-  politeAnnouncement: string;
-  assertiveAnnouncement: string;
-  dialogs?: ReactNode;
+  environmentKind: EnvironmentKind;
+  environmentLabel: string;
+  footerLeft?: ReactNode;
+  footerRight?: ReactNode;
+  politeAnnouncement?: string;
+  assertiveAnnouncement?: string;
+  suppressLiveRegion?: boolean;
   children: ReactNode;
-}
-
-interface NavItem {
-  id: string;
-  label: string;
-  section?: WorkspaceSection;
-  badge?: string;
-  disabledReason?: string;
-  icon: "transfer" | "market" | "history" | "policies" | "impact" | "governance";
-}
-
-interface NavGroup {
-  heading: string;
-  items: ReadonlyArray<NavItem>;
-}
-
-const SECTION_BREADCRUMBS: Record<WorkspaceSection, { group: string; page: string }> = {
-  transfer: { group: "Operações", page: "Transferências" },
-  history: { group: "Operações", page: "Histórico" },
-  rules: { group: "Governança", page: "Políticas vigentes" },
-};
-
-function NavItemIcon({ kind }: { kind: NavItem["icon"] }) {
-  switch (kind) {
-    case "transfer":
-      return <ArrowRightLeftIcon size={15} />;
-    case "market":
-      return <LayersIcon size={15} />;
-    case "history":
-      return <HistoryIcon size={15} />;
-    case "policies":
-      return <ShieldCheckIcon size={15} />;
-    case "impact":
-    case "governance":
-      return <ScaleIcon size={15} />;
-  }
+  dialogs?: ReactNode;
 }
 
 export function AppShell({
   activeSection,
   onSelectSection,
+  showMarket = false,
   activityCount,
-  participantName,
-  participantMeta,
-  onResetSession,
+  environmentKind,
+  environmentLabel,
+  footerLeft,
+  footerRight,
   politeAnnouncement,
   assertiveAnnouncement,
-  dialogs,
+  suppressLiveRegion = false,
   children,
+  dialogs,
 }: AppShellProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const mobileNavDialogRef = useModalDialog({
-    open: mobileMenuOpen,
-    onClose: () => setMobileMenuOpen(false),
-  });
-
-  const navGroups: NavGroup[] = [
-    {
-      heading: "Operações",
-      items: [
-        { id: "nav-transfer", label: "Transferências", section: "transfer", icon: "transfer" },
-        {
-          id: "nav-market",
-          label: "Mercado secundário",
-          badge: "Em breve",
-          disabledReason: "Mercado secundário disponível na próxima etapa.",
-          icon: "market",
-        },
-        {
-          id: "nav-history",
-          label: "Histórico",
-          section: "history",
-          badge: activityCount > 0 ? String(activityCount) : undefined,
-          icon: "history",
-        },
-      ],
-    },
-    {
-      heading: "Governança",
-      items: [
-        { id: "nav-policies", label: "Políticas vigentes", section: "rules", icon: "policies" },
-        {
-          id: "nav-impact",
-          label: "Análise de impacto",
-          badge: "Em breve",
-          disabledReason: "Análise de impacto de políticas indisponível nesta etapa.",
-          icon: "impact",
-        },
-        {
-          id: "nav-governance",
-          label: "Governança",
-          badge: "Em breve",
-          disabledReason: "Fluxo de revisão e ativação indisponível nesta etapa.",
-          icon: "governance",
-        },
-      ],
-    },
+  const navItems: ReadonlyArray<{ id: WorkspaceSection; label: string; badge?: number }> = [
+    { id: "transfer", label: "Transferir" },
+    ...(showMarket ? [{ id: "market" as const, label: "Mercado" }] : []),
+    { id: "activity", label: "Atividade", badge: activityCount > 0 ? activityCount : undefined },
+    { id: "rules", label: "Regras" },
   ];
 
-  const breadcrumb = SECTION_BREADCRUMBS[activeSection];
-
-  const renderNavContent = (closeOnSelect: boolean) => (
-    <div className={styles.navInner}>
-      <div className={styles.brandRow}>
-        <BrandMark size={24} />
-        <span className={styles.brandName}>LapLlace</span>
-      </div>
-
-      <nav aria-label="Navegação principal do produto" className={styles.navGroups}>
-        {navGroups.map((group) => (
-          <div key={group.heading} className={styles.navGroup}>
-            <p className={styles.navGroupTitle}>{group.heading}</p>
-            <ul className={styles.navList}>
-              {group.items.map((item) => {
-                const isActive = item.section !== undefined && item.section === activeSection;
-                if (item.section === undefined) {
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={`${styles.navButton} ${styles.navDisabled}`}
-                        aria-disabled="true"
-                        onClick={(event) => event.preventDefault()}
-                      >
-                        <span className={styles.navButtonMain}>
-                          <NavItemIcon kind={item.icon} />
-                          <span>{item.label}</span>
-                        </span>
-                        {item.badge ? <span className={styles.navSoonTag}>{item.badge}</span> : null}
-                      </button>
-                      {item.disabledReason ? (
-                        <span className="visually-hidden">{item.disabledReason}</span>
-                      ) : null}
-                    </li>
-                  );
-                }
-
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`${styles.navButton} ${isActive ? styles.navActive : ""}`}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => {
-                        onSelectSection(item.section!);
-                        if (closeOnSelect) setMobileMenuOpen(false);
-                      }}
-                    >
-                      <span className={styles.navButtonMain}>
-                        <NavItemIcon kind={item.icon} />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.badge ? (
-                        <span className={`${styles.navCountBadge} tabular-nums`}>{item.badge}</span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      <div className={styles.sessionDock}>
-        <div className={styles.sessionIdentity}>
-          <span className={styles.avatarMonogram} aria-hidden="true">
-            AN
-          </span>
-          <div className={styles.sessionText}>
-            <span className={styles.sessionName}>{participantName}</span>
-            <span className={styles.sessionMeta}>{participantMeta}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          className={styles.resetButton}
-          onClick={() => {
-            onResetSession();
-            if (closeOnSelect) setMobileMenuOpen(false);
-          }}
-        >
-          Reiniciar sessão
-        </button>
-      </div>
-    </div>
-  );
+  const dotClass =
+    environmentKind === "sepolia-session"
+      ? styles.dotSession
+      : environmentKind === "sepolia-read" || environmentKind === "market-anvil"
+        ? styles.dotRead
+        : styles.dotLocal;
 
   return (
     <div className={styles.shell}>
@@ -223,74 +59,78 @@ export function AppShell({
         Ir para o conteúdo principal
       </a>
 
-      <aside className={styles.sidebar} aria-label="Navegação lateral">
-        {renderNavContent(false)}
-      </aside>
-
-      <div className={styles.workspaceColumn}>
-        <header className={styles.topBar}>
-          <div className={styles.topBarLeft}>
-            <button
-              type="button"
-              className={styles.mobileMenuBtn}
-              aria-label="Abrir navegação"
-              onClick={() => setMobileMenuOpen(true)}
-            >
-              <MenuIcon size={16} />
-              <span>Menu</span>
-            </button>
-            <div className={styles.breadcrumb} aria-label="Localização atual">
-              <span className={styles.breadcrumbGroup}>{breadcrumb.group}</span>
-              <span className={styles.breadcrumbSep} aria-hidden="true">
-                /
-              </span>
-              <span className={styles.breadcrumbPage}>{breadcrumb.page}</span>
-            </div>
-          </div>
-
-          <div className={styles.topBarRight}>
-            <span className={styles.envIndicator} data-testid="env-indicator">
-              <span className={styles.envDot} aria-hidden="true" />
-              <span>Simulação local · Ativos fictícios</span>
-            </span>
-            <span className={styles.netIndicator}>Sepolia</span>
-            <ThemeSwitcher />
-          </div>
-        </header>
-
-        <main className={styles.main}>{children}</main>
-      </div>
-
-      <dialog
-        ref={mobileNavDialogRef}
-        className={styles.mobileNavDialog}
-        aria-labelledby="mobile-nav-title"
-      >
-        <div className={styles.mobileNavHeader}>
-          <h1 id="mobile-nav-title" className={styles.mobileNavHeading}>
-            Navegação LapLlace
-          </h1>
+      <header className={styles.topHeader}>
+        <div className={styles.topHeaderInner}>
           <button
             type="button"
-            className={styles.iconCloseButton}
-            aria-label="Fechar navegação"
-            autoFocus
-            onClick={() => setMobileMenuOpen(false)}
+            className={styles.brandButton}
+            aria-label="LapLlace, abertura editorial"
+            onClick={() => onSelectSection("intro")}
           >
-            <CloseIcon size={18} />
+            <span className={styles.brandMark} aria-hidden="true">
+              L
+            </span>
+            <span className={styles.brandName}>LapLlace</span>
           </button>
+
+          <nav className={styles.nav} aria-label="Navegação principal do produto">
+            <ul className={styles.navList}>
+              {navItems.map((item) => {
+                const isActive = activeSection === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => onSelectSection(item.id)}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge !== undefined ? (
+                        <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          <div className={styles.topRight}>
+            <span className={styles.envIndicator} data-testid="env-indicator">
+              <span className={`${styles.envDot} ${dotClass}`} aria-hidden="true" />
+              <span>{environmentLabel}</span>
+            </span>
+            <ThemeSwitcher />
+          </div>
         </div>
-        {renderNavContent(true)}
-      </dialog>
+      </header>
+
+      <main className={styles.main} id="conteudo-principal" tabIndex={-1}>
+        <div className={styles.mainInner}>{children}</div>
+      </main>
+
+      {footerLeft || footerRight ? (
+        <footer className={styles.footer}>
+          <div className={styles.footerInner}>
+            <div className={styles.footerSide}>{footerLeft}</div>
+            <div className={styles.footerSide}>{footerRight}</div>
+          </div>
+        </footer>
+      ) : null}
+
+      {!suppressLiveRegion ? (
+        <>
+          <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
+            {politeAnnouncement ?? ""}
+          </div>
+          <div role="alert" aria-live="assertive" aria-atomic="true" className="visually-hidden">
+            {assertiveAnnouncement ?? ""}
+          </div>
+        </>
+      ) : null}
 
       {dialogs}
-
-      <div aria-live="polite" aria-atomic="true" className="visually-hidden">
-        {politeAnnouncement}
-      </div>
-      <div aria-live="assertive" aria-atomic="true" className="visually-hidden">
-        {assertiveAnnouncement}
-      </div>
     </div>
   );
 }

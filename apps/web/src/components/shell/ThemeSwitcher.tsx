@@ -18,24 +18,24 @@ const THEME_OPTIONS: ReadonlyArray<{
 }> = [
   {
     id: "deep-ocean",
-    label: "Institucional",
-    description: "Fundo escuro neutro e acento teal",
-    swatchBg: "#0C1117",
-    swatchAccent: "#38C6B0",
+    label: "Grafite & Jade",
+    description: "Tema editorial principal escuro",
+    swatchBg: "#0C100E",
+    swatchAccent: "#C5E8D5",
   },
   {
     id: "obsidian-mono",
     label: "Obsidian",
-    description: "Monocromático escuro em grafite",
-    swatchBg: "#121215",
+    description: "Monocromático escuro neutro",
+    swatchBg: "#131316",
     swatchAccent: "#F4F4F5",
   },
   {
     id: "alabaster-mono",
     label: "Alabaster",
-    description: "Monocromático claro neutro",
-    swatchBg: "#FFFFFF",
-    swatchAccent: "#131B24",
+    description: "Monocromático claro editorial",
+    swatchBg: "#F5F5F1",
+    swatchAccent: "#13251A",
   },
 ];
 
@@ -75,7 +75,7 @@ function readClientTheme(): LapLlaceTheme {
 function subscribeTheme(onStoreChange: () => void): () => void {
   const handleStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY && isValidTheme(event.newValue)) {
-      applyThemeToDocument(event.newValue);
+      applyThemeToDocument(event.newValue, true);
       onStoreChange();
     }
   };
@@ -153,7 +153,7 @@ export function ThemeSwitcher() {
         onClick={() => setOpen((prev) => !prev)}
       >
         <SlidersIcon size={14} />
-        <span>Aparência</span>
+        <span className={styles.triggerLabel}>Aparência</span>
       </button>
 
       {open ? (
@@ -163,7 +163,7 @@ export function ThemeSwitcher() {
           role="group"
           aria-label="Selecionar tema da interface"
         >
-          <p className={styles.popoverTitle}>Tema visual</p>
+          <p className={styles.popoverTitle}>Tema</p>
           <div className={styles.optionList}>
             {THEME_OPTIONS.map((option) => {
               const pressed = theme === option.id;

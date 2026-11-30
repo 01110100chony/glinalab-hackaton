@@ -5,17 +5,34 @@ import styles from "./MonetaryAmount.module.css";
 interface MonetaryAmountProps {
   atoms: UIntDec;
   asset?: Asset;
+  exact?: boolean;
   emphasize?: boolean;
   className?: string;
 }
 
-export function MonetaryAmount({ atoms, asset, emphasize = false, className }: MonetaryAmountProps) {
+export function MonetaryAmount({
+  atoms,
+  asset,
+  exact = false,
+  emphasize = false,
+  className,
+}: MonetaryAmountProps) {
   const parts = formatAtomsParts(atoms);
 
   return (
-    <span className={`${styles.amount} tabular-nums ${emphasize ? styles.emphasize : ""} ${className ?? ""}`}>
-      <span>{parts.whole},{parts.mainFraction}</span>
-      <span className={styles.micro}>{parts.microFraction}</span>
+    <span
+      className={`${styles.amount} tabular-nums ${emphasize ? styles.emphasize : ""} ${className ?? ""}`}
+    >
+      {exact ? (
+        <>
+          <span>
+            {parts.whole},{parts.mainFraction}
+          </span>
+          <span className={styles.micro}>{parts.microFraction}</span>
+        </>
+      ) : (
+        <span>{parts.compact}</span>
+      )}
       {asset ? <span className={styles.unit}> {asset}</span> : null}
     </span>
   );

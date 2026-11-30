@@ -4,86 +4,98 @@
   :root {
     color-scheme: dark light;
 
-    --font-display-stack: var(--font-display, "Space Grotesk"), "Segoe UI", system-ui, sans-serif;
-    --font-sans-stack: var(--font-sans, "IBM Plex Sans"), "Segoe UI", system-ui, sans-serif;
-    --font-mono-stack: var(--font-mono, "IBM Plex Mono"), ui-monospace, SFMono-Regular, Consolas, monospace;
+    /* System typography stacks (Q10 / A4-I10 compliant — no WOFF2 runtime loading) */
+    --font-display-stack: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-sans-stack: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-serif-stack: Georgia, "Times New Roman", serif;
+    --font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
     /* 4px / 8px spacing scale */
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
     --space-4: 1rem;
-    --space-5: 1.25rem;
-    --space-6: 1.5rem;
-    --space-8: 2rem;
-    --space-10: 2.5rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-8: 3rem;
+    --space-10: 4rem;
 
+    /* Radii: 6px buttons, 8px controls, 10-12px larger surfaces */
+    --radius-btn: 0.375rem;
     --radius-sm: 0.375rem;
     --radius-md: 0.5rem;
-    --radius-lg: 0.75rem;
+    --radius-lg: 0.6875rem;
+    --radius-xl: 0.75rem;
     --radius-pill: 999rem;
 
-    /* Typographic hierarchy */
+    /* Editorial financial typographic scale */
+    --text-2xs: 0.6875rem;
     --text-xs: 0.75rem;
     --text-sm: 0.875rem;
     --text-base: 0.9375rem;
     --text-md: 1.0625rem;
-    --text-lg: 1.1875rem;
-    --text-xl: clamp(1.375rem, 1.15rem + 0.55vw, 1.625rem);
-    --text-kpi: clamp(1.125rem, 1.02rem + 0.35vw, 1.3125rem);
+    --text-lg: 1.375rem;
+    --text-xl: clamp(1.875rem, 1.55rem + 0.9vw, 2.25rem);
+    --text-hero: clamp(2.375rem, 1.5rem + 3.1vw, 4.125rem);
+    --text-amount: clamp(2.5rem, 1.9rem + 2.2vw, 3.75rem);
+    --text-kpi: clamp(1.125rem, 1rem + 0.35vw, 1.3125rem);
 
-    --transition-fast: 140ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    --transition-fast: 150ms cubic-bezier(0.2, 0.7, 0.2, 1);
 
-    /* Institutional Precision default tokens */
-    --bg-canvas: #0C1117;
-    --bg-rail: #0A0F14;
-    --bg-surface: #131C25;
-    --bg-surface-elevated: #1B2733;
-    --bg-surface-recessed: #0E151D;
-    --bg-hover: #1D2A37;
-    --segment-active-bg: #1E2C3A;
+    /* Primary theme: Editorial Financeiro — Grafite & Jade (data-theme="deep-ocean") */
+    --bg-canvas: #0C100E;
+    --bg-rail: #0A0E0C;
+    --bg-surface: #141A16;
+    --bg-surface-elevated: #1B231E;
+    --bg-surface-recessed: #101612;
+    --bg-hover: #222D26;
+    --segment-active-bg: #233028;
 
-    --border-hairline: #1E2833;
-    --border-subtle: #263340;
-    --border-default: #2E3D4C;
-    --border-control: #60768B;
-    --border-strong: #768C9F;
+    --border-hairline: #212A24;
+    --border-subtle: #2C3730;
+    --border-default: #3E4D43;
+    --border-control: #6B7F72;
+    --border-strong: #8CA294;
 
-    --text-primary: #E9EEF4;
-    --text-secondary: #A6B3C0;
-    --text-muted: #8897A6;
+    --text-primary: #F1F1E9;
+    --text-secondary: #A6B3A9;
+    --text-muted: #8E9E93;
 
-    --accent-primary: #38C6B0;
-    --accent-primary-hover: #4FD3BE;
-    --accent-on-primary: #061714;
-    --accent-text: #58D8C4;
-    --accent-subtle: rgba(56, 198, 176, 0.10);
-    --accent-border: rgba(56, 198, 176, 0.36);
+    --accent-primary: #C5E8D5;
+    --accent-primary-hover: #DCF2E3;
+    --accent-on-primary: #13251A;
+    --accent-text: #C5E8D5;
+    --accent-subtle: #1D2B22;
+    --accent-border: #5E7E6B;
 
-    --ok-bg: #0F261F;
-    --ok-border: #2A8767;
-    --ok-text: #7AEBC1;
+    --ok-bg: #172A1F;
+    --ok-border: #4B8562;
+    --ok-text: #C5E8D5;
 
-    --warn-bg: #261D0D;
-    --warn-border: #9E731D;
-    --warn-text: #FCD474;
+    --warn-bg: #2B2618;
+    --warn-border: #9E864D;
+    --warn-text: #E7CE9D;
 
-    --danger-bg: #2A1318;
-    --danger-border: #AD3E4C;
-    --danger-text: #FCA5AF;
+    --danger-bg: #2F1C18;
+    --danger-border: #BD695C;
+    --danger-text: #FFB0A3;
 
-    --info-bg: #122030;
-    --info-border: #3C6C94;
-    --info-text: #93C5FD;
+    --info-bg: #162326;
+    --info-border: #567B85;
+    --info-text: #C0DCE4;
 
-    --neutral-bg: #18222C;
-    --neutral-border: #4D5E70;
-    --neutral-text: #C8D2DC;
+    --neutral-bg: #1A221D;
+    --neutral-border: #56665C;
+    --neutral-text: #CFD8D1;
 
-    --focus-ring: #58D8C4;
-    --backdrop-scrim: rgba(6, 10, 14, 0.72);
-    --shadow-elevated: 0 18px 42px -18px rgba(0, 0, 0, 0.65);
-    --shadow-popover: 0 14px 32px -12px rgba(0, 0, 0, 0.65);
+    --focus-ring: #C5E8D5;
+    --backdrop-scrim: rgba(5, 9, 7, 0.78);
+    --shadow-elevated: 0 28px 70px rgba(0, 0, 0, 0.54);
+    --shadow-popover: 0 18px 42px -12px rgba(0, 0, 0, 0.72);
+    --shadow-sheet: -28px 0 72px rgba(0, 0, 0, 0.52);
+
+    --stage-glow: radial-gradient(ellipse at 85% 28%, rgba(33, 52, 40, 0.72) 0%, transparent 58%);
+    --stage-dots: #75977F;
   }
 
   :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -100,108 +112,116 @@
 
   :root[data-theme="obsidian-mono"] {
     color-scheme: dark;
-    --bg-canvas: #09090B;
-    --bg-rail: #0B0B0D;
-    --bg-surface: #121215;
-    --bg-surface-elevated: #1A1A1F;
-    --bg-surface-recessed: #0D0D10;
-    --bg-hover: #212128;
-    --segment-active-bg: #24242C;
+    --bg-canvas: #0A0A0C;
+    --bg-rail: #0C0C0F;
+    --bg-surface: #131316;
+    --bg-surface-elevated: #1C1C21;
+    --bg-surface-recessed: #0F0F12;
+    --bg-hover: #24242B;
+    --segment-active-bg: #272730;
 
-    --border-hairline: #1E1E24;
-    --border-subtle: #26262E;
-    --border-default: #32323C;
-    --border-control: #6C6C7A;
-    --border-strong: #878796;
+    --border-hairline: #1F1F25;
+    --border-subtle: #2A2A32;
+    --border-default: #3C3C47;
+    --border-control: #717180;
+    --border-strong: #9292A1;
 
     --text-primary: #F4F4F5;
-    --text-secondary: #B8B8C2;
-    --text-muted: #93939E;
+    --text-secondary: #B4B4BE;
+    --text-muted: #9595A1;
 
     --accent-primary: #F4F4F5;
     --accent-primary-hover: #FFFFFF;
-    --accent-on-primary: #09090B;
+    --accent-on-primary: #0A0A0C;
     --accent-text: #E4E4E7;
     --accent-subtle: #202026;
     --accent-border: #6E6E7C;
 
-    --ok-bg: #0F231C;
-    --ok-border: #2C8A67;
-    --ok-text: #7CEFD1;
+    --ok-bg: #15251D;
+    --ok-border: #4A8261;
+    --ok-text: #C5E8D5;
 
-    --warn-bg: #261E0A;
-    --warn-border: #A37A1C;
-    --warn-text: #FCD96B;
+    --warn-bg: #292316;
+    --warn-border: #9E864D;
+    --warn-text: #E7CE9D;
 
-    --danger-bg: #2A1215;
-    --danger-border: #AD424E;
-    --danger-text: #FDA4AF;
+    --danger-bg: #2D1917;
+    --danger-border: #BD695C;
+    --danger-text: #FFB0A3;
 
-    --info-bg: #17171D;
-    --info-border: #686876;
+    --info-bg: #191920;
+    --info-border: #6C6C7D;
     --info-text: #E4E4E7;
 
-    --neutral-bg: #17171C;
-    --neutral-border: #5A5A66;
+    --neutral-bg: #18181D;
+    --neutral-border: #5E5E6B;
     --neutral-text: #D4D4D8;
 
     --focus-ring: #F4F4F5;
-    --backdrop-scrim: rgba(0, 0, 0, 0.78);
-    --shadow-elevated: 0 20px 44px -18px rgba(0, 0, 0, 0.8);
-    --shadow-popover: 0 14px 32px -12px rgba(0, 0, 0, 0.8);
+    --backdrop-scrim: rgba(0, 0, 0, 0.80);
+    --shadow-elevated: 0 28px 70px rgba(0, 0, 0, 0.72);
+    --shadow-popover: 0 18px 42px -12px rgba(0, 0, 0, 0.82);
+    --shadow-sheet: -28px 0 72px rgba(0, 0, 0, 0.70);
+
+    --stage-glow: radial-gradient(ellipse at 85% 28%, rgba(42, 42, 52, 0.55) 0%, transparent 58%);
+    --stage-dots: #787886;
   }
 
   :root[data-theme="alabaster-mono"] {
     color-scheme: light;
-    --bg-canvas: #F5F6F8;
-    --bg-rail: #ECEEF1;
+    --bg-canvas: #F5F5F1;
+    --bg-rail: #ECECE6;
     --bg-surface: #FFFFFF;
-    --bg-surface-elevated: #F8F9FA;
-    --bg-surface-recessed: #F3F5F8;
-    --bg-hover: #E5E8ED;
+    --bg-surface-elevated: #F8F8F5;
+    --bg-surface-recessed: #F1F2EE;
+    --bg-hover: #E5E7E1;
     --segment-active-bg: #FFFFFF;
 
-    --border-hairline: #E6E8EC;
-    --border-subtle: #DCDFE5;
-    --border-default: #C8CDD5;
-    --border-control: #6E737D;
-    --border-strong: #4F545E;
+    --border-hairline: #E3E5DF;
+    --border-subtle: #D4D8D0;
+    --border-default: #B8C0B6;
+    --border-control: #66736A;
+    --border-strong: #46534A;
 
-    --text-primary: #11151B;
-    --text-secondary: #3E4652;
-    --text-muted: #555E6B;
+    --text-primary: #131B16;
+    --text-secondary: #3E4A42;
+    --text-muted: #536058;
 
-    --accent-primary: #131B24;
-    --accent-primary-hover: #212E3D;
-    --accent-on-primary: #F8FAFC;
-    --accent-text: #0F766E;
-    --accent-subtle: #E8ECEF;
-    --accent-border: #6E737D;
+    --accent-primary: #13251A;
+    --accent-primary-hover: #1E3828;
+    --accent-on-primary: #F4F7F5;
+    --accent-text: #165B3F;
+    --accent-subtle: #E7F0EA;
+    --accent-border: #5E7E6B;
 
-    --ok-bg: #ECFDF5;
-    --ok-border: #047857;
-    --ok-text: #064E3B;
+    --ok-bg: #ECF7F0;
+    --ok-border: #1C744F;
+    --ok-text: #114D34;
 
-    --warn-bg: #FFFBEB;
-    --warn-border: #B45309;
-    --warn-text: #78350F;
+    --warn-bg: #FDF7E7;
+    --warn-border: #996B15;
+    --warn-text: #694609;
 
-    --danger-bg: #FEF2F2;
-    --danger-border: #B91C1C;
-    --danger-text: #7F1D1D;
+    --danger-bg: #FDF0EE;
+    --danger-border: #B33A2E;
+    --danger-text: #852219;
 
-    --info-bg: #F1F5F9;
-    --info-border: #475569;
-    --info-text: #0F172A;
+    --info-bg: #EEF4F6;
+    --info-border: #446873;
+    --info-text: #1A3A44;
 
-    --neutral-bg: #F4F5F7;
-    --neutral-border: #6E737D;
-    --neutral-text: #272D36;
+    --neutral-bg: #EFEFE9;
+    --neutral-border: #6B756E;
+    --neutral-text: #27322B;
 
-    --focus-ring: #11151B;
-    --backdrop-scrim: rgba(17, 21, 27, 0.52);
-    --shadow-elevated: 0 18px 38px -18px rgba(17, 21, 27, 0.16);
-    --shadow-popover: 0 14px 28px -12px rgba(17, 21, 27, 0.14);
+    --focus-ring: #13251A;
+    --backdrop-scrim: rgba(15, 22, 18, 0.48);
+    --shadow-elevated: 0 24px 60px -18px rgba(19, 27, 22, 0.16);
+    --shadow-popover: 0 16px 34px -10px rgba(19, 27, 22, 0.16);
+    --shadow-sheet: -24px 0 60px rgba(19, 27, 22, 0.14);
+
+    --stage-glow: radial-gradient(ellipse at 85% 28%, rgba(197, 232, 213, 0.42) 0%, transparent 58%);
+    --stage-dots: #5F7A68;
   }
 
   @media (forced-colors: active) {
@@ -225,6 +245,9 @@
       --accent-primary: Highlight;
       --accent-on-primary: HighlightText;
       --accent-text: LinkText;
+      --ok-text: CanvasText;
+      --warn-text: CanvasText;
+      --danger-text: CanvasText;
       --focus-ring: Highlight;
     }
   }
