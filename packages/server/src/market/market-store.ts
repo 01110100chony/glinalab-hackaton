@@ -47,12 +47,12 @@ function canonical(value: MarketAction["args"] | { configHash: string; activatio
 // from B10 transfer leases, even if a caller supplies the same database path.
 export function openLocalMarketStore(path: string, binding: LocalMarketBinding) {
   const db = openDatabase(path);
-  const { instanceId, manifestHash, market, tokens, treasury, actors, deploymentBlock } = binding;
+  const { instanceId, manifestHash, market, policyRegistry, tokens, treasury, actors, deploymentBlock } = binding;
   const target = (item: typeof market) => [item.address.toLowerCase(), item.codeHash.toLowerCase()];
-  const exclusive = [market.address, tokens.EURf.address, tokens.USDf.address, treasury, actors.seller, actors.buyer]
+  const exclusive = [market.address, policyRegistry.address, tokens.EURf.address, tokens.USDf.address, treasury, actors.seller, actors.buyer]
     .map((address) => address.toLowerCase());
   const revision = hash(JSON.stringify([manifestHash.toLowerCase(), String(deploymentBlock),
-    target(market), target(tokens.EURf), target(tokens.USDf), ...exclusive]));
+    target(market), target(policyRegistry), target(tokens.EURf), target(tokens.USDf), ...exclusive]));
   try {
     db.exec(`
       PRAGMA busy_timeout = 5000;

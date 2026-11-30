@@ -10,6 +10,7 @@ import type { Abi, Address, Hex } from "viem";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createG1Runtime } from "../../packages/server/src/session/g1-runtime.ts";
+import { createDemoHttp } from "../../packages/server/src/session/demo-http.ts";
 
 
 const address = (n: number): Address => `0x${n.toString(16).padStart(40, "0")}`;
@@ -208,13 +209,14 @@ function action(cookie: string, key: string, body: unknown = transfer) {
 test("shares verification and admission across the G1 routes and reconciles after expiry", async (t) => {
   const { config, include, counters, seedConfirmationReads } = setup(t);
   const runtime = createG1Runtime(config);
-  const cookie = await session(await runtime.createDemoSession(post("demo-sessions", requestBody)));
-  const anotherCookie = await session(await runtime.createDemoSession(post("demo-sessions", requestBody)));
-  assert.equal((await runtime.preflight(post("preflight", transfer, cookie))).status, 200);
+  const http = createDemoHttp({ g1: runtime });
+  const cookie = await session(await http.createDemoSession(post("demo-sessions", requestBody)));
+  const anotherCookie = await session(await http.createDemoSession(post("demo-sessions", requestBody)));
+  assert.equal((await http.preflight(post("preflight", transfer, cookie))).status, 200);
   assert.equal((await runtime.postAction(action(cookie, "too-much", {
     ...transfer, args: { ...transfer.args, amountAtoms: "2" },
   }))).status, 403);
-  const unknown = await runtime.postAction(action(cookie, "attempt"));
+  const unknown = await http.postAction(action(cookie, "attempt"));
   const response = await unknown.json();
   assert.equal(unknown.status, 202);
   assert.equal(response.code, "TX_STATUS_UNKNOWN");
@@ -233,7 +235,7 @@ test("shares verification and admission across the G1 routes and reconciles afte
   const confirmed = await runtime.reconcilePending(0, 1);
   assert.ok(confirmed.nextAfter);
   assert.equal(confirmed.results[0].kind, "recorded");
-  const observed = await runtime.getTransaction(get(cookie), txHash);
+  const observed = await http.getTransaction(get(cookie), txHash);
   assert.equal(observed.status, 200);
   assert.deepEqual((await observed.json()).receipt, {
     origin: "receipt", status: "success", blockNumber: "45", blockHash: hash(45),

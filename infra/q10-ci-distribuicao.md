@@ -271,3 +271,32 @@ No próximo candidato Linux x64, rode o [procedimento de reprodução](#reprodu�
 | Q12 | `forge test --root contracts --offline --match-contract '^(AtomicityTest\|TransferRoutesTest)$'` passou 16/16 em Solc 0.8.39. C12 verifica identidade e allowance separadamente, fronteiras de validade e carência, concentração agregada de duas carteiras e saldo/allowance em reverts. C22 verifica revogação e restauração, disputa de allowance, saldo e tesouraria agregados, prazos e rollback após as três transferências. Os números de gás do runner incluem a montagem do teste. | I20 precisa ligar estado pré e pós, recibo ou revert, epochs e snapshots canônicos do mesmo cenário aos três fluxos on-chain e à interface. Registrar oferta/proposta, saldos e allowances sem mudança no caso revogado, uma liquidação no caso permitido e ausência de dupla liquidação. Rodar a suíte integral de contratos na integração. Sequências fuzz e autorização de ativação exigem a evidência própria dos gates seguintes. |
 
 A reabertura local demonstra persistência do diário SQLite entre handlers. Persistência do volume após reinício do host permanece no checklist de S02. I10 e I20 exigem a execução real do backlog. Os cenários locais permanecem evidência de fixture e de Foundry. [Matriz de validação](../LapLlace_Execucao_v2/06_VALIDACAO_E_PONTUACAO.md) · [Critérios I10/I20](../LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md)
+
+## Pré-release Linux em uma execução
+
+O [workflow Q10](../.github/workflows/q10-prerelease.yml) é manual e recebe um SHA completo aprovado por A1. O executor Linux x64 usa Node 24.14.1, npm 11.11.0, Python 3.12 ou superior e Docker com cgroup v2. O checkout do workflow fornece o verificador. Um checkout separado do candidato fornece apenas o SHA solicitado via `git archive`. O script confere HEAD, cabeçalho PAX e versões antes de usar as fontes. Nenhum pacote, log bruto ou banco é publicado pelo workflow. [Sintaxe de workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) · [Limites de contêiner](https://docs.docker.com/engine/containers/resource_constraints/)
+
+No executor já autorizado, com a revisão que contém este verificador e um checkout distinto da revisão aprovada:
+
+```sh
+candidate_sha=<SHA-completo-aprovado>
+python3 -B infra/q10/prerelease.py "$candidate_sha" /var/tmp/q10-release-run /caminho/do/checkout-candidato
+```
+
+Use um diretório de saída novo e fora do checkout candidato. `release-report.json` registra estados, digests, contagem de achados, códigos HTTP e métricas de memória. Os logs detalhados ficam em `private-logs/` no executor. Preserve esses logs localmente conforme o runbook e compartilhe apenas a síntese sanitizada. O lockfile é verificado antes da instalação. O script ainda executa o check físico e o smoke se o lockfile falhar e a construção puder continuar. O check físico roda na extração do tar, verifica o inventário e mantém achados independentes. O tar rejeita caminhos sensíveis, escapes, membros duplicados, hardlinks e links para fora da árvore.
+
+O smoke usa a imagem Node já fixada no histórico Q10, com rede desabilitada, runtime montado somente para leitura e SQLite descartável em `/tmp`. Exige os cinco resultados do smoke canônico, incluindo 503 de pool ocupado após reiniciar o servidor sobre o mesmo banco. Exige `memory.max=536870912`, swap zero, pico não superior ao limite e zero OOM kills no cgroup do contêiner. Essa persistência é do smoke local. O volume do host ainda precisa da verificação S02. `eligible` só é verdadeiro se todas as etapas passarem. [Métricas cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory)
+
+### Evidência e decisões abertas
+
+Os seis registros novos no check são cópias físicas completas de bytes, cookie, nanoid, p-queue, path-to-regexp e strip-ansi. Cada registro fixa os três arquivos do componente, a identidade do manifest Next e os hashes dos avisos principais, transitivos e do bootstrap ncc/Webpack já comprovados. O conjunto `next-server` não entrou nos registros aprovados. A resolução do import configurável, a condição Critters e a cobertura integral de atribuição exigem evidência no alvo. [Registro exato](q10/reviewed-components.json) · [Proveniência](q10-notice-sources.md#revisão-dos-avisos-de-next-server)
+
+| Pendência | Condição objetiva para A1 |
+|---|---|
+| `next-server` | Conferir os quatro hashes do candidato, os avisos por trecho, a configuração que determina os imports e a presença ou exclusão justificada de Critters. Só então avaliar regra por conjunto exato de arquivos e avisos. |
+| `client-only` | Preservar o SHA do marcador exigido pelo Styled JSX. Só rever o bloqueio com upstream identificável e atribuição suficiente para a versão distribuída, ou com alternativa autorizada e novo smoke do consumidor. |
+| WOFF2 | Aguardar integração das fontes do sistema e checar a ausência física no tar Linux. |
+| Lockfile | Manter bloqueado enquanto as 14 opcionais estiverem sem decisão de A1 para o gate de dependências. A ausência física ou versão do snapshot não resolve este gate. |
+| Memória, persistência e smoke | Aceitar somente medições e respostas do tar construído para o SHA aprovado. Conservar a verificação separada do volume do host. |
+
+O tar de ensaio offline foi gerado com o snapshot histórico **Windows**, SHA-256 `5b8cd547afaa1dde1e5a1de46a5282c82223bac60b830333df758a3ac4a9b867`. A extração preservou o digest de conteúdo `e37b1c691cbb8a6b2e6d7f9b9a3c7e3494b4eeb66e9c739eafdbf8c07e63dd50`, o do inventário `800b7906b25575237a793e04d02be569de890e2d4db8cb844abba4b5f3515afc` e 65 manifests. O checker retornou 1 com 13 vínculos e os mesmos 21 achados. As 12 fixtures do checker, sete testes da pré-release e a validação YAML local passaram. O workflow e o smoke de 512 MiB seguem sem execução Linux nesta rodada. O lockfile retornou 1 com 14 opcionais.

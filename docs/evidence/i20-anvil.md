@@ -1,0 +1,19 @@
+# I20 · Liquidação e reversão em Anvil
+
+A1 reproduziu o bloco B12/B13 de `553f23b` e `5ece8a4` na base `220227a`, com Anvil 1.10.1 em loopback, rede 31337 e hard fork Cancun. Os handlers HTTP e SQLite foram exercitados com contratos implantados localmente e contas descartáveis. O teste injeta perda de resposta após o envio aceito pelo nó. A reconsulta recupera `UNKNOWN` e um recibo com duas confirmações sem nova transmissão. Outra capacidade recebe 404 ao consultar o hash privado. Os casos de paginação densa e reorg usam RPC simulado.
+
+| Aceite | Bloco | Hash local | Gás usado |
+|---|---:|---|---:|
+| Liquidação confirmada | 26 | `0xd5e80cc96b6778e3a9feec6a50dbbd0ef904d5bcc06b3e481afc4a4bb5bae2f9` | 419.687 |
+| Revert após revogar a tesouraria | 37 | `0x5c7c0bca5d89122b93b353a893f2fdf969b63029cea5d1b5ab164f60100a1a37` | 159.724 |
+
+O primeiro recibo confirmou 30 EURf do vendedor para o comprador, 31,6932 USDf do comprador para o vendedor e 0,6468 USDf para a tesouraria. Os custos foram 0,3234 USDf de spread e 0,3234 USDf de penalidade. O segundo recibo teve zero logs e preservou oito saldos, dois allowances e os estados de oferta e proposta. O preflight posterior retornou `ELIGIBILITY_CHANGED`. Os dois aceites usaram o limite observado de 521.114 gas no ensaio. Os limites e os recibos pertencem à cadeia local descartável.
+
+```powershell
+forge build --root contracts --offline
+node scripts/generate-transfer-abis.mjs --check
+$env:LAPLACE_ANVIL_ARTIFACT_ROOT = (Resolve-Path -LiteralPath 'contracts/out').Path
+node --test --test-isolation=none tests/unit/b11-g1-runtime.test.ts tests/unit/b12-b13-market-local.test.ts tests/unit/b12-market-anvil.test.ts
+```
+
+Os oito casos focados passaram. O teste imprime hashes, blocos, pernas e preços efetivos da execução. Cada rodada gera endereços e hashes próprios. O job de CI inclui a execução em Anvil depois de instalar Foundry e compilar os artefatos. Ainda faltam o frontend U11, dois contextos de navegador e a implantação aprovada para o aceite de I20. [Matriz de aceite](../../infra/q10-matriz-i10-i20.md)

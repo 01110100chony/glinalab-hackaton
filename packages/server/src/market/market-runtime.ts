@@ -1,10 +1,10 @@
 import { versions } from "node:process";
 import type { Hash32 } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
-import { createPublicClient } from "viem";
-import type { Abi, Transport } from "viem";
+import { BaseError, createPublicClient, HttpRequestError, SocketClosedError, TimeoutError } from "viem";
+import type { Transport } from "viem";
 import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
-import type { LocalMarketBinding, MarketActor } from "../../../chain/src/market-local.ts";
+import type { LocalMarketBinding, MarketActor, MarketCursor } from "../../../chain/src/market-local.ts";
 import { verifySignedCall } from "../../../chain/src/transfer-envelope.ts";
 import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
 import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts";
@@ -16,7 +16,6 @@ type Serialized = Parameters<typeof verifySignedCall>[0];
 type Config = Readonly<{
   databasePath: string;
   binding: LocalMarketBinding;
-  c21Abi: Abi;
   transport: Transport;
   // Local fixture providers delineate submission from preparation. Neither
   // function is implemented or exported by this runtime.
@@ -25,18 +24,47 @@ type Config = Readonly<{
   limits: TransferFeeLimits;
 }>;
 
+function unavailable(error: unknown) {
+  const disconnected = error instanceof BaseError && error.walk((cause) =>
+    cause instanceof HttpRequestError || cause instanceof SocketClosedError || cause instanceof TimeoutError);
+  return disconnected ? "RPC_UNAVAILABLE" as const : "SNAPSHOT_UNAVAILABLE" as const;
+}
+
 /** Local-only controller surface. Role is derived from a capability issued
  * here, never from DemoAction or a request parameter. No Next route calls it.
  */
-export function createLocalMarketRuntime({ databasePath, binding: input, c21Abi, transport, prepare, submit, limits }: Config) {
+export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits }: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
   const fees = Object.freeze({ ...limits });
-  const adapter = createLocalMarketAdapter(transport, c21Abi, binding);
+  const adapter = createLocalMarketAdapter(transport, binding);
   const observe = createCallReceiptReader(transport, binding.chainId);
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
 
   return {
+    cursorScope: `${binding.instanceId}:${binding.manifestHash}`,
+
+    authorize(token: string) {
+      const store = openLocalMarketStore(databasePath, binding);
+      try {
+        return store.authorize(token);
+      } finally {
+        store.close();
+      }
+    },
+
+    async preflight(token: string, input: unknown) {
+      const store = openLocalMarketStore(databasePath, binding);
+      try {
+        const actor = store.authorize(token);
+        return actor ? await adapter.preflight(input, actor) : { ok: false as const, code: "NOT_AUTHORIZED" as const };
+      } catch (error) {
+        return { ok: false as const, code: unavailable(error) };
+      } finally {
+        store.close();
+      }
+    },
+
     async issue(ttlMs = 300_000) {
       await adapter.verify();
       const store = openLocalMarketStore(databasePath, binding);
@@ -47,13 +75,13 @@ export function createLocalMarketRuntime({ databasePath, binding: input, c21Abi,
       }
     },
 
-    async read(token: string, from: bigint, to: bigint) {
+    async read(token: string, cursor?: MarketCursor, at?: { from: bigint; to: bigint }) {
       const store = openLocalMarketStore(databasePath, binding);
       try {
-        return store.authorize(token) ? { ok: true as const, ...await adapter.readBook(from, to) } :
+        return store.authorize(token) ? { ok: true as const, ...await adapter.readBook(cursor, at) } :
           { ok: false as const, code: "NOT_AUTHORIZED" as const };
-      } catch {
-        return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
+      } catch (error) {
+        return { ok: false as const, code: unavailable(error) };
       } finally {
         store.close();
       }
@@ -104,8 +132,8 @@ export function createLocalMarketRuntime({ databasePath, binding: input, c21Abi,
           if (recorded?.receipt) return { ok: true as const, created: true, action: recorded };
           return { ok: false as const, code: "TX_STATUS_UNKNOWN" as const, requestId };
         }
-      } catch {
-        return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const, ...(requestId ? { requestId } : {}) };
+      } catch (error) {
+        return { ok: false as const, code: unavailable(error), ...(requestId ? { requestId } : {}) };
       } finally {
         store.close();
       }

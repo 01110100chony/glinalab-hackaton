@@ -1,4 +1,4 @@
-import { defaultG1Runtime } from "../../../../../../packages/server/src/session/g1-runtime.ts";
+import { defaultDemoHttp } from "../../../../../../packages/server/src/session/demo-http.ts";
 
 export const runtime = "nodejs";
-export const POST = defaultG1Runtime.createDemoSession;
+export const POST = defaultDemoHttp.createDemoSession;

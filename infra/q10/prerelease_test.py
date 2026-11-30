@@ -1,0 +1,145 @@
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+from prerelease import LIMIT, SMOKE, extract_runtime, physical_summary, smoke_summary
+
+
+class RuntimeArchiveTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.archive = self.root / "runtime.tar"
+        self.destination = self.root / "extract"
+
+    def pack(self, *members):
+        with tarfile.open(self.archive, "w:") as archive:
+            root = tarfile.TarInfo("runtime")
+            root.type = tarfile.DIRTYPE
+            archive.addfile(root)
+            for name, data, kind in members:
+                entry = tarfile.TarInfo(name)
+                entry.type = kind
+                if kind == tarfile.REGTYPE:
+                    entry.size = len(data)
+                    archive.addfile(entry, io.BytesIO(data))
+                else:
+                    entry.linkname = data
+                    archive.addfile(entry)
+
+    def test_preserves_bytes_and_notice(self):
+        self.pack(("runtime/THIRD-PARTY-NOTICES/LICENSE", b"MIT fixture\n", tarfile.REGTYPE))
+        runtime = extract_runtime(self.archive, self.destination)
+        self.assertEqual((runtime / "THIRD-PARTY-NOTICES/LICENSE").read_bytes(), b"MIT fixture\n")
+
+    def test_rejects_unsafe_paths_before_writing(self):
+        for name in ("other/package.json", "runtime/../secrets", "runtime/.env.local",
+                     "runtime/.npmrc", "runtime/server.js.map", "runtime/local.sqlite"):
+            with self.subTest(name=name):
+                self.pack((name, b"fixture", tarfile.REGTYPE))
+                with self.assertRaises(ValueError):
+                    extract_runtime(self.archive, self.destination)
+                self.assertFalse(self.destination.exists())
+
+    def test_rejects_duplicate_members_and_children_of_aliases(self):
+        first = ("runtime/alias", "assets", tarfile.SYMTYPE)
+        for duplicate in (first, ("runtime/alias/member", b"data", tarfile.REGTYPE)):
+            self.pack(first, duplicate)
+            with self.assertRaises(ValueError):
+                extract_runtime(self.archive, self.destination)
+            self.assertFalse(self.destination.exists())
+
+    def test_rejects_link_outside_runtime(self):
+        for link in ("../outside", "/etc/passwd", "C:/outside"):
+            self.pack(("runtime/alias", link, tarfile.SYMTYPE))
+            with self.assertRaises(ValueError):
+                extract_runtime(self.archive, self.destination)
+            self.assertFalse(self.destination.exists())
+
+    def test_summary_omits_raw_content(self):
+        fixture = {
+            "platform": "linux", "arch": "x64", "inventorySha256": "a" * 64, "contentSha256": "b" * 64,
+            "packageCount": 1, "notices": [], "fonts": [], "native": [], "reviewedAttributions": [],
+            "findings": [{"code": "unknown-component", "path": "private/path"}, {"code": "\nunsafe"}],
+        }
+        report = physical_summary(fixture)
+        self.assertEqual(report["findings"], {"other": 1, "unknown-component": 1})
+        self.assertNotIn("private/path", json.dumps(report))
+        fixture["platform"] = "win32"
+        with self.assertRaises(ValueError):
+            physical_summary(fixture)
+
+    def test_smoke_observations_require_the_restart_result(self):
+        log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
+        report = smoke_summary(log)
+        self.assertEqual(report, {"http": SMOKE, "memory": {"limitBytes": LIMIT, "peakBytes": 1234, "oomKills": 0}})
+        self.assertNotIn("http", smoke_summary(log.replace('"afterRestart":503', '"afterRestart":201')))
+        self.assertNotIn("memory", smoke_summary(log.replace("1234", "undefined")))
+
+
+
+    def test_lockfile_and_physical_fail_independently(self):
+        from unittest.mock import patch
+        from prerelease import prerelease, sha256
+
+        candidate = "a" * 40
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+
+        for failed_gate in ("lockfile", "physical"):
+            with self.subTest(gate=failed_gate):
+                output = self.root / failed_gate
+
+                def runner(args, *, cwd, env, stdout, stderr, timeout, check):
+                    name = Path(stdout.name).stem
+                    if name == "source":
+                        stdout.write((candidate + "\n").encode())
+                    elif name == "node":
+                        stdout.write(b"linux/x64/v24.14.1\n")
+                    elif name == "npm":
+                        stdout.write(b"11.11.0\n")
+                    elif name == "git-archive":
+                        with tarfile.open(output / "source.tar", "w:", pax_headers={"comment": candidate}) as tar:
+                            for file in ("package-lock.json", "scripts/smoke-web-runtime.mjs"):
+                                info = tarfile.TarInfo(file)
+                                info.size = 2
+                                tar.addfile(info, io.BytesIO(b"{}"))
+                    elif name == "stage":
+                        target = Path(args[-1])
+                        target.mkdir()
+                        (target / "runtime-inventory.json").write_text("{}")
+                    elif name == "physical":
+                        self.assertEqual(Path(args[-2]), output / "extracted" / "runtime")
+                        report = {
+                            "platform": "linux", "arch": "x64", "contentSha256": "b" * 64,
+                            "inventorySha256": sha256(Path(args[-2]) / "runtime-inventory.json"),
+                            "packageCount": 1, "notices": [], "fonts": [], "native": [], "reviewedAttributions": [],
+                            "findings": [{"code": "unknown-component"}] if failed_gate == name else [],
+                        }
+                        stdout.write(json.dumps(report).encode())
+                    elif name == "smoke":
+                        self.assertEqual(args[args.index("--memory") + 1], str(LIMIT))
+                        self.assertEqual(args[args.index("--network") + 1], "none")
+                        line = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\n"
+                        stdout.write(line.encode())
+                    return subprocess.CompletedProcess(args, int(name == failed_gate))
+
+                with patch("prerelease.platform.system", return_value="Linux"), \
+                        patch("prerelease.platform.machine", return_value="x86_64"), \
+                        patch("prerelease.subprocess.run", side_effect=runner), \
+                        redirect_stdout(io.StringIO()):
+                    report = prerelease(candidate, checkout, output)
+                self.assertFalse(report["eligible"])
+                self.assertEqual(report["phases"][failed_gate], "failed")
+                self.assertEqual(report["phases"]["physical" if failed_gate == "lockfile" else "lockfile"], "passed")
+                self.assertEqual(report["phases"]["smoke"], "passed")
+                self.assertEqual(report["phases"]["memory"], "passed")
+
+if __name__ == "__main__":
+    unittest.main()

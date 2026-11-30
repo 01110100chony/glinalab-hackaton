@@ -1,8 +1,8 @@
-import { defaultG1Runtime } from "../../../../../../../packages/server/src/session/g1-runtime.ts";
+import { defaultDemoHttp } from "../../../../../../../packages/server/src/session/demo-http.ts";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request, context: { params: Promise<{ hash: string }> }) {
   const { hash } = await context.params;
-  return defaultG1Runtime.getTransaction(request, hash);
+  return defaultDemoHttp.getTransaction(request, hash);
 }

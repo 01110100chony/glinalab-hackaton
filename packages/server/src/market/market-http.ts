@@ -1,0 +1,193 @@
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { versions } from "node:process";
+import type { ApiError, Hash32 } from "@lapllace/contracts-api";
+import { isDemoAction } from "@lapllace/contracts-api/validation";
+import type { MarketCursor } from "../../../chain/src/market-local.ts";
+import { transactionHashPattern } from "../transfer/action-state.ts";
+import type { createLocalMarketRuntime } from "./market-runtime.ts";
+
+if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
+
+const cookieName = "lapllace_market";
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const decimal = /^(0|[1-9][0-9]{0,19})$/;
+const uint64 = (1n << 64n) - 1n;
+const noStore = { "Cache-Control": "no-store" };
+
+type Runtime = ReturnType<typeof createLocalMarketRuntime>;
+type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array }>;
+type Code = ApiError["code"];
+
+function json(body: unknown, status = 200) {
+  return Response.json(body, { status, headers: noStore });
+}
+
+function error(status: number, action: string, code: Code, requestId: string = randomUUID(), details: ApiError["details"] = {}) {
+  const messages: Partial<Record<Code, string>> = {
+    INVALID_INPUT: "Requisição de mercado inválida.",
+    NOT_AUTHORIZED: "O lease não autoriza a operação.",
+    IDEMPOTENCY_CONFLICT: "A chave está vinculada a outra ação.",
+    TX_STATUS_UNKNOWN: "A instância aguarda reconciliação.",
+    SNAPSHOT_UNAVAILABLE: "Snapshot de mercado indisponível.",
+    RPC_UNAVAILABLE: "Consulta de mercado indisponível.",
+  };
+  const body: ApiError = {
+    action, code, requestId, details,
+    message: messages[code] ?? "A ação foi negada no snapshot de mercado.",
+    retryable: status === 503 || code === "TX_STATUS_UNKNOWN",
+  };
+  return json(body, status);
+}
+
+function cookies(request: Request) {
+  return (request.headers.get("cookie") ?? "").split(";").map((part) => part.trim());
+}
+
+export function hasMarketCapability(request: Request) {
+  return cookies(request).some((part) => part.startsWith(cookieName + "="));
+}
+
+function capability(request: Request) {
+  const cookiesFound = cookies(request).filter((part) => part.startsWith(cookieName + "="));
+  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(cookieName.length + 1) : "";
+  return tokenPattern.test(token) ? token : null;
+}
+
+export function localMarketCookie(token: string, expiresAt: number, secure = false) {
+  if (!tokenPattern.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+    throw new Error("Invalid fixture capability");
+  }
+  return `${cookieName}=${token}; Path=/api; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+}
+
+function readCursor(encoded: string, sign: (encoded: string) => Buffer): MarketCursor | null {
+  if (encoded.length > 260 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(encoded)) return null;
+  const [payload, mac] = encoded.split(".");
+  const signature = Buffer.from(mac, "base64url");
+  if (!timingSafeEqual(signature, sign(payload))) return null;
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!Array.isArray(decoded) || decoded.length !== 5) return null;
+    const [version, blockNumber, blockHash, nextBlock, logIndex] = decoded;
+    if (version !== "1" || typeof blockNumber !== "string" || !decimal.test(blockNumber) || BigInt(blockNumber) > uint64 ||
+        typeof nextBlock !== "string" || !decimal.test(nextBlock) || BigInt(nextBlock) > BigInt(blockNumber) ||
+        typeof blockHash !== "string" || !transactionHashPattern.test(blockHash) ||
+        typeof logIndex !== "number" || !Number.isSafeInteger(logIndex) || logIndex < 0) return null;
+    return { blockNumber: BigInt(blockNumber), blockHash: blockHash as Hash32, position: { blockNumber: BigInt(nextBlock), logIndex } };
+  } catch {
+    return null;
+  }
+}
+
+/** Only a trusted local composition can supply the verified runtime and cursor key. */
+export function createMarketHttp(config?: Config) {
+  const runtime = config?.runtime;
+  const cursorKey = config && Buffer.from(config.cursorKey);
+  if (cursorKey && cursorKey.length < 32) throw new Error("Market cursor key must contain at least 32 bytes");
+
+  async function withCapability(
+    request: Request, action: string,
+    handle: (runtime: Runtime, token: string) => Response | Promise<Response>,
+  ) {
+    if (!runtime) return error(503, action, "SNAPSHOT_UNAVAILABLE");
+    const token = capability(request);
+    if (!token) return error(401, action, "NOT_AUTHORIZED");
+    try {
+      if (!runtime.authorize(token)) return error(401, action, "NOT_AUTHORIZED");
+      return await handle(runtime, token);
+    } catch {
+      return error(503, action, "SNAPSHOT_UNAVAILABLE");
+    }
+  }
+
+  return {
+    async getOffers(request: Request) {
+      const action = "LIST_OFFERS";
+      const query = Array.from(new URL(request.url).searchParams);
+      if (query.length > 1 || (query.length === 1 && query[0][0] !== "cursor")) return error(400, action, "INVALID_INPUT");
+      return withCapability(request, action, async (runtime, token) => {
+        const sign = (payload: string) => createHmac("sha256", cursorKey!)
+          .update(JSON.stringify(["market-offers", runtime.cursorScope, token, payload])).digest();
+        const cursor = query.length ? readCursor(query[0][1], sign) : undefined;
+        if (cursor === null) return error(400, action, "INVALID_INPUT");
+        const result = await runtime.read(token, cursor);
+        if (!result.ok) return result.code === "NOT_AUTHORIZED" ? error(401, action, result.code) : error(503, action, result.code);
+        const { origin, chainId, snapshot, policyRef, offers, proposals, balances, history, next } = result;
+        let nextCursor = null;
+        if (next) {
+          const encoded = Buffer.from(JSON.stringify(["1", snapshot.blockNumber, snapshot.blockHash, String(next.blockNumber), next.logIndex]))
+            .toString("base64url");
+          nextCursor = encoded + "." + sign(encoded).toString("base64url");
+        }
+        return json({ schemaVersion: "1", origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor });
+      });
+    },
+
+    async preflight(request: Request) {
+      const input: unknown = await request.json().catch(() => null);
+      if (new URL(request.url).search || !isDemoAction(input) || input.action === "TRANSFER") {
+        return error(400, "PREFLIGHT", "INVALID_INPUT");
+      }
+      const { action } = input;
+      return withCapability(request, action, async (runtime, token) => {
+        const result = await runtime.preflight(token, input);
+        if (!result.ok && !("origin" in result)) {
+          if (result.code === "NOT_AUTHORIZED") return error(403, action, result.code);
+          return error(result.code === "INVALID_INPUT" ? 400 : 503, action, result.code);
+        }
+        if (!result.ok && result.code === "SNAPSHOT_UNAVAILABLE") return error(503, action, result.code);
+        return json({
+          schemaVersion: "1", requestId: randomUUID(), action, origin: result.origin, chainId: result.chainId,
+          snapshot: result.snapshot, policyRef: result.policyRef,
+          administrativeResult: { allowed: result.ok, code: result.ok ? null : result.code },
+        });
+      });
+    },
+
+    async postAction(request: Request) {
+      const input: unknown = await request.json().catch(() => null);
+      const idempotencyKey = request.headers.get("Idempotency-Key");
+      if (new URL(request.url).search || !isDemoAction(input) || input.action === "TRANSFER") {
+        return error(400, "DEMO_ACTION", "INVALID_INPUT");
+      }
+      const { action } = input;
+      if (!idempotencyKey?.trim() || idempotencyKey.length > 256) return error(400, action, "INVALID_INPUT");
+      return withCapability(request, action, async (runtime, token) => {
+        const result = await runtime.execute(token, idempotencyKey, input);
+        if (!result) return error(503, action, "SNAPSHOT_UNAVAILABLE");
+        if (!result.ok) {
+          const requestId = "requestId" in result ? result.requestId : undefined;
+          if (result.code === "SNAPSHOT_UNAVAILABLE" || result.code === "RPC_UNAVAILABLE") {
+            return error(503, action, result.code, requestId);
+          }
+          if ("origin" in result) return error(422, action, result.code, requestId, {
+            origin: result.origin, chainId: result.chainId, blockNumber: result.snapshot.blockNumber,
+            blockHash: result.snapshot.blockHash, manifestHash: result.snapshot.manifestHash,
+            configHash: result.policyRef.configHash, activationEpoch: result.policyRef.activationEpoch,
+            contractError: result.contractError,
+          });
+          if (result.code === "TX_STATUS_UNKNOWN" && requestId) {
+            return error(202, action, result.code, requestId, { status: "UNKNOWN" });
+          }
+          const status = result.code === "NOT_AUTHORIZED" ? 403 : result.code === "INVALID_INPUT" ? 400 : 409;
+          return error(status, action, result.code, requestId);
+        }
+        const { requestId, status, txHash } = result.action;
+        if (status === "UNKNOWN") return error(202, action, "TX_STATUS_UNKNOWN", requestId, {
+          status, ...(txHash ? { txHash } : {}),
+        });
+        return json({ requestId, status, ...(txHash ? { txHash } : {}) },
+          status === "MINED_SUCCESS" || status === "MINED_REVERT" ? 200 : 202);
+      });
+    },
+
+    async getTransaction(request: Request, txHash: string) {
+      const action = "TRANSACTION_STATUS";
+      if (new URL(request.url).search || !transactionHashPattern.test(txHash)) return error(400, action, "INVALID_INPUT");
+      return withCapability(request, action, (runtime, token) => {
+        const result = runtime.getTransaction(token, txHash as Hash32);
+        return result ? json(result) : error(404, action, "NOT_AUTHORIZED");
+      });
+    },
+  };
+}
