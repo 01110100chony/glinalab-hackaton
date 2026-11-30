@@ -35,7 +35,7 @@ function inventory(count, withMarket = true) {
         groupId: hash(1900 + i * 100 + j), eurBaseAt: "1795324800", usdBaseAt: "1795324800",
       }])),
       validUntil: "1798608000",
-      funding: { senderWei: withMarket ? "3524783000000000" : "296976000000000",
+      funding: { senderWei: withMarket ? "3527417000000000" : "299610000000000",
         sellerWei: withMarket ? "3188603000000000" : "0" },
       market: withMarket ? {
         sellerKeyRef: keyRef(100 * i + 3),
@@ -71,7 +71,7 @@ test("planeja 3, 5 e 10 instâncias e contabiliza uso financiado uma vez", () =>
     assert.equal(first.market.buyer.address, input.instances[0].wallets.sender);
     assert.equal(first.market.seller.address, input.instances[0].wallets.approved);
     assert.equal(first.allocations.USDf[1].amount, 110000000n);
-    assert.equal(first.usage.senderGas, 3524783n);
+    assert.equal(first.usage.senderGas, 3527417n);
     assert.equal(first.usage.sellerGas, 3188603n);
     assert.equal(first.budget.usageReserveWei, first.budget.fundingValueWei);
     assert.equal(first.budget.totalMaxWei, first.budget.deploymentGasWei + first.budget.fundingFeeWei + first.budget.fundingValueWei);
