@@ -4,6 +4,7 @@ import { versions } from "node:process";
 import { http } from "viem";
 import type { Transport } from "viem";
 import { createDemoHttp } from "./demo-http.ts";
+import { createG1Admission } from "./g1-admission.ts";
 import { createG1Runtime } from "./g1-runtime.ts";
 import type { G1ExecutionConfig, G1SignerBinding } from "./g1-runtime.ts";
 import { createLocalG1SignerProvider } from "./g1-signer-provider.ts";
@@ -133,6 +134,20 @@ export function createG1Host(environment: Environment = process.env, dependencie
   const rpcUrl = environment.LAPLACE_G1_RPC_URL;
   const sqlitePath = environment.LAPLACE_SQLITE_PATH;
   const secretPath = environment.LAPLACE_G1_SIGNERS_PATH;
+  let admission: ReturnType<typeof createG1Admission> | undefined;
+  if (mode === "real") {
+    try {
+      admission = createG1Admission({
+        key: environment.LAPLACE_G1_ADMISSION_KEY ?? "",
+        origin: environment.LAPLACE_G1_PUBLIC_ORIGIN ?? "",
+        publicInstanceIds: (environment.LAPLACE_G1_PUBLIC_INSTANCE_IDS ?? "").split(","),
+        maxAcquisitions: Number(environment.LAPLACE_G1_MAX_ACQUISITIONS ?? ""),
+        windowMs: Number(environment.LAPLACE_G1_ACQUISITION_WINDOW_MS ?? ""),
+      });
+    } catch {
+      // The public acquisition path stays closed with an incomplete policy.
+    }
+  }
   const { signerProvider: injectedProvider, volumeRoot = defaultVolume, pageSize = 5 } = dependencies;
   let startup: Promise<HostState> | undefined;
   let volumeLost = false;
@@ -147,7 +162,7 @@ export function createG1Host(environment: Environment = process.env, dependencie
         (!injectedProvider && !secretPath)) {
       return hostBlocked("PROVIDER_UNAVAILABLE");
     }
-    if (!configPath || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 25) return hostBlocked("CONFIG_UNAVAILABLE");
+    if (!configPath || !admission || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 25) return hostBlocked("CONFIG_UNAVAILABLE");
 
     let config: ReturnType<typeof readConfiguration>;
     try {
@@ -180,7 +195,7 @@ export function createG1Host(environment: Environment = process.env, dependencie
     const { privateCatalog, manifestBytes, expectedSha256, fees, maxAmountAtoms, maxActions, windowMs } = config;
     const signerProvider = injectedProvider ?? createLocalG1SignerProvider(secretPath!, transport, fees.maxCostWei);
     const runtime = createG1Runtime({
-      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, assertStorage: checkVolume,
+      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume,
       async execution(bindings) {
         const signers = await resolveSigners(signerProvider, bindings);
         return { signers, submit: signerProvider.submit.bind(signerProvider), fees, maxAmountAtoms, maxActions, windowMs };
@@ -213,6 +228,10 @@ export function createG1Host(environment: Environment = process.env, dependencie
   let running = false;
   return {
     http: {
+      getDemoAdmission(request: Request) {
+        if (admission) return admission.challenge(request);
+        return new Response(null, { status: mode === "offline" ? 204 : 503, headers: { "Cache-Control": "no-store" } });
+      },
       createDemoSession: async (request: Request) => (await httpForRequest()).createDemoSession(request),
       preflight: async (request: Request) => (await httpForRequest()).preflight(request),
       postAction: async (request: Request) => (await httpForRequest()).postAction(request),

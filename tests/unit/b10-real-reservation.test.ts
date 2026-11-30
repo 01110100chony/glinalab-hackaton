@@ -9,6 +9,7 @@ import { Worker } from "node:worker_threads";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { openLeaseStore } from "../../packages/server/src/session/leases.ts";
 import { validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
+import { fixtureAdmission, fixtureChallenge } from "../fixtures/g1-admission.ts";
 
 function databasePath(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), "lapllace-real-lease-"));
@@ -201,6 +202,68 @@ test("concurrent connections grant only one lease for overlapping resources", { 
     assert.equal(database.prepare("SELECT count(*) AS total FROM demo_leases").get()?.total, 1);
     assert.equal(database.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 1);
     assert.equal(database.prepare("SELECT count(*) AS total FROM demo_real_addresses").get()?.total, 11);
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  }
+});
+
+test("concurrent public admissions serialize duplicates and fresh identities in the same writer quota", { timeout: 20000 }, async (t) => {
+  const path = databasePath(t);
+  openLeaseStore(path).close();
+  const pool = [candidate(scenario(10)), candidate(scenario(11))];
+  const controller = fixtureAdmission(pool.map(({ instance }) => instance.instanceId));
+  function makeAdmission() {
+    const acquisition = controller.authorize(new Request("https://demo.test/api/demo-sessions", {
+      headers: { cookie: fixtureChallenge() },
+    }));
+    assert.ok(acquisition);
+    return { ...acquisition, maxAcquisitions: 1 };
+  }
+  const first = makeAdmission();
+  const second = makeAdmission();
+  const storeUrl = new URL("../../packages/server/src/session/leases.ts", import.meta.url).href;
+  const gate = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const script = `
+    const { parentPort, workerData: input } = require("node:worker_threads");
+    async function reserve() {
+      const { openLeaseStore } = await import(input.storeUrl);
+      const store = openLeaseStore(input.path);
+      try {
+        parentPort.postMessage("ready");
+        if (Atomics.wait(input.gate, 0, 0, 10000) === "timed-out") throw new Error("Admission barrier timed out");
+        return store.acquirePublicReal(input.pool, input.admission, 5000, null);
+      } finally {
+        store.close();
+      }
+    }
+    reserve().then((result) => parentPort.postMessage(result));
+  `;
+  const workers: Worker[] = [];
+  type Result = ReturnType<ReturnType<typeof openLeaseStore>["acquirePublicReal"]>;
+  let ready = 0;
+  try {
+    const admissions = [first, first, second];
+    const results = await Promise.all(admissions.map((admission) => new Promise<Result>((resolve, reject) => {
+      const worker = new Worker(script, { eval: true, workerData: { storeUrl, path, gate, pool, admission } });
+      workers.push(worker);
+      worker.on("message", (message: "ready" | Result) => {
+        if (message === "ready") {
+          if (++ready === admissions.length) {
+            Atomics.store(gate, 0, 1);
+            Atomics.notify(gate, 0);
+          }
+        } else resolve(message);
+      });
+      worker.once("error", reject);
+      worker.once("exit", (code) => reject(new Error(`Admission worker exited with code ${code}`)));
+    })));
+    assert.deepEqual(results[0], results[1]);
+    const granted = results.filter((result) => result.kind === "granted");
+    assert.equal(new Set(granted.map(({ token }) => token)).size, 1);
+    assert.ok(results.some(({ kind }) => kind === "limited"));
+    using db = openDatabase(path);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM demo_public_admissions").get()?.total, 1);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 1);
   } finally {
     await Promise.all(workers.map((worker) => worker.terminate()));
   }

@@ -1,3 +1,4 @@
+import { fixtureAdmission, fixtureAdmissionHeaders, fixtureChallenge } from "../fixtures/g1-admission.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -133,6 +134,7 @@ function setup(t: TestContext, rpcChainId = "0xaa36a7") {
   return {
     config: {
       mode: "real" as const, databasePath, privateCatalog, manifestBytes, expectedSha256, transport,
+      admission: fixtureAdmission([first.instance.instanceId, second.instance.instanceId]),
       execution: {
         signers: [first, second].map(({ instance }) => ({
           instanceId: instance.instanceId, address: instance.accounts.sender.address, keyRef: instance.accounts.sender.keyRef,
@@ -150,7 +152,8 @@ function setup(t: TestContext, rpcChainId = "0xaa36a7") {
 
 function post(path: string, data: unknown, cookie?: string) {
   return new Request("https://demo.test/api/" + path, {
-    method: "POST", body: JSON.stringify(data), headers: cookie ? { cookie } : {},
+    method: "POST", body: JSON.stringify(data),
+    headers: path.startsWith("demo-sessions") ? fixtureAdmissionHeaders(cookie ?? fixtureChallenge()) : cookie ? { cookie } : {},
   });
 }
 
