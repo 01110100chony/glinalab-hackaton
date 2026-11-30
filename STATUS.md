@@ -12,7 +12,7 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | C10 P0 | S01 | A2 | integrado · `fb0f6d3`; formato e Foundry 15/15 na integração | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
 | C11 P0 | C10 | A2 | integrado · `30eb61a`; Foundry 27/27, formato e snapshot de gás verificados | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
 | C12 P0 | C11 | A5 | pronta · `task_5432de81f074`; A5 em S02 | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
-| B10 P0 | S01/S02 | A3 | offline integrado · `c1784b8`; catálogo local `fa6c7a6` em revisão; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
+| B10 P0 | S01/S02 | A3 | offline integrado · `c1784b8`; catálogo local integrado de `fa6c7a6`; typecheck, unit 8/8 e API 3/3; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
 | B11 P0 | C11/B10 | A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
 | U10 P0 | S01 | A4 | commit `fb2d016` na branch de A4; revisão e handoff manual pendentes | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
