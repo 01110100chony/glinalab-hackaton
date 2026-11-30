@@ -27,55 +27,68 @@ function requireInsert(changes: number | bigint) {
   if (changes !== 1) throw new Error("Incomplete real lease reservation");
 }
 
-/** Read only. A missing or incompatible store is an operational failure. */
-export function resolveActiveLease(path: string, token: string, now = Date.now()) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  using database = new DatabaseSync(path, { readOnly: true });
+/** Use the caller's connection and transaction when composing a lease with a mutation. */
+export function lookupActiveRealLease(database: DatabaseSync, token: string, now: number) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const tokenHash = digest(token);
   const row = database.prepare(`
-    SELECT r.instance_id AS real_id
+    SELECT r.instance_id AS real_id, l.pending
     FROM demo_leases l
     LEFT JOIN demo_real_instances r
       ON r.chain_id = ? AND l.instance_id = 'real:' || r.chain_id || ':' || r.instance_id
     WHERE l.token_hash = ? AND l.expires_at > ?
-  `).get(SEPOLIA_CHAIN_ID, digest(token), now);
+  `).get(SEPOLIA_CHAIN_ID, tokenHash, now);
   if (!row) return null;
   if (typeof row.real_id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(row.real_id)) {
     return { kind: "unsupported" as const };
   }
+  return { kind: "real" as const, instanceId: row.real_id, tokenHash, pending: row.pending === 1 };
+}
+
+/** Read only. A missing or incompatible store is an operational failure. */
+export function resolveActiveLease(path: string, token: string, now = Date.now()) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  using database = new DatabaseSync(path, { readOnly: true });
+  const lease = lookupActiveRealLease(database, token, now);
+  if (lease?.kind !== "real") return lease;
   const addresses = database.prepare(`
     SELECT address FROM demo_real_addresses
     WHERE chain_id = ? AND instance_id = ? AND is_controller = 0
     ORDER BY address
-  `).all(SEPOLIA_CHAIN_ID, row.real_id).map(({ address }) => String(address));
-  return { kind: "real" as const, instanceId: row.real_id, addresses };
+  `).all(SEPOLIA_CHAIN_ID, lease.instanceId).map(({ address }) => String(address));
+  return { kind: "real" as const, instanceId: lease.instanceId, addresses };
+}
+
+export function ensureLeaseSchema(database: DatabaseSync) {
+  database.exec(`
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS demo_leases (
+      token_hash TEXT PRIMARY KEY,
+      instance_id TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS demo_leases_instance ON demo_leases(instance_id, expires_at);
+    CREATE TABLE IF NOT EXISTS demo_real_instances (
+      chain_id TEXT NOT NULL,
+      instance_id TEXT NOT NULL,
+      PRIMARY KEY (chain_id, instance_id)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS demo_real_addresses (
+      chain_id TEXT NOT NULL,
+      address TEXT NOT NULL,
+      instance_id TEXT NOT NULL,
+      is_controller INTEGER NOT NULL CHECK (is_controller IN (0, 1)),
+      PRIMARY KEY (chain_id, address),
+      FOREIGN KEY (chain_id, instance_id) REFERENCES demo_real_instances (chain_id, instance_id)
+    ) STRICT;
+  `);
 }
 
 export function openLeaseStore(path: string) {
   const database = openDatabase(path);
   try {
-    database.exec(`
-      PRAGMA busy_timeout = 5000;
-      CREATE TABLE IF NOT EXISTS demo_leases (
-        token_hash TEXT PRIMARY KEY,
-        instance_id TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS demo_leases_instance ON demo_leases(instance_id, expires_at);
-      CREATE TABLE IF NOT EXISTS demo_real_instances (
-        chain_id TEXT NOT NULL,
-        instance_id TEXT NOT NULL,
-        PRIMARY KEY (chain_id, instance_id)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS demo_real_addresses (
-        chain_id TEXT NOT NULL,
-        address TEXT NOT NULL,
-        instance_id TEXT NOT NULL,
-        is_controller INTEGER NOT NULL CHECK (is_controller IN (0, 1)),
-        PRIMARY KEY (chain_id, address),
-        FOREIGN KEY (chain_id, instance_id) REFERENCES demo_real_instances (chain_id, instance_id)
-      ) STRICT;
-    `);
+    ensureLeaseSchema(database);
   } catch (error) {
     database.close();
     throw error;
