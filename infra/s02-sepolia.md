@@ -105,3 +105,7 @@ Em 30/11/2026, por SSH autorizado, A1 verificou a montagem de `/data` no kernel 
 | Execução e marcador | UUID `7a5cc85d-d744-4fef-b566-355aca307e30`; SHA-256 idêntico na gravação e na leitura: `f9df487c9a6313466a621ada7a406dfbef834d2e75ab3cbdf97ba6eb008b3793` |
 
 Esta evidência cobre o reinício do processo no deploy existente. A recuperação em outra réplica e o ensaio I10 com o banco real de leases são verificações distintas.
+
+### Binários na sessão SSH
+
+A consulta SSH não interativa ao serviço encontrou `node` e `npm` em `/mise/shims`. Ambos apontam para `/usr/local/bin/mise`. O executável `/mise/installs/node/24.14.1/bin/node` informou `v24.14.1` e carregou `node:sqlite`. Em shells com PATH diferente, use esse caminho absoluto ou adicione o diretório da versão ao PATH da sessão. O teste de restart consultou `/proc/1/stat` e dispensa `ps`. O volume reportou 443.652 blocos de 1 KiB e 433.672 disponíveis, com 1% de ocupação. Não foi necessário instalar pacotes nem reiniciar o serviço novamente.
