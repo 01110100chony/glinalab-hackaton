@@ -94,16 +94,35 @@ def attribution_evidence(runtime):
     # Only fixed public component names and digests leave the runner.
     bundles = json.loads((CONTROL / "infra/q10/next-server-map-inventory.json").read_bytes())["bundles"]
     notices = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
-    paths = ["node_modules/client-only/" + name for name in ("package.json", "index.js", "error.js")]
-    paths.extend("node_modules/next/dist/compiled/next-server/" + name for name in bundles)
-    paths.extend("THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6/" + item["path"] for item in notices)
+    marker_root = "node_modules/client-only"
+    bundle_root = "node_modules/next/dist/compiled/next-server"
+    notice_root = "THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6"
+    marker = {
+        "package.json": "4d6342705767832f299b9a59c28e4275bcf02db19472732f93f67d979441df8f",
+        "index.js": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    }
+    expected = {f"{marker_root}/{name}": digest for name, digest in marker.items()}
+    expected.update({f"{bundle_root}/{name}": row["sha256"] for name, row in bundles.items()})
+    notice_expected = {f"{notice_root}/{row['path']}": row["sha256"] for row in notices}
+    expected.update(notice_expected)
     digests = {}
-    for name in sorted(paths):
+    for name in sorted([*expected, f"{marker_root}/error.js"]):
         path = runtime / name
         if not path.resolve().is_relative_to(runtime.resolve()):
             raise ValueError("invalid attribution path")
         digests[name] = sha256(path) if not path.is_symlink() and path.is_file() else None
-    result = {"sha256": digests}
+
+    def exact_files(directory, names):
+        root = runtime / directory
+        return (root.is_dir() and not root.is_symlink()
+                and {path.name for path in root.iterdir()} == set(names)
+                and all(digests[f"{directory}/{name}"] == expected[f"{directory}/{name}"] for name in names))
+
+    result = {"sha256": digests, "byteMatches": {
+        "clientOnly": exact_files(marker_root, marker),
+        "nextServerBundles": exact_files(bundle_root, bundles),
+        "nextServerNotices": all(digests[path] == digest for path, digest in notice_expected.items()),
+    }}
     server = runtime / "apps/web/server.js"
     if server.is_file():
         for line in server.read_text(encoding="utf8").splitlines():

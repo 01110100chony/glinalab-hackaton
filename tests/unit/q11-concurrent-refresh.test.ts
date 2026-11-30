@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +11,9 @@ import { validateRealPoolCatalog } from "../../packages/server/src/session/real-
 import { openTransferActionStore } from "../../packages/server/src/transfer/action-store.ts";
 import { createTransferReconciler } from "../../packages/server/src/transfer/reconcile-transfer.ts";
 import { createTransferHttp } from "../../packages/server/src/transfer/transfer-http.ts";
+import { openDatabase } from "../../packages/server/src/database.ts";
+import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
+import { fixtureAdmission, fixtureAdmissionHeaders, fixtureChallenge } from "../fixtures/g1-admission.ts";
 
 const addr = (n: number): `0x${string}` => `0x${n.toString(16).padStart(40, "0")}`;
 const hash = (n: number): `0x${string}` => `0x${n.toString(16).padStart(64, "0")}`;
@@ -77,20 +80,35 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
   const entries = await Promise.all([instance(100), instance(200)]);
   const [first, second] = entries;
   const catalog = validateRealPoolCatalog({ chainId, instances: entries.map(({ catalog }) => catalog) });
-  const leases = openLeaseStore(databasePath);
-  const tokens: string[] = [];
-  try {
-    for (const entry of entries) {
+  const admission = fixtureAdmission(entries.map(({ instanceId }) => instanceId));
+  const acquire = async (entry: typeof first, challenge: string) => {
+    const intent = new Request("https://demo.test/api/demo-sessions", {
+      method: "POST", headers: fixtureAdmissionHeaders(challenge), body: JSON.stringify({ scenario: "transfer" }),
+    });
+    assert.ok(admission.acceptPost(intent));
+    const acquisition = admission.authorize(intent);
+    assert.ok(acquisition);
+    await intent.json();
+    const leases = openLeaseStore(databasePath);
+    try {
       const ready = catalog.readyInstances.find(({ instanceId }) => instanceId === entry.instanceId);
       assert.ok(ready);
-      const lease = leases.acquireReal({ chainId, instance: ready }, 60_000);
-      assert.ok(lease);
-      tokens.push(lease.token);
+      const lease = leases.acquirePublicReal([{ chainId, instance: ready }], acquisition, 60_000, null);
+      assert.equal(lease.kind, "granted");
+      return lease;
+    } finally {
+      leases.close();
     }
-  } finally {
-    leases.close();
-  }
-  const [alice, bob] = tokens;
+  };
+  const challengeA = fixtureChallenge();
+  const challengeB = fixtureChallenge();
+  const [leaseA, duplicateA, leaseB] = await Promise.all([
+    acquire(first, challengeA), acquire(first, challengeA), acquire(second, challengeB),
+  ]);
+  assert.deepEqual(duplicateA, leaseA);
+  const alice = leaseA.token;
+  const bob = leaseB.token;
+  assert.notEqual(alice, bob);
   assert.notEqual(first.sender, second.sender);
   const waiting = deferred();
   const elapsed = deferred();
@@ -158,8 +176,14 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
   assert.equal(body.code, "TX_STATUS_UNKNOWN");
   assert.deepEqual(body.details, { status: "UNKNOWN", txHash: first.txHash });
   const restarted = createTransferHttp(config);
+  assert.deepEqual(await acquire(first, challengeA), leaseA, "lost acquisition response must recover the same lease");
   const refreshed = await read(alice, first.txHash);
   assert.deepEqual(await refreshed.json(), { requestId: body.requestId, status: "UNKNOWN", txHash: first.txHash, receipt: null });
+  const getAttempt = (token: string) => restarted.getAttempt(new Request("https://q11.test/api/demo-actions", {
+    headers: { cookie: "lapllace_demo=" + token, "Idempotency-Key": "same-key" },
+  }));
+  assert.deepEqual(await (await getAttempt(alice)).json(), { requestId: body.requestId, status: "UNKNOWN", txHash: first.txHash, receipt: null });
+  assert.equal(await (await getAttempt(bob)).json().then(({ txHash }) => txHash), second.txHash);
   const replay = await restarted.postAction(request(alice, "POST", "same-key"));
   assert.equal(replay.status, 202);
   assert.deepEqual(await replay.json(), body);
@@ -206,4 +230,34 @@ test("Q11: an RPC timeout leaves one wallet UNKNOWN across refresh and restart w
   assert.equal(resolveActiveLease(databasePath, alice)?.instanceId, first.instanceId);
   assert.equal(resolveActiveLease(databasePath, bob)?.instanceId, second.instanceId);
   assert.deepEqual(sent, [first.instanceId, second.instanceId]);
+  using database = openDatabase(databasePath);
+  for (const table of ["demo_public_admissions", "demo_real_instances", "demo_leases"]) {
+    assert.equal(database.prepare("SELECT count(*) AS total FROM " + table).get()?.total, 2);
+  }
+});
+
+test("Q10 smoke contract: offline challenge is read-only and explicit lease survives host restart", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "lapllace-q10-offline-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const databasePath = join(directory, "leases.sqlite");
+  const environment = { LAPLACE_G1_MODE: "offline", LAPLACE_SQLITE_PATH: databasePath };
+  const url = "http://127.0.0.1/api/demo-sessions";
+  const postLease = (host: ReturnType<typeof createG1Host>) => host.http.createDemoSession(new Request(url, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario: "transfer" }),
+  }));
+
+  const first = createG1Host(environment);
+  const challenge = first.http.getDemoAdmission(new Request(url));
+  assert.equal(challenge.status, 204);
+  assert.equal(challenge.headers.get("set-cookie"), null);
+  assert.equal(existsSync(databasePath), false);
+
+  const granted = await postLease(first);
+  assert.equal(granted.status, 201);
+  assert.equal((await granted.json()).source, "synthetic");
+  const restarted = createG1Host(environment);
+  assert.equal(restarted.http.getDemoAdmission(new Request(url)).status, 204);
+  const exhausted = await postLease(restarted);
+  assert.equal(exhausted.status, 503);
+  assert.equal((await exhausted.json()).code, "SNAPSHOT_UNAVAILABLE");
 });
