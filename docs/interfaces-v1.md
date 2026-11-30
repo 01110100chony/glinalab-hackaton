@@ -9,6 +9,10 @@ A [especificação de interfaces](../LapLace_Execucao_v2/execucao/INTERFACES.md)
 
 Mudanças em formato, domínio, seletor, unidade ou contrato HTTP passam por A1 antes de consumidores dependerem delas.
 
+## Sessão de demonstração
+
+`POST /api/demo-sessions` recebe `{scenario: "transfer"}` no G1. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. `expiresAt` é uma string decimal em segundos UTC. O valor atual de `source` é `"synthetic"`. A emissão de lease G1 verificado usará `"real"` com o mesmo envelope. A autorização sempre é conferida no servidor.
+
 ## Preflight HTTP de transferência
 
 Envie `POST /api/preflight` na mesma origem de `POST /api/demo-sessions`. O navegador transporta o cookie `HttpOnly` do lease. O body contém somente `action: "TRANSFER"` e `args` com `asset`, `recipientRole` e `amountAtoms`. A consulta exige um lease real ativo com a reserva e o manifesto conferidos no servidor. O ambiente sem configuração verificada retorna indisponibilidade e mantém as fixtures restritas a desenvolvimento e testes.
