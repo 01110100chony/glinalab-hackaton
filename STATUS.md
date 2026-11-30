@@ -2,7 +2,7 @@
 
 S00/S01 permanecem em `review`. [Evidência local](docs/evidence/bootstrap-local.md) registra build, probe e checks. A base comum é `lapllace-g1-coordination-base` (`75e40f0`). A2, A3 e A5 retomaram suas frentes nos novos chats existentes do Run `run_36c015ebe447`. Veja o [handoff de retomada](docs/handoff/RECOVERY.md) para o estado recuperado das worktrees.
 
-Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C11 e a análise de Q10 avançam enquanto S02 aguarda recursos. O gate de licenças segue bloqueante na entrega e exige inventário do artefato efetivamente distribuído.
+Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm do [plano v2](LapLlace_Execucao_v2/05_PLANO_EXECUCAO_MULTIAGENTE.md#6-backlog-executável). Consulte [ownership](docs/operations/OWNERSHIP.md) e [orquestração](docs/operations/ORCHESTRATION.md). A4 recebe [U10 manualmente](docs/handoff/A4-U10.md). C12 e C20 podem avançar enquanto S02 aguarda recursos. O gate de licenças segue bloqueante na entrega e exige inventário do artefato efetivamente distribuído.
 
 | ID | Dependências | Sessão responsável | Estado | Aceite e saída | Verificação | Corte |
 |---|---|---|---|---|---|---|
@@ -10,13 +10,13 @@ Esta tabela é o backlog vigente. IDs, dependências, critérios e cortes vêm d
 | S01 P0 | S00 | A1 | review | congelar unidades/erros/políticas/estados; publicar versão 1 dos tipos e exemplos | `npm run fixtures:check` | N |
 | S02 P0 | S00 | A5 | [ensaio local verificado](infra/s02-sepolia.md); signer/faucet e host pendentes | confirmar chainId, bloco, faucet e deploy mínimo; gerar manifest de rede sem chave; validar host Node e volume SQLite | `npm run chain:smoke` | N |
 | C10 P0 | S01 | A2 | integrado · `fb0f6d3`; formato e Foundry 15/15 na integração | aprovação/validade/jurisdição/carência/cap; baseHash e configuração restrita | `forge test --root contracts --match-contract RulesTest` | N |
-| C11 P0 | C10 | A2 | em execução · `ctx_6dc71afdebb1` | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
-| C12 P0 | C11 | A5 | TODO | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
+| C11 P0 | C10 | A2 | integrado · `30eb61a`; Foundry 27/27, formato e snapshot de gás verificados | `_update`, groupId, `transfer/transferFrom`; supply selada; duas wallets agregadas | `forge test --root contracts --match-contract GroupAccountingTest` | N |
+| C12 P0 | C11 | A5 | pronta · `task_5432de81f074`; próximo despacho de A5 após a verificação de Q10 em curso | tentativa fora da UI e allowance distinto; limites/self/zero documentados | `forge test --root contracts --match-contract TransferRoutesTest` | N |
 | B10 P0 | S01/S02 | A3 | offline integrado · `c1784b8`; typecheck, build e duas execuções API 3/3; aceite integral após S02 | sessão anônima e pool isolado; sem segredo no cliente; lease expira | `npm run test:api` | N |
 | B11 P0 | C11/B10 | A3 | TODO | ABI gerada, consulta e envio enumerado; receipt/erro com proveniência | `npm run test:api` e smoke próprio | N |
 | U10 P0 | S01 | A4 | pronta para handoff manual | português claro, saldo, regras, ação e resultado; mocks só desenvolvimento | `npm run test:e2e` | N |
 | I10 P0 | C12/B11/U10 | A1 | TODO | navegador anônimo executa sucesso e falha em testnet; evidência do commit | `npm run chain:smoke` e `npm run test:e2e` | N |
-| C20 P0 | C11/S01 | A2 | TODO | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
+| C20 P0 | C11/S01 | A2 | em execução · `task_ed87e06db1d0` / `ctx_7913e0e73929` | oferta/propostas imutáveis, retirada/cancelamento/expiração, várias propostas | `forge test --root contracts --match-contract MarketRaceTest` | N |
 | C21 P0 | C20 | A2 | TODO | memória de preço exata, duas moedas + taxas, sem partial fill, termsHash | `forge test --root contracts --match-contract PricingTest` | N |
 | C22 P0 | C21 | A5 | TODO | revogação, policy/epoch stale, falta saldo/allowance/tesouraria; rollback total | `forge test --root contracts --match-contract AtomicityTest` | N |
 | B12 P0 | C21/B11 | A3 | TODO | oferta→proposta→aceite, indexação idempotente, estado reconciliado | `npm run test:api` | N |
