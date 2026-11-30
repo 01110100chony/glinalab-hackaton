@@ -1,0 +1,18 @@
+SIL OPEN FONT LICENSE (OFL-1.1) — SELF-HOSTED FONT ASSETS
+
+All font files in apps/web/src/app/fonts/ are self-hosted for offline-safe builds
+and licensed under the SIL Open Font License, Version 1.1:
+
+1. Space Grotesk (weights 500, 600, 700; latin and latin-ext)
+   Source package: @fontsource/space-grotesk@5.2.5 (SIL-OFL-1.1)
+   Upstream author: Florian Karsten
+
+2. IBM Plex Sans (weights 400, 500, 600; latin and latin-ext)
+   Source package: @fontsource/ibm-plex-sans@5.2.5 (SIL-OFL-1.1)
+   Upstream author: IBM Corp.
+
+3. IBM Plex Mono (weights 400, 500, 600; latin and latin-ext)
+   Source package: @fontsource/ibm-plex-mono@5.2.5 (SIL-OFL-1.1)
+   Upstream author: IBM Corp.
+
+No runtime external font CDN requests are issued by @lapllace/web.

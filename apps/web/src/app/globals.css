@@ -1,0 +1,186 @@
+@layer reset {
+  html,
+  body,
+  main,
+  header,
+  nav,
+  aside,
+  footer,
+  section,
+  article,
+  div,
+  span,
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ul,
+  ol,
+  li,
+  dl,
+  dt,
+  dd,
+  figure,
+  figcaption,
+  blockquote,
+  form,
+  fieldset,
+  legend,
+  label,
+  input,
+  select,
+  textarea,
+  button,
+  table,
+  caption,
+  thead,
+  tbody,
+  tr,
+  th,
+  td,
+  dialog,
+  details,
+  summary,
+  pre,
+  code {
+    box-sizing: border-box;
+  }
+
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  ul,
+  ol,
+  dl,
+  dd,
+  figure,
+  blockquote,
+  fieldset {
+    margin: 0;
+  }
+
+  ul,
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  fieldset {
+    padding: 0;
+    border: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans-stack);
+    font-size: 100%;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-block-size: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    text-align: start;
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display-stack);
+    color: var(--text-primary);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+    color: var(--text-primary);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+    padding: 0;
+    max-inline-size: min(40rem, calc(100vi - 2rem));
+    max-block-size: calc(100dvb - 2rem);
+    margin: auto;
+  }
+
+  dialog::backdrop {
+    background-color: var(--backdrop-scrim);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a, input, select) {
+      transition:
+        background-color var(--transition-fast),
+        border-color var(--transition-fast),
+        color var(--transition-fast);
+    }
+  }
+}
+
+@layer utilities {
+  .skip-link {
+    position: absolute;
+    inset-block-start: -4rem;
+    inset-inline-start: var(--space-4);
+    z-index: 100;
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--accent-primary);
+    color: var(--accent-on-primary);
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+
+  .skip-link:focus {
+    inset-block-start: var(--space-3);
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .tabular-nums {
+    font-family: var(--font-mono-stack);
+    font-variant-numeric: tabular-nums;
+  }
+}

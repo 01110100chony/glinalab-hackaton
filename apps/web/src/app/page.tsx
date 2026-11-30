@@ -1,8 +1,15 @@
-export default function Home() {
-  return (
-    <main>
-      <h1>LapLlace</h1>
-      <p>Mercado fictício de EURf e USDf em preparação para o Desafio 09.</p>
-    </main>
-  );
+import { createFixtureTransferGateway } from "../components/integration/transferFixtures";
+import { TransferWorkbench } from "../components/transfer/TransferWorkbench";
+
+export default async function Home() {
+  const gateway = createFixtureTransferGateway();
+  const session = await gateway.createSession();
+  const initialPreflight = await gateway.preflightTransfer(session, {
+    asset: "EURf",
+    recipientRole: "approved",
+    amountAtoms: "30000000",
+    condition: "normal",
+  });
+
+  return <TransferWorkbench initialSnapshot={{ session, initialPreflight }} />;
 }
