@@ -249,3 +249,28 @@ test("fails closed when the lease expires between requests", async (t) => {
   assert.equal((await handlers.getTransaction(get(alice), txHash)).status, 401);
   assert.equal((await handlers.postAction(post(alice))).status, 401);
 });
+
+test("GET is read-only and explicit recovery requires the configured Origin, CSRF intent and same lease", async (t) => {
+  const { config, tokens: [alice, bob], calls } = setup(t);
+  const handlers = createTransferHttp({ ...config, recoveryOrigin: "https://demo.test" });
+  const probe = (token: string) => new Request("https://demo.test/api/demo-actions", {
+    headers: { Cookie: "lapllace_demo=" + token, "Idempotency-Key": "once" },
+  });
+  assert.equal((await handlers.getAttempt(probe(alice))).status, 404);
+  assert.equal(calls.length, 0);
+  const retry = (origin: string) => {
+    const request = post(alice);
+    request.headers.set("X-Lapllace-Intent", "recover-action");
+    request.headers.set("Origin", origin);
+    request.headers.set("Content-Type", "application/json");
+    return request;
+  };
+  assert.equal((await handlers.postAction(retry("https://other.test"))).status, 403);
+  assert.equal(calls.length, 0);
+  const sent = await body(await handlers.postAction(retry("https://demo.test")), 202);
+  assert.equal(sent.txHash, txHash);
+  assert.equal((await handlers.getAttempt(probe(bob))).status, 404);
+  assert.deepEqual(await body(await handlers.getAttempt(probe(alice)), 200), { ...sent, receipt: null });
+  assert.deepEqual(await body(await handlers.postAction(retry("https://demo.test")), 202), sent);
+  assert.equal(calls.filter((call) => call === "submit").length, 1);
+});

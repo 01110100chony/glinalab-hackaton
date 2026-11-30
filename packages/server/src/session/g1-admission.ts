@@ -80,6 +80,7 @@ export function createG1Admission(configuration: {
 
   return {
     publicInstanceIds: publicIds,
+    origin,
 
     acceptPost(request: Request) {
       return request.method === "POST" && !new URL(request.url).search && sameOrigin(request, origin, true) &&

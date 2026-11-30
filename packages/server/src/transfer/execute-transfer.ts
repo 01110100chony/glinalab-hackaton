@@ -29,7 +29,7 @@ const failure = (
  * verified deployment, and the injected preparation/transport dependencies.
  */
 export function createTransferExecutor(
-  store: Pick<Store, "lookupReservation" | "reserve" | "record" | "findByHash">,
+  store: Pick<Store, "lookupReservation" | "reserve" | "record" | "findByHash" | "assertClaim" | "releaseClaim">,
   binding: Readonly<Deployment & { chainId: typeof SEPOLIA_CHAIN_ID; instanceId: string }>,
   dependencies: ExecutionDependencies,
 ) {
@@ -39,7 +39,7 @@ export function createTransferExecutor(
   const limits = Object.freeze({ ...dependencies.limits });
   const { preflight, nonce, prepare, submit, admission } = dependencies;
 
-  return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown }) => {
+  return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown; recover?: boolean }) => {
     if (!isDemoAction(request.input) || request.input.action !== "TRANSFER") return failure("INVALID_INPUT");
     if (chainId !== SEPOLIA_CHAIN_ID || request.instanceId !== instanceId) return failure("NOT_AUTHORIZED");
 
@@ -47,12 +47,19 @@ export function createTransferExecutor(
     const input: Transfer = Object.freeze({ action: "TRANSFER", args: Object.freeze({ asset, recipientRole, amountAtoms }) });
     const reservation = { token: request.token, instanceId, idempotencyKey: request.idempotencyKey, input };
     let requestId: string | undefined;
+    let claimId: string | undefined;
     let signed: { requestId: string; nonce: string; txHash: Awaited<ReturnType<typeof verifySignedTransfer>> } | undefined;
     try {
       const replay = store.lookupReservation(reservation);
-      if (replay) return replay.ok
-        ? { kind: "existing" as const, action: replay.action }
-        : { kind: "error" as const, code: replay.code };
+      if (replay && !replay.ok) return { kind: "error" as const, code: replay.code };
+      if (replay) {
+        if (!request.recover || replay.action.state !== "CREATED") return { kind: "existing" as const, action: replay.action };
+        const recovered = store.reserve(reservation, admission, { recover: true });
+        if (!recovered.ok) return { kind: "error" as const, code: recovered.code };
+        if (!recovered.claimId) return { kind: "existing" as const, action: recovered.action };
+        claimId = recovered.claimId;
+        requestId = recovered.action.requestId;
+      }
 
       const observation = await preflight(input);
       if (!observation.ok) return failure(observation.code);
@@ -69,16 +76,19 @@ export function createTransferExecutor(
         return { kind: "denied" as const, observation };
       }
 
-      const result = store.reserve(reservation, admission);
-      if (!result.ok) return { kind: "error" as const, code: result.code };
-      if (!result.created) return { kind: "existing" as const, action: result.action };
-      requestId = result.action.requestId;
-
+      if (!requestId) {
+        const result = store.reserve(reservation, admission, { recover: false });
+        if (!result.ok) return { kind: "error" as const, code: result.code };
+        if (!result.created) return { kind: "existing" as const, action: result.action };
+        requestId = result.action.requestId;
+        claimId = result.claimId;
+      }
       const draft = transferDraft(sender, targets[asset], recipients[recipientRole], amountAtoms, await nonce(sender));
+      store.assertClaim(requestId, claimId);
       const serialized = await prepare(draft, limits);
       const txHash = await verifySignedTransfer(serialized, draft, limits);
       const metadata = { requestId, nonce: String(draft.nonce), txHash };
-      const recorded = store.record({ ...metadata, state: "SIGNED" }, reservation);
+      const recorded = store.record({ ...metadata, state: "SIGNED" }, reservation, claimId);
       if (!recorded.applied) return { kind: "existing" as const, action: recorded.action };
       signed = metadata;
 
@@ -101,6 +111,14 @@ export function createTransferExecutor(
           // Storage is unavailable. SIGNED is durable and still reconciliable.
         }
         return failure("TX_STATUS_UNKNOWN", signed.requestId);
+      }
+    } finally {
+      if (requestId && claimId && !signed) {
+        try {
+          store.releaseClaim(requestId, claimId);
+        } catch {
+          // A crashed or unavailable executor is fenced by the claim deadline.
+        }
       }
     }
   };
