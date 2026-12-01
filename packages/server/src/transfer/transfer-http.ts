@@ -191,7 +191,11 @@ export function createTransferHttp(config?: Config) {
 
     async postAction(request: Request) {
       const recover = isRecoveryRequest(request);
-      if ((recover || config?.rehearsal) && !recoveryOriginMatches(request, config?.recoveryOrigin)) return error(...errors.forbidden);
+      const browserWrite = config?.recoveryOrigin !== undefined &&
+        (request.headers.has("origin") || request.headers.has("sec-fetch-site"));
+      if ((browserWrite || recover || config?.rehearsal) && !recoveryOriginMatches(request, config?.recoveryOrigin)) {
+        return error(...errors.forbidden);
+      }
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");
       if (!idempotencyKey?.trim() || idempotencyKey.length > 256 || new URL(request.url).search || !isDemoAction(input) || input.action !== "TRANSFER") {
