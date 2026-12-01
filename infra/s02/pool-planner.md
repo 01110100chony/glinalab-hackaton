@@ -46,9 +46,9 @@ O cenário de referência reserva uma instância por perfil de QA, ensaio e banc
 
 | Instâncias totais | Público habitual | Gas deploy G1 | Gas deploy Market adicional | Teto transferência com funding | Teto com Market e funding |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3 | 0 | 144.024.648 | 102.910.599 | 0,015379068816837840 SepETH | 0,044997132075850896 SepETH |
-| 5 | 2 | 240.041.080 | 171.517.665 | 0,025631781361396400 SepETH | 0,074995220126418160 SepETH |
-| 10 | 7 | 480.082.160 | 343.035.330 | 0,051263562722792800 SepETH | 0,149990440252836320 SepETH |
+| 3 | 0 | 144.024.648 | 102.910.599 | 0,015379068816837840 SepETH | 0,045053043075850896 SepETH |
+| 5 | 2 | 240.041.080 | 171.517.665 | 0,025631781361396400 SepETH | 0,075088405126418160 SepETH |
+| 10 | 7 | 480.082.160 | 343.035.330 | 0,051263562722792800 SepETH | 0,150176810252836320 SepETH |
 
 O seed usa os tetos atualizados do piloto na Sepolia. O Market usa 34.303.533 gas de teto condicional a partir da estimativa isolada de 27.442.826. Cada transferência de funding tem referência de 259.239 gas. Reestime cada operação antes da autorização e mantenha o teto de fee de uso do runtime dentro de `usageMaxFeePerGas`. Provisionamento dos deployers, probe já existente, saídas adicionais e execuções extras ficam fora da projeção. [Evidência G1/C21](../../docs/evidence/s02-g1.md) · [Ensaio do G1 no Anvil](g1-seed-plan.md)
 

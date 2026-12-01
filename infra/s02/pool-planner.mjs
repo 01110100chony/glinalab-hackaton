@@ -10,6 +10,7 @@ import { parseG1Json } from "../../packages/server/src/session/verify-g1-manifes
 import { encodeSeedSteps } from "./g1-seed-plan.mjs";
 import { initializedRuntime, verifyFrozenTokenArtifact } from "./g1-finalize-plan.mjs";
 import { buildMarketCreation } from "./market-preflight.mjs";
+import { marketRehearsalGas } from "./market-i20-plan.mjs";
 
 export const chainId = "11155111";
 export const profiles = ["public", "qa", "ensaio", "banca"];
@@ -24,8 +25,8 @@ const cap = {
   funding: 259239n, market: 34303533n,
 };
 const transferActionGas = 2n * 149805n;
-const buyerActionGas = 3057429n + 170378n;
-const sellerActionGas = 2084358n + 170378n + 933867n;
+const buyerActionGas = marketRehearsalGas.proposal + marketRehearsalGas.approve;
+const sellerActionGas = marketRehearsalGas.offer + marketRehearsalGas.approve + marketRehearsalGas.accept;
 const marketActionGas = buyerActionGas + sellerActionGas;
 const policyEncoding = parseAbiParameters("bytes32, uint256, address, uint8, (uint16, uint64), (uint16, uint64), uint16");
 const fixture = new URL("../../fixtures/policy-v1.json", import.meta.url);

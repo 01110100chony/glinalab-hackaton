@@ -148,3 +148,8 @@ Os blocos seguintes reutilizam as mesmas sessões. A2 entregou o preflight do Le
 | A5 | `ctx_55bf5e82593a` · atribuição residual Q10 | Sessão confirmada em trabalho. Pré-release integral segue após a comprovação física. |
 
 A1 confirmou nonce 28 em `latest` e `pending`. O diário do buyer segue sem intento. O RPC público recusou a leitura histórica necessária ao preflight. O [comando exato](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#concluir-funding-do-buyer) preserva o escopo e o teto já autorizados. O [bloco de autorizações](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#próximas-autorizações-agrupadas) incorpora a verificação do volume Railway e a separação de I10 e I20.
+
+### Checkpoint pós-retomada dos especialistas
+
+- A2 entregou `9b03c9a` e `54558b2`, integrados respectivamente em `4d18fbd` e `b9f140a`. A1 verificou a reconciliação I20 em Sepolia e manteve o envio bloqueado por falta da reserva do buyer. Passaram 25 testes Node com a fixture Anvil de limpeza e 87 Forge, com snapshot atualizado. O dimensionamento de novas instâncias passou a usar o mesmo teto de aceite que o plano I20.
+- A3 retomou `ctx_071b23e6f5ab` na sessão existente. A5 entregou `16e8294`, integrado em `19bbd1e`, e recebeu `ctx_4ab9c31093a9` após a [prova de origem de 26.664 colunas](infra/q10/next-server-replay.md#replay-instrumentado-de-19bbd1e). Restam 72.674 colunas no relatório. O gate físico Q10 continua bloqueando a promoção.

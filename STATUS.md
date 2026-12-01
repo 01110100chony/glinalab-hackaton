@@ -12,6 +12,8 @@ O [funding do seller](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#envelope-p�
 
 A CI de `7a1cc07` passou. O checkpoint A4 `495dea9` foi integrado em `268ae67`, com build, nove testes E2E e sete de acessibilidade aprovados. A preparação Railway confirmou o serviço e identificou `/data` com proprietário `0:0` e modo `755`, que precisa de ajuste direcionado na virada para o runtime UID 65534. [CI](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46589690841) · [Preparação Railway](docs/operations/RAILWAY.md#preparar-a-promoção-no-windows) · [Autorizações agrupadas](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#próximas-autorizações-agrupadas)
 
+O replay instrumentado de `19bbd1e` preservou os oito digests e vinculou 26.664 colunas dos bundles de `next-server`. Restam 72.674 colunas a atribuir em Q10. O verificador I20 de `4d18fbd` confirmou o funding do seller e bloqueou a rodada por falta do recibo e da reserva nativa do buyer. O novo teste de ativação P12 entrou em `b9f140a`. [Replay](infra/q10/next-server-replay.md#replay-instrumentado-de-19bbd1e) · [Operador I20](infra/s02/market-i20.md#conferência-após-funding)
+
 | ID | Dependências | Sessão responsável | Estado | Aceite e saída | Verificação | Corte |
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |

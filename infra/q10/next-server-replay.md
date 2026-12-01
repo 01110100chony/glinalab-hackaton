@@ -83,3 +83,16 @@ node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$new_artifac
 ```
 
 O segundo comando exige manifesto do perfil, hashes das capturas e pinos dos arquivos finais. Guarde o relatório por intervalo no handoff antes de pedir qualquer mudança no gate. A emissão no runner novo e a classificação dos resíduos fora deste grupo continuam pendentes.
+
+## Replay instrumentado de `19bbd1e`
+
+A prova Linux preservou byte a byte os quatro JS e quatro mapas. A1 conferiu o artefato extraído com o correlator, que vinculou 499 chamadas e 26.664 colunas a capturas anteriores ao SWC. O relatório resultante tem SHA-256 `7b8585f6b6dfe16cac53b289bb5f07e119a0bf0d2fca1e9cf6a0d2533fd1345b`. [Replay instrumentado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46675798138)
+
+| Bundle | Colunas vinculadas | Colunas ainda sem atribuição |
+|---|---:|---:|
+| App Page estável | 12.292 | 29.330 |
+| App Route | 1.429 | 8.096 |
+| App Page experimental | 12.565 | 29.784 |
+| Pages | 378 | 5.464 |
+
+A atribuição parcial é evidência de proveniência. O checker físico ainda exige prova integral e os avisos correspondentes para promover o tar.

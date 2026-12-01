@@ -20,6 +20,7 @@ export const tip = 100000000n;
 export const i10Reserve = 158576701403472n;
 export const sellerGroup = "0x38d157de73397790bdcd687b419b94428bf77ee71b2f2b716abfb67caa3df97f";
 export const migrationCaps = { link: 304843n, seed: 270873n, funding: 259239n };
+export const marketRehearsalGas = Object.freeze({ offer: 2084358n, proposal: 3057429n, approve: 170378n, accept: 952504n });
 export const seedAtoms = 60000000n;
 const capAtoms = 250000000n;
 const lot = 30000000n;
@@ -232,8 +233,7 @@ export function buildPlan(observed) {
   "Cap agregado insuficiente para a rodada positiva ou I10.");
 
   const { seller, steps, add } = planner(observed);
-  const costs = { offer: 2084358n, proposal: 3057429n, approve: 170378n, accept: 952504n,
-    suspend: 100000n, revert: 521114n, funding: 259239n };
+  const costs = { ...marketRehearsalGas, suspend: 100000n, revert: 521114n, funding: migrationCaps.funding };
   const sellerCap = fee * (2n * (costs.offer + costs.approve) + costs.accept + costs.revert);
   const buyerCap = fee * (2n * (costs.proposal + costs.approve)) + i10Reserve;
   const fundingValue = (role, cap) => cap > players[role].nativeWei ? cap - players[role].nativeWei : 0n;
