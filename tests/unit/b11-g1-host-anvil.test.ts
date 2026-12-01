@@ -9,14 +9,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { createPublicClient, createWalletClient, custom, http, keccak256, stringToHex, toHex } from "viem";
+import { createPublicClient, createWalletClient, custom, http, keccak256, parseTransaction, stringToHex, toHex } from "viem";
 import type { Abi, Address, Hash, Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { transferDraft } from "../../packages/chain/src/transfer-envelope.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
+import { marketAbi } from "../../packages/chain/src/abi/market.ts";
+import { marketLensAbi } from "../../packages/chain/src/abi/lens.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
 import { createLocalG1SignerProvider } from "../../packages/server/src/session/g1-signer-provider.ts";
+import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
 import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
@@ -141,22 +144,26 @@ async function restartReconciliation(environment: Record<string, string>, volume
   });
 }
 
-async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
+async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string,
+  lens?: { address: Address; codeHash: Hex }) {
   const portProbe = createServer();
   const port = await bind(portProbe);
   await close(portProbe);
   const preload = Buffer.from(`
     import { createG1Host } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/session/g1-host.ts"))};
+    import { createMarketHost } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/market/market-host.ts"))};
     import { http } from ${JSON.stringify(import.meta.resolve("viem"))};
-    globalThis.lapllaceG1Host = createG1Host(process.env, {
+    const dependencies = {
       volumeRoot: ${JSON.stringify(volumeRoot)},
       transport: http(${JSON.stringify(upstream)}, { retryCount: 0, timeout: 5000 })
-    });
+    };
+    globalThis.lapllaceG1Host = createG1Host(process.env, dependencies);
+    globalThis.lapllaceG2Host = createMarketHost(process.env, { ...dependencies, lens: ${JSON.stringify(lens)} });
   `).toString("base64");
   const child = spawn(process.execPath, ["--import", "data:text/javascript;base64," + preload,
     "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
-    env: { ...process.env, ...environment, LAPLACE_G2_MODE: "offline", NEXT_TELEMETRY_DISABLED: "1" },
+    env: { ...process.env, LAPLACE_G2_MODE: "offline", ...environment, NEXT_TELEMETRY_DISABLED: "1" },
   });
   let failed: Error | undefined;
   child.once("error", (error) => { failed = error; });
@@ -387,7 +394,85 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     },
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
-  const production = process.env.LAPLACE_TEST_G1_NEXT === "1";
+  const convergence = process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
+  const production = convergence || process.env.LAPLACE_TEST_G1_NEXT === "1";
+  const setupMarket = async () => {
+    const keys = [generatePrivateKey(), generatePrivateKey()];
+    const [seller, buyer] = keys.map((key) => privateKeyToAccount(key).address);
+    const treasury = privateKeyToAccount(generatePrivateKey()).address;
+    const marketReserve = privateKeyToAccount(generatePrivateKey()).address;
+    const actors = { seller, buyer };
+    const groups = { seller: group("market-seller"), buyer: group("market-buyer"), treasury: group("market-treasury") };
+    const marketRegistry = await deploy("EligibilityRegistry", eligibilityRegistryAbi, [operator]);
+    for (const [address, id, jurisdiction] of [
+      [seller, groups.seller, 1], [buyer, groups.buyer, 2], [treasury, groups.treasury, 1], [marketReserve, group("market-reserve"), 2],
+    ] as const) {
+      for (const [functionName, args] of [
+        ["registerGroup", [id, 1n, 1n]], ["configureGroup", [id, true, jurisdiction, 4_000_000_000n]], ["linkWallet", [address, id]],
+      ] as const) {
+        assert.equal((await mined(await wallet.writeContract({ address: marketRegistry, abi: eligibilityRegistryAbi as Abi,
+          chain: null, functionName, args }))).status, "success");
+      }
+    }
+    const marketPolicy = await deploy("PolicyRegistry", policyRegistryAbi, [operator, {
+      formatVersion: 1, eur: { maxConcentrationBps: 2500, lockDurationSeconds: 0n },
+      usd: { maxConcentrationBps: 2500, lockDurationSeconds: 0n }, allowedPairsMask: 1632,
+    }]);
+    await Promise.all([seller, buyer].map((address) =>
+      rpc({ method: "anvil_setBalance", params: [address, toHex(gasBudget * 10n)] })));
+    const allocate = (amounts: bigint[]) => [seller, buyer, treasury, marketReserve].map((wallet, i) => ({ wallet, amount: amounts[i] }));
+    const eur = await deploy("RestrictedCurrency", restrictedCurrencyAbi, [marketRegistry, marketPolicy, 0,
+      allocate([60_000_000n, 10_000_000n, 0n, 130_000_000n])]);
+    const usd = await deploy("RestrictedCurrency", restrictedCurrencyAbi, [marketRegistry, marketPolicy, 1,
+      allocate([5_000_000n, 100_000_000n, 15_000_000n, 80_000_000n])]);
+    const clock = (await client.getBlock()).timestamp;
+    const market = await deploy("Market", marketAbi, [eur, usd, treasury,
+      { id: group("convergence-quote"), rateMicros: 1_100_000n, observedAt: clock },
+      { version: 1n, cycleStartsAt: clock, cycleDurationSeconds: 86_400n, spreadBps: 100, earlyPenaltyBps: 100 },
+    ]);
+    const lens = await deploy("MarketLens", marketLensAbi, [market]);
+    const anchor = await client.getBlock();
+    await rpc({ method: "evm_mine", params: [] });
+    const target = async (address: Address) => {
+      const code = await client.getCode({ address });
+      assert.ok(code);
+      return { address, codeHash: keccak256(code) };
+    };
+    const active = await client.readContract({ address: marketPolicy, abi: policyRegistryAbi, functionName: "activePolicy" });
+    const policyRef = { configHash: active.configHash, activationEpoch: String(active.activationEpoch) };
+    const instanceId = "convergence-market";
+    const manifest = JSON.stringify({
+      schemaVersion: "1", chainId: "11155111", instanceId, blockNumber: String(anchor.number), blockHash: anchor.hash,
+      targets: { Market: await target(market), EURf: await target(eur), USDf: await target(usd),
+        eligibilityRegistry: await target(marketRegistry), policyRegistry: await target(marketPolicy) },
+      actors, treasury, controllers: { administrator: operator, proposer: operator }, groups, expectedPolicy: policyRef,
+    });
+    const refs = { seller: "key:" + randomUUID(), buyer: "key:" + randomUUID() };
+    writeFileSync(file("g2.json"), manifest);
+    writeFileSync(file("g2-catalog.json"), JSON.stringify({ instanceId, keyRefs: refs, maxBidRateMicros: "1078000" }));
+    writeFileSync(file("g2-signers.json"), JSON.stringify({ schemaVersion: "1", signers: {
+      [refs.seller]: keys[0], [refs.buyer]: keys[1],
+    } }), { mode: 0o600 });
+    writeFileSync(file("g2-config.json"), JSON.stringify({
+      schemaVersion: "1", catalogPath: file("g2-catalog.json"), manifestPath: file("g2.json"),
+      manifestSha256: createHash("sha256").update(manifest).digest("hex"), volumeId: marker,
+      limits: { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000",
+        maxCostWei: "2700000000000000", maxAmountAtoms: "32340000", maxActions: 6, windowMs: 300_000 },
+    }));
+    const environment = {
+      LAPLACE_G2_MODE: "real", LAPLACE_G2_CONFIG_PATH: file("g2-config.json"), LAPLACE_G2_SIGNERS_PATH: file("g2-signers.json"),
+      LAPLACE_G2_PUBLIC_ORIGIN: "https://fixture.invalid", LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 14).toString("base64url"),
+      LAPLACE_SQLITE_PATH: databasePath,
+    };
+    const dependencies = { volumeRoot, transport, lens: await target(lens) };
+    const operatorHost = createMarketHost(environment, dependencies);
+    const capabilities = await operatorHost.issue();
+    assert.ok(capabilities);
+    return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups };
+  };
+  const market = convergence ? await setupMarket() : undefined;
+  let marketSubmissions = 0;
+  let dropMarketAcknowledgment = false;
   const proxy = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -395,12 +480,17 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     try {
       const upstream = await fetch(url, { method: "POST", body, headers: { "Content-Type": "application/json" } });
       const reply = await upstream.text();
-      const { method, id } = JSON.parse(body);
+      const { method, id, params } = JSON.parse(body);
       response.setHeader("Content-Type", "application/json");
       if (method === "eth_sendRawTransaction" && typeof JSON.parse(reply).result === "string") {
-        submissions++;
-        response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "Unobserved local submission" } }));
-        return;
+        const marketSend = market && [market.market, market.eur, market.usd]
+          .some((address) => address.toLowerCase() === parseTransaction(params[0]).to?.toLowerCase());
+        if (marketSend) marketSubmissions++;
+        else submissions++;
+        if (!marketSend || dropMarketAcknowledgment) {
+          response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "Unobserved local submission" } }));
+          return;
+        }
       }
       response.writeHead(upstream.status).end(reply);
     } catch {
@@ -409,7 +499,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   });
   const proxyPort = production ? await bind(proxy) : undefined;
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
-  const base = production ? await startProductionNext(t, env, volumeRoot, "http://127.0.0.1:" + proxyPort) : await listen(t, host);
+  const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, "http://127.0.0.1:" + proxyPort,
+    market?.dependencies.lens) : await listen(t, host);
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
@@ -498,6 +589,121 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   await call(secondBase, "demo-sessions", 503, { scenario: "transfer" }, await challenge(secondBase));
   assert.equal(submissions, 1);
   assert.equal(await client.getTransactionCount({ address: sender }), 1);
+  if (market) {
+    const marketCookie = (role: "seller" | "buyer") => "lapllace_market=" + market.capabilities.tokens[role];
+    const mixed = (role: "seller" | "buyer") => cookie + "; " + marketCookie(role);
+    const read = (path: string, role: "seller" | "buyer", key: string, scope?: "transfer" | "market") =>
+      fetch(base + path, { headers: { cookie: mixed(role), "Idempotency-Key": key,
+        ...(scope ? { "X-Lapllace-Action-Scope": scope } : {}) } });
+    const post = (path: string, role: "seller" | "buyer", input: unknown, key: string, recover = false) =>
+      fetch(base + path, {
+        method: "POST", body: JSON.stringify(input),
+        headers: { cookie: mixed(role), "Idempotency-Key": key, origin: "https://fixture.invalid",
+          "Content-Type": "application/json", ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}) },
+      });
+    const confirm = async (hash: Hash, role: "seller" | "buyer") => {
+      const receipt = await mined(hash);
+      assert.equal(receipt.status, "success");
+      await rpc({ method: "evm_mine", params: [] });
+      // Reopen the official host on the same journal. An RPC timeout never submits again.
+      await createMarketHost(market.environment, market.dependencies).reconcileOnce();
+      const response = await read("transactions/" + hash, role, "receipt", "market");
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).receipt, {
+        origin: "receipt", status: "success", blockNumber: String(receipt.blockNumber), blockHash: receipt.blockHash,
+      });
+    };
+    const act = async (role: "seller" | "buyer", input: unknown, key: string) => {
+      const response = await post("demo-actions", role, input, key);
+      const state = await response.json();
+      assert.equal(response.status, 202, String(state.code ?? state.status));
+      assert.equal(state.status, "BROADCAST");
+      await confirm(state.txHash, role);
+    };
+    const expectedPolicy = market.policyRef;
+    const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(market.clock + 3600n), expectedPolicy } };
+    const proposal = { action: "CREATE_PROPOSAL", args: { offerId: "1", bidRateMicros: "1078000",
+      requestedExpiresAt: String(market.clock + 1800n), expectedPolicy } };
+    assert.equal((await post("preflight", "buyer", offer, "wrong-actor")).status, 403);
+    assert.equal((await post("demo-actions", "buyer", offer, "wrong-actor")).status, 403);
+    assert.equal(marketSubmissions, 0);
+    await act("seller", offer, "one");
+    await act("buyer", proposal, "proposal-1");
+    await act("buyer", proposal, "proposal-2");
+    await act("seller", { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "30000000" } }, "approve-eur");
+    await act("buyer", { action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "32340000" } }, "approve-usd");
+    const book = await fetch(base + "offers", { headers: { cookie: mixed("seller") } });
+    assert.equal(book.status, 200);
+    const { offers, proposals } = await book.json();
+    assert.equal(offers.length, 1);
+    assert.equal(proposals.length, 2);
+    const cases = proposals.map(({ id, offerId }: { id: string; offerId: string }) => ({ proposalId: id, offerId }));
+    const policyImpact = async (capBps: string, administrative = "POLICY_CHANGED") => {
+      const result = await post("policy-impact", "seller", {
+        candidateConfig: { formatVersion: "1", pairsMask: "1632", eur: { capBps, lockDurationSeconds: "0" },
+          usd: { capBps: "2500", lockDurationSeconds: "0" } },
+        cases,
+      }, "report");
+      assert.equal(result.status, 200);
+      assert.equal(result.headers.get("set-cookie"), null);
+      const report = await result.json();
+      assert.equal(report.cases.length, 2);
+      assert.deepEqual(report.reconsentOfferIds, ["1"]);
+      assert.ok(report.cases.every((item: { candidate: { administrative: { code: string } } }) =>
+        item.candidate.administrative.code === administrative));
+      const block = await client.getBlock({ blockNumber: BigInt(report.snapshot.blockNumber) });
+      assert.equal(report.snapshot.blockHash, block.hash);
+      return report.affectedOfferIds;
+    };
+    const journal = readFileSync(databasePath);
+    assert.deepEqual(await policyImpact("2400"), []);
+    assert.deepEqual(await policyImpact("1750"), ["1"]);
+    assert.equal(marketSubmissions, 5);
+    assert.deepEqual(readFileSync(databasePath), journal);
+    const chainSnapshot = await rpc({ method: "evm_snapshot", params: [] });
+    const changedEligibility = await wallet.writeContract({ address: market.marketRegistry, abi: eligibilityRegistryAbi, chain: null,
+      functionName: "configureGroup", args: [market.groups.buyer, true, 2, 4_000_000_001n] });
+    assert.equal((await mined(changedEligibility)).status, "success");
+    assert.deepEqual(await policyImpact("2500", "ELIGIBILITY_CHANGED"), []);
+    assert.equal(await rpc({ method: "evm_revert", params: [chainSnapshot] }), true);
+    assert.equal(marketSubmissions, 5);
+    assert.deepEqual(readFileSync(databasePath), journal);
+    const accepted = { action: "ACCEPT_PROPOSAL", args: { offerId: "1", proposalId: "1", expectedPolicy,
+      expectedTermsHash: proposals.find((item: { id: string }) => item.id === "1").data.terms.termsHash } };
+    dropMarketAcknowledgment = true;
+    const unobserved = await post("demo-actions", "seller", accepted, "accept");
+    assert.equal(unobserved.status, 202);
+    await unobserved.body?.cancel(); // Recover with the key after losing the body and its hash.
+    const recovered = await read("demo-actions", "seller", "accept", "market");
+    assert.equal(recovered.status, 200);
+    const attempt = await recovered.json();
+    assert.equal(attempt.status, "UNKNOWN");
+    assert.equal((await read("demo-actions", "seller", "accept")).status, 400);
+    assert.equal((await read("demo-actions", "buyer", "accept", "market")).status, 404);
+    assert.equal((await read("demo-actions", "seller", "accept", "transfer")).status, 404);
+    const transferAttempt = await read("demo-actions", "seller", "one", "transfer");
+    const marketAttempt = await read("demo-actions", "seller", "one", "market");
+    assert.equal((await transferAttempt.json()).txHash, txHash);
+    assert.notEqual((await marketAttempt.json()).txHash, txHash);
+    assert.equal((await read("transactions/" + txHash, "seller", "one", "market")).status, 404);
+    assert.equal((await read("transactions/" + attempt.txHash, "seller", "accept", "transfer")).status, 404);
+    const replay = await post("demo-actions", "seller", accepted, "accept", true);
+    assert.equal((await replay.json()).details.txHash, attempt.txHash);
+    assert.equal(marketSubmissions, 6);
+    await confirm(attempt.txHash, "seller");
+    assert.equal((await (await read("demo-actions", "seller", "accept", "market")).json()).status, "MINED_SUCCESS");
+    const marketBalance = (address: Address, owner: Address) =>
+      client.readContract({ address, abi: restrictedCurrencyAbi, functionName: "balanceOf", args: [owner] });
+    assert.deepEqual(await Promise.all([
+      marketBalance(market.eur, market.actors.seller), marketBalance(market.eur, market.actors.buyer),
+      marketBalance(market.usd, market.actors.seller), marketBalance(market.usd, market.actors.buyer),
+      marketBalance(market.usd, market.treasury),
+    ]), [30_000_000n, 40_000_000n, 36_693_200n, 67_660_000n, 15_646_800n]);
+    assert.equal(marketSubmissions, 6);
+    assert.equal(submissions, 1);
+    t.diagnostic(JSON.stringify({ observation: "converged Next/Anvil loopback", g1Submissions: submissions,
+      g2Submissions: marketSubmissions, policyProposals: cases.length, sharedJournal: true }));
+  }
   using database = openDatabase(databasePath);
   assert.equal(database.prepare("SELECT count(*) AS count FROM demo_transfer_actions").get()?.count, 1);
   assert.equal(database.prepare("SELECT pending FROM demo_leases").get()?.pending, 0);
