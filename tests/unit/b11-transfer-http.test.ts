@@ -274,3 +274,24 @@ test("GET is read-only and explicit recovery requires the configured Origin, CSR
   assert.deepEqual(await body(await handlers.postAction(retry("https://demo.test")), 202), sent);
   assert.equal(calls.filter((call) => call === "submit").length, 1);
 });
+
+test("G1 browser submission rejects a sibling origin before reserving or contacting the signer", async (t) => {
+  const { config, tokens: [alice], calls } = setup(t);
+  const handlers = createTransferHttp({ ...config, recoveryOrigin: "https://demo.test" });
+  const send = (origin: string, site: string) => {
+    const request = post(alice);
+    request.headers.set("Origin", origin);
+    request.headers.set("Sec-Fetch-Site", site);
+    return handlers.postAction(request);
+  };
+  assert.equal((await send("https://other.demo.test", "same-site")).status, 403);
+  assert.equal((await send("https://demo.test", "cross-site")).status, 403);
+  assert.deepEqual(calls, []);
+  using database = openDatabase(config.databasePath);
+  assert.equal(database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'demo_transfer_actions'").get(), undefined);
+  const legitimate = post(alice);
+  legitimate.headers.set("Origin", "https://demo.test");
+  legitimate.headers.set("Sec-Fetch-Site", "same-origin");
+  legitimate.headers.set("Content-Type", "application/json");
+  assert.equal((await handlers.postAction(legitimate)).status, 202);
+});
