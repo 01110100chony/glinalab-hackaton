@@ -1,0 +1,99 @@
+name: Q10 Next server emit replay
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: q10-next-server-replay
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vercel/next.js
+          ref: 54b876b6b161b0ecda19562eb264bec637e60d6d
+          path: upstream-next
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.14.1
+          package-manager-cache: false
+      - name: Verify upstream checkout and install pinned tooling
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          node infra/q10/replay-next-server.mjs --verify-upstream "$GITHUB_WORKSPACE/upstream-next"
+          npm install --global --prefix "$RUNNER_TEMP/q10-pnpm" --ignore-scripts --no-audit --no-fund pnpm@10.33.0
+          export PATH="$RUNNER_TEMP/q10-pnpm/bin:$PATH"
+          cd "$GITHUB_WORKSPACE/upstream-next"
+          test "$(pnpm --version)" = 10.33.0
+          echo "$RUNNER_TEMP/q10-pnpm/bin" >> "$GITHUB_PATH"
+          pnpm --filter 'next...' --filter . install --frozen-lockfile --ignore-scripts
+      - name: Verify published intermediate inputs
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/q10-replay"
+          next="$GITHUB_WORKSPACE/upstream-next/packages/next"
+          mkdir -p "$work/reference/node_modules/@jridgewell/sourcemap-codec"
+          curl --fail --silent --show-error --max-time 60 --max-filesize 53477376 \
+            https://registry.npmjs.org/next/-/next-16.4.6.tgz -o "$work/next.tgz"
+          printf '%s  %s\n' 954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a "$work/next.tgz" | sha256sum --check
+          test ! -e "$next/dist"
+          tar -xzf "$work/next.tgz" --strip-components=1 -C "$next" package/dist
+          if [[ ! -e "$next/node_modules/next" ]]; then ln -s .. "$next/node_modules/next"; fi
+          test "$next" = "$(realpath "$next/node_modules/next")"
+          ln -s "$next" "$work/reference/node_modules/next"
+          curl --fail --silent --show-error --max-time 30 --max-filesize 1048576 \
+            https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz -o "$work/codec.tgz"
+          test "$(openssl dgst -sha512 -binary "$work/codec.tgz" | openssl base64 -A)" = 'T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=='
+          tar -xzf "$work/codec.tgz" --strip-components=1 -C "$work/reference/node_modules/@jridgewell/sourcemap-codec"
+          node infra/q10/correlate-next-server-emit.mjs "$work/reference/node_modules/next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a > "$work/anchors.json"
+      - name: Capture the four distributed production bundles and compare digests
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/q10-replay"
+          mkdir "$work/output" "$work/compare"
+          for profile in stable experimental pages; do
+            node infra/q10/replay-next-server.mjs "$GITHUB_WORKSPACE/upstream-next" "$work/output/$profile" "$work/next.tgz" "$profile"
+          done
+          for asset in stable/app-page-turbo stable/app-route-turbo experimental/app-page-turbo-experimental pages/pages-turbo; do
+            cp "$work/output/$asset.runtime.prod.js" "$work/output/$asset.runtime.prod.js.map" "$work/compare/"
+          done
+          jq -s add "$work"/output/*/modules.json > "$work/compare/modules.json"
+          status=0
+          node infra/q10/correlate-next-server-emit.mjs "$work/reference/node_modules/next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a "$work/compare" > "$work/compare/comparison.json" || status=$?
+          test "$status" -le 1
+          jq -e '.bundles | length == 4 and all(.[]; .js and .sourceMap)' "$work/compare/comparison.json" >/dev/null
+          jq -r '.bundles | to_entries[] | "- `\(.key)` \(.value.status) (\(.value.correlated)/\(.value.mappedSources))"' "$work/compare/comparison.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check whether compilation emitted stats
+        id: evidence
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          if compgen -G "$RUNNER_TEMP/q10-replay/output/*/stats.json" >/dev/null; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain diagnostic evidence
+        if: '!cancelled() && steps.evidence.outputs.available == ''true'''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: q10-next-server-emit-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/q10-replay/output/*/stats.json
+            ${{ runner.temp }}/q10-replay/output/*/modules.json
+            ${{ runner.temp }}/q10-replay/output/*/emit-manifest.json
+            ${{ runner.temp }}/q10-replay/compare/*.runtime.prod.js*
+            ${{ runner.temp }}/q10-replay/compare/comparison.json
+          if-no-files-found: error
+          retention-days: 3

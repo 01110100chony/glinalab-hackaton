@@ -108,3 +108,32 @@ O vínculo e o seed de 60 EURf estão confirmados. A1 reabriu o intento e valido
 | A3 | `ctx_0548491f0068` | G1/G2 e P11 demonstrados em build Next com Anvil, isolamento de capacidade e adapters consultivos. |
 | A4 | [Bloco para encaminhamento manual](docs/handoff/A4-G1-G2-G3.md) | Publicação do checkpoint, ações I10/U11, comparação P11 e roteiro. |
 | A5 | `ctx_19ececf5b39f` | Q10 resolvido por atribuição ou substituição verificável, pré-release Linux e evidência independente. |
+
+As três sessões existentes foram vistas em execução. A2 entregou `aac8ca5` e a simulação I20 pós-seed. A1 integrou P12, reproduziu a suíte de 83 casos e o snapshot, e atualizou o envelope do funding após medir o aceite real em simulação. O proprietário autorizou os dois fundings administrativos. A assinatura e a reconciliação seguem o operador aprovado.
+
+A3 entregou a prova conjunta G1/G2/P11 em Next com SQLite e Anvil. A1 integrou `3648b8c` e `4e932af`. A5 entregou o par de promoção Q10, a origem de 252 getters e a matriz independente de conservação, integrados em `d7d77d1` e `295ad05`. Passaram 29 testes Node focados e 11 Python na integração.
+
+Os blocos seguintes reutilizam as mesmas sessões. A2 entregou o preflight do Lens em `ctx_0dc196db95bd`, integrado em `3d8f2a7`. Dois RPCs estimaram 23.345.769 gas no mesmo bloco para o Market implantado. O teto com margem é 29.182.212 gas e precisa de preflight com nonce final e autorização própria. A2 prepara a limpeza I20 em `ctx_f2bff3f68a85`. A3 integra a configuração autenticada do Lens em `ctx_94d71efcf875`. A5 segue com a atribuição e verificação física em `ctx_61ffbb7163fb`. A1 mantém o marcador e o lockfile.
+
+### Checkpoint de retomada
+
+- A5 entregou a verificação física do marcador e Q20, integrados em `fff2dcc` e `8b065ca`. A [pré-release Linux de `3ff346e`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46582021696) confirmou o marcador, zero WOFF2, 97 avisos, smoke com reinício e 92.823.552 bytes de pico. Restou um achado `unknown-component` em `next-server`. A5 recebeu o recorte de atribuição `ctx_81feeb4ee378`. O contexto Railway de `3e1b80e` exige o tar e relatório do mesmo run elegível.
+- A2 entregou o operador de leitura da limpeza, integrado em `944ba29`. O próximo bloco `ctx_eac136058320` prepara a prova canônica I10 negativa. A3 entregou o emissor local privado em `b77c88e`, testado com dois contextos de navegador. O bloco `ctx_cb0876e8e5db` prepara a entrada no standalone.
+- O bloco Sepolia 12.248.231 manteve nonce administrativo 27 em `latest` e `pending`, com saldo nativo do seller em zero. O diário do primeiro funding retornou `NO_INTENT`. O titular assina os dois fundings já autorizados, com reconciliação entre eles. A4 permanece no mesmo handoff manual.
+
+### Verificação de I10 e atribuição Q10
+
+- A2 encerrou `ctx_eac136058320`. A1 integrou `3473030` em `5997952`. O verificador vincula envelope e revert simulado a recibo canônico e saldos preservados. A prova de navegador permanece separada. O Orca aceitou `ctx_9b901c2816a1` para reproduzir em Anvil propostas com impactos diferentes e consentimento obsoleto, no escopo P10/P12.
+- A5 encerrou `ctx_81feeb4ee378`. A1 integrou `554a2a1` em `e304223`, com quatro variantes de replay e roteiro Q21. O Orca aceitou `ctx_bc7bf04efa17` para reproduzir a origem dos bundles distribuídos e medir as divergências. Q10 continua bloqueante enquanto a atribuição de `next-server` estiver incompleta.
+- O hook de A5 foi interrompido pelo erro de paginação 1455 do Windows. A worktree preservou `554a2a1`. O Orca aceitou a retomada no mesmo despacho em `msg_6c25172d88f1`, com verificações leves no host e preparação de replay Linux se necessário.
+- A3 foi observado em execução em `ctx_cb0876e8e5db` na retomada do standalone. A4 mantém alterações de apresentação na própria worktree para o handoff manual. Passaram 19 verificações Node focadas e lint dos deltas I10 e Q10. [CI do candidato anterior `056defb`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46583480967)
+
+### Funding do seller e preparação do replay Linux
+
+- O [recibo do seller](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#envelope-pós-seed-revisado) passou no operador canônico. O buyer está em `NO_INTENT`; o preflight esbarrou nas leituras por hash dos RPCs públicos.
+- A2 entregou `5356253`, integrado em `858ea54`. O [handoff manual de A4](docs/handoff/A4-G1-G2-G3.md#cenário-g3-para-validar-no-navegador-local) inclui o cenário local de concentração e reconsentimento. O snapshot foi regenerado com os 86 testes Forge aprovados.
+- A5 entregou `871865e`, integrado em `e2288e3`. Passaram 21 testes Node focados de Q10 e I20 e lint do comparador. O Orca aceitou `ctx_6863f6d91c18` para preparar o runner Linux isolado. Q10 continua vermelho até a prova dos resíduos. A3 preserva a entrada do standalone em `ctx_cb0876e8e5db`, com aviso de limite e retomada prevista pelo Orca.
+- A5 concluiu `ctx_6863f6d91c18` em `cd675ec`, integrado em `902b029`. A1 ligou a execução manual ao workflow de experimentos registrado, com as permissões somente de leitura e a saída diagnóstica separada de promoção.
+- A3 concluiu `ctx_cb0876e8e5db` em `8844c72`, integrado em `49edb28`. Com perfil sintético e Anvil, o standalone Windows de A3 emitiu uma única sessão por ator, comprovou isolamento em dois navegadores e expirou as capacidades. A1 incluiu o launcher no stage e verificou a recusa sem perfil no smoke. A emissão no tar Linux e o aceite em Sepolia seguem pendentes.
+
+- A5 concluiu `ctx_ae3b689cba44` em `6b55f4b`, integrado em `566900b`. Passaram 19 testes, lint, sintaxe do workflow e recolha do artefato anterior com o mesmo SHA-256 do handoff. O replay Linux do candidato passou e os quatro JS e mapas são idênticos aos pinos publicados. O Orca aceitou `ctx_55bf5e82593a` para A5 provar a origem dos intervalos residuais. [Evidência do replay](infra/q10/next-server-replay.md#replay-dos-quatro-bundles)

@@ -1,9 +1,16 @@
 name: Q10 isolated Linux build experiment
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        type: choice
+        options: [without-sharp, next-server-replay]
+        default: without-sharp
 permissions:
   contents: read
 jobs:
   build:
+    if: inputs.experiment != 'next-server-replay'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -19,3 +26,6 @@ jobs:
           docker run --rm --pull=never --network none "$image" sh -ec 'node --version; npm --version'
           curl --fail --silent --show-error 'https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.6.tgz' --output "$RUNNER_TEMP/swc.tgz"
           python3 -B infra/q10/build_without_sharp.py "$GITHUB_SHA" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/q10-isolated" "$RUNNER_TEMP/swc.tgz"
+  replay:
+    if: inputs.experiment == 'next-server-replay'
+    uses: ./.github/workflows/q10-next-server-replay.yml

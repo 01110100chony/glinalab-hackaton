@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 
 NODE_IMAGE = "node@sha256:e484ae3f1e3c378021c967fd42254f343c302a9263e412280eac32bf5bca7008"
@@ -35,6 +36,18 @@ printf 'q10-memory %s %s %s\\n' "$(cat /sys/fs/cgroup/memory.max)" \
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verify_promotion_pair(candidate, output):
+    archive = output / "runtime.tar"
+    report_path = output / "release-report.json"
+    if any(path.is_symlink() or not path.is_file() for path in (archive, report_path)):
+        raise ValueError("promotion requires two regular files")
+    report = json.loads(report_path.read_bytes())
+    if (report.get("eligible") is not True or report.get("candidateSha") != candidate
+            or report.get("phases") != dict.fromkeys(PHASES, "passed")
+            or report.get("runtimeTarSha256") != sha256(archive)):
+        raise ValueError("promotion pair does not match the eligible candidate")
 
 
 def extract_runtime(archive, destination):
@@ -95,6 +108,7 @@ def attribution_evidence(runtime):
     bundles = json.loads((CONTROL / "infra/q10/next-server-map-inventory.json").read_bytes())["bundles"]
     notices = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
     marker_root = "node_modules/client-only"
+    embedded_marker_root = "node_modules/next/dist/compiled/client-only"
     bundle_root = "node_modules/next/dist/compiled/next-server"
     notice_root = "THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6"
     marker = {
@@ -106,7 +120,10 @@ def attribution_evidence(runtime):
     notice_expected = {f"{notice_root}/{row['path']}": row["sha256"] for row in notices}
     expected.update(notice_expected)
     digests = {}
-    for name in sorted([*expected, f"{marker_root}/error.js"]):
+    marker_evidence_paths = [f"{marker_root}/error.js", f"{marker_root}/LICENSE", "node_modules/next/package.json",
+                             "node_modules/styled-jsx/dist/index/index.js"]
+    marker_evidence_paths.extend(f"{embedded_marker_root}/{name}" for name in ("package.json", "index.js", "error.js", "LICENSE"))
+    for name in sorted([*expected, *marker_evidence_paths]):
         path = runtime / name
         if not path.resolve().is_relative_to(runtime.resolve()):
             raise ValueError("invalid attribution path")
@@ -153,6 +170,10 @@ def physical_summary(report):
     result["packageCount"] = report["packageCount"]
     for key in ("notices", "fonts", "native", "reviewedAttributions"):
         result[key] = len(report[key])
+    result["clientBoundaryReviewed"] = any(
+        item.get("path") == "node_modules/client-only/package.json" and item.get("name") == "@lapllace/client-boundary"
+        for item in report["reviewedAttributions"]
+    )
     codes = (item["code"] for item in report["findings"])
     result["findings"] = dict(sorted(Counter(
         code if isinstance(code, str) and re.fullmatch(r"[a-z0-9-]{1,64}", code) else "other"
@@ -318,10 +339,22 @@ def prerelease(candidate, checkout, output):
 
 def main():
     parser = argparse.ArgumentParser(__doc__)
+    parser.add_argument("--verify-promotion", action="store_true")
     parser.add_argument("candidate")
     parser.add_argument("output", type=Path)
-    parser.add_argument("checkout", type=Path)
+    parser.add_argument("checkout", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.verify_promotion:
+        if args.checkout is not None or not re.fullmatch(r"[0-9a-f]{40}", args.candidate):
+            parser.error("promotion verification expects a full SHA and the output directory")
+        try:
+            verify_promotion_pair(args.candidate, args.output)
+        except (OSError, ValueError, AttributeError):
+            print("Q10 promotion pair rejected", file=sys.stderr)
+            return 1
+        return 0
+    if args.checkout is None:
+        parser.error("the candidate checkout is required")
     return 0 if prerelease(args.candidate, args.checkout, args.output)["eligible"] else 1
 
 

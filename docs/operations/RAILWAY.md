@@ -17,6 +17,8 @@ node scripts/smoke-web-runtime.mjs .local/railway-runtime
 
 O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os avisos de licença, os links internos e o inventário. O commit final deve incluir os avisos revisados com a evidência Q10. Uma instalação completa de `node_modules` no serviço inclui componentes que o pacote standalone deixa de fora. Use o processo Node com o diretório de runtime como raiz e o comando `node apps/web/server.js`.
 
+O mesmo pacote inclui `apps/web/run-market-admission.mjs` para a admissão privada de I20. O smoke chama `--check` sem perfil e exige `unavailable`, código 1 e ausência de arquivos. Com o perfil aprovado e um destino novo em diretório privado, `--check` verifica a prontidão sem reservar sessões. `--issue` usa o emissor e o SQLite do host para gerar os arquivos privados de cada ator. O launcher é um comando local separado do servidor HTTP.
+
 | Ajuste do serviço | Valor |
 |---|---|
 | Bind | `HOSTNAME=0.0.0.0` e `PORT` fornecido pelo Railway |
@@ -32,10 +34,12 @@ Verifique o inventário, as atribuições e o smoke da extração Linux antes de
 Para promover um candidato, recupere `runtime.tar` e `release-report.json` do mesmo run Q10 aprovado e confira os bytes antes de montar o runtime. O verificador é somente leitura e exige o SHA completo do candidato, os resultados do artefato Linux e o digest do tar. Ele pressupõe a origem do relatório no run de CI correspondente.
 
 ```sh
-node scripts/verify-release-bundle.mjs "$CANDIDATE_SHA" release-report.json runtime.tar
+python3 -B infra/q10/prerelease.py --verify-promotion "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR"
 ```
 
 Use esses bytes na promoção aprovada. O branch de validação pode receber checkpoints enquanto o branch associado ao serviço permanece no último deploy aprovado.
+
+Para preparar o contexto fora do repositório, use `python3 -B infra/q10/prepare_railway.py "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR" "$UPLOAD_DIR"`. O script revalida o par, copia o tar e gera um Dockerfile com a mesma imagem Node usada no smoke. Nenhum fonte, `.env` ou log do runner entra na imagem. Antes da promoção, verifique que o processo como UID/GID `65534:65534` pode abrir o volume e os arquivos privados do serviço e que health usa `/api/health`. O contexto aprovado pode ser enviado com `railway up "$UPLOAD_DIR" --path-as-root --project "$PROJECT_ID" --environment production --service glinalab-hackaton`. Use o serviço existente e o `CMD` da imagem. [Dockerfile no Railway](https://docs.railway.com/builds/dockerfiles) · [Envio por diretório](https://docs.railway.com/cli/up)
 
 ## Validação do host
 
@@ -80,3 +84,9 @@ A navegação pública exibe as evidências de implantação sem cookie de lease
 No modo real, configure `LAPLACE_G1_PUBLIC_ORIGIN` (origem HTTPS exata), `LAPLACE_G1_ADMISSION_KEY` (32 bytes aleatórios em base64url no cofre do host), `LAPLACE_G1_PUBLIC_INSTANCE_IDS` (IDs separados por vírgulas), `LAPLACE_G1_MAX_ACQUISITIONS` e `LAPLACE_G1_ACQUISITION_WINDOW_MS` (inteiros positivos). Gere o segredo uma vez pelo operador e mantenha-o estável nos reinícios. A quota é global ao SQLite e se aplica também a navegadores que apagam cookies. Ela limita a velocidade de consumo; um visitante persistente ainda pode esgotar as vagas públicas ao longo de várias janelas.
 
 Reserve QA, ensaio e banca no inventário global antes de planejar o deploy. Escolha os IDs da janela ao verificar o perfil. Monte somente catálogo, manifesto, digest e signers participantes correspondentes no runtime. Um visitante não escolhe o perfil. Antes de trocar um perfil com tráfego, suspenda novas admissões e preserve o runtime anterior até expirarem os leases ativos e o reconciliador resolver todas as tentativas CREATED, SIGNED, BROADCAST ou UNKNOWN. Se o estado estiver indeterminado, adie a troca. Mantenha o mesmo SQLite e volume. O acesso da banca usa o mesmo botão anônimo. [Planejador S02 e custos](../../infra/s02/pool-planner.md)
+
+## Ativação do leitor P11
+
+Após I20 e liberação de G3, use a evidência `VERIFIED_DEPLOYMENT` do [operador do Lens](../../infra/s02/lens-preflight.md). O arquivo UTF-8 de até 2.048 bytes contém `schemaVersion: "1"`, `chainId: "11155111"`, `marketManifestHash` com prefixo `0x`, `market` e `lens: { address, codeHash }`. Fixe seu caminho absoluto em `LAPLACE_G3_LENS_CONFIG_PATH` e o SHA-256 dos bytes em `LAPLACE_G3_LENS_CONFIG_SHA256`, sem prefixo. Reinicie o host após montar a configuração. O [manifesto do piloto G2](../evidence/market-sepolia-pilot.manifest.json) identifica os atores já vinculados.
+
+P11 usa o lease G2 existente em modo de leitura. O adapter confere o runtime do Lens e seu `market()` no snapshot canônico da comparação. Sem binding verificado, a comparação retorna `503 SNAPSHOT_UNAVAILABLE` e G2 conserva seu estado próprio. O leitor não aciona o provider de assinatura ou o reconciliador.

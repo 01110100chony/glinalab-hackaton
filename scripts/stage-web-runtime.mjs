@@ -26,6 +26,9 @@ if (process.argv.length !== 3) {
 const destination = resolve(process.argv[2]);
 if (!outside(standalone, destination)) throw new Error("Escolha um destino fora do build.");
 await stat(join(standalone, "apps/web/server.js"));
+if (!(await stat(join(standalone, "apps/web/.next/server/instrumentation.js"))).isFile()) {
+  throw new Error("O standalone precisa da entrada Node para admissão privada.");
+}
 await stat(join(app, ".next/static"));
 await mkdir(destination);
 
@@ -40,6 +43,8 @@ await cp(standalone, destination, {
   },
 });
 
+await cp(join(repo, "scripts/run-market-admission.mjs"), join(destination, "apps/web/run-market-admission.mjs"));
+
 await cp(join(app, ".next/static"), join(destination, "apps/web/.next/static"), {
   recursive: true,
   filter: (path) => !path.endsWith(".map"),
@@ -50,6 +55,18 @@ const publicExists = await stat(publicDir).then(() => true, (error) => {
   throw error;
 });
 if (publicExists) await cp(publicDir, join(destination, "apps/web/public"), { recursive: true });
+
+// The standalone trace sees the default condition, while React Server Components
+// also need the rejecting entry point. Keep both when the marker is distributed.
+for (const marker of ["node_modules/client-only", "node_modules/next/dist/compiled/client-only"]) {
+  const installed = join(repo, marker, "error.js");
+  const staged = join(destination, marker);
+  const manifest = await stat(join(staged, "package.json")).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (manifest?.isFile()) await cp(installed, join(staged, "error.js"), { force: false });
+}
 
 const canonicalDestination = await realpath(destination);
 const entries = await readdir(destination, { recursive: true, withFileTypes: true });

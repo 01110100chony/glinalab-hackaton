@@ -63,3 +63,22 @@ A1 registrou três casos Chromium na base para admissão, negativa revalidada e 
 5. **Revisão humana.** Um revisor acompanha cada percurso e confere SHA, rede, blocos, aliases, motivo da negativa, preço, termo e estado final com o material de origem. Registre data, papel do revisor e divergências na coleta sanitizada. O verificador apenas confere consistência. Nesta rodada a preparação usa código e fixtures locais. As observações de navegador, autorizações e recibos reais continuam pendentes.
 
 Os percursos reais exigem `contextA.foreignPrivateStatus=404` e `contextB.foreignPrivateStatus=404`. Um único sentido mantém evidência válida como parcial. A checagem vincula o remetente direto de I10 e as partes de I20 às respectivas carteiras, mesmo que os dois contextos tenham visto o mesmo recibo e estado públicos.
+
+### Validação independente na base `b47c02c`
+
+Registre `before.totalSupplyAtoms` e `after.totalSupplyAtoms` no mesmo bloco/hash das demais leituras de cada estado. Use o ativo da transferência em I10 e os dois ativos em I20. A amostra fecha conservação para os saldos observados e para a supply fixa de cada ativo envolvido. O verificador conserva compatibilidade com coletas parciais sem supply. O aceite exige os dois valores canônicos e recusa divergência, mesmo que os saldos individuais já confiram. Preserve agregados por grupo no material principal da rodada.
+
+O archive isolado de `b47c02c` passou nove casos Node sobre SQLite, isolamento G1/G2, concorrência, idempotência, recovery de UNKNOWN e reinício após expirar capacidades e remover o signer. O teste opt-in de roteamento pelo Next foi marcado `skipped` nesse archive. Passaram 21 testes Forge de C12, C22 e `PolicyComparisonTest`, cobrindo os dois tokens, rollback das três pernas e o Lens candidato. O teste P11 focado confirmou consulta sem provisionamento de signer, diário ou consumo de sessão. O P12 ainda usa a prova local de `c77e42b`, com recusa de consentimento após A→B→A e revisão da medição de gás pendente. Sepolia, navegador e avaliação humana ficam por executar na matriz real.
+
+### Sessões humanas e evidência para F10
+
+Convide 3–5 pessoas conforme a seção 5 do plano de validação, com consentimento para observações sanitizadas. Use perfis fictícios e uma instância reservada. Para a rodada de preparação, use fixtures locais rotuladas ou o percurso Anvil identificado. Para o aceite público, fixe o SHA e a rede e faça as tarefas abaixo na janela aprovada, com as evidências canônicas previstas na matriz.
+
+| Caso | Tarefa para a pessoa | Observação registrada | Critérios de evidência |
+|---|---|---|---|
+| I10 permitido e negado | Encontrar o motivo de cada decisão, concluir o percurso permitido e explicar o próximo passo quando a concentração negar. | Tempo, dúvidas, conclusão, identificação da razão, diferença entre consulta e transação. | V02, V03, V09, V10, V15 |
+| I20 duas partes | Interpretar preço bruto/líquido, spread, penalidade, aprovar o valor e localizar a liquidação no histórico. | Valor previsto e lido, interpretação dos custos, identificação das duas partes e da tesouraria. | V04, V07, V15 |
+| I20 revogado e recuperação | Dizer o que ocorre se uma carteira perde elegibilidade ou se o recibo demora. Reabrir a visão e localizar a mesma ação. | Interpretação de UNKNOWN, ausência de novo envio, leitura do estado preservado e motivo. | V05, V06, V10 |
+| P11/P12, quando liberados | Comparar política ativa e candidata e explicar por que o consentimento precisa ser renovado após mudança de epoch. | Identificação de bloco e política, diferença entre impacto material e consentimento, papel da revisão humana. | V12, V14 |
+
+Para cada tentativa, registre alias P01–P05, versão do roteiro, tarefa e ordem, tempo, resultado (sem ajuda, com ajuda ou falhou), ajuda solicitada, erro ou tela em que houve hesitação, tipo de evidência e comentário consentido. Em I20, anote se a pessoa distinguiu oferta, proposta e aceite. Na negativa, anote a explicação curta dada pela pessoa. Repita as tarefas alteradas depois da primeira rodada. Se houver revisão manual e assistida, use casos equivalentes, alterne a ordem entre pessoas e registre a sequência. Essas tarefas são a preparação de V17. Resultados dependem de sessões efetivamente realizadas. A evidência técnica por SHA, origem e bloqueio segue para A1 consolidar em F10. [Matriz e roteiro normativo](../LapLlace_Execucao_v2/06_VALIDACAO_E_PONTUACAO.md)
