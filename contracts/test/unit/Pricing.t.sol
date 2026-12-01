@@ -65,9 +65,7 @@ abstract contract MarketFixture {
         addGroup(RESERVE_GROUP, RESERVE, 2, CYCLE_START);
         registry.linkWallet(OTHER_BUYER, BUYER_GROUP);
 
-        policies = new PolicyRegistry(
-            address(this), PolicyConfig(1, AssetPolicy(2500, 7 days), AssetPolicy(2500, 7 days), 1632)
-        );
+        policies = makePolicyRegistry(PolicyConfig(1, AssetPolicy(2500, 7 days), AssetPolicy(2500, 7 days), 1632));
         active = policies.activePolicy();
 
         RestrictedCurrency.Allocation[] memory balances = new RestrictedCurrency.Allocation[](4);
@@ -82,6 +80,10 @@ abstract contract MarketFixture {
         balances[3].amount = 195_000_000 - buyerUsd - treasuryUsd;
         usd = new RestrictedCurrency(registry, policies, EligibilityRegistry.Asset.USD, balances);
         market = new Market(eur, usd, TREASURY, referenceQuote(), economics());
+    }
+
+    function makePolicyRegistry(PolicyConfig memory config) internal virtual returns (PolicyRegistry) {
+        return new PolicyRegistry(address(this), config);
     }
 
     function addGroup(bytes32 id, address wallet, uint8 jurisdiction, uint64 eurAnchor) private {
