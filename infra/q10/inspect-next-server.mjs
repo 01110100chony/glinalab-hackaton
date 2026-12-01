@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { generatedRanges } from "./next-generated-ranges.mjs";
+import { externalNoticeEvidence } from "./next-external-notices.mjs";
 import reviewed from "./reviewed-components.json" with { type: "json" };
 
 const pinned = {
@@ -198,7 +199,7 @@ if (runtimeEvidence) {
     }
     callsByBundle[name] = [...targets.values()];
   }
-  console.log(JSON.stringify({ callsByBundle, resolvedFiles }));
+  console.log(JSON.stringify({ callsByBundle, resolvedFiles, externalNotices: externalNoticeEvidence(snapshot, Object.keys(resolvedFiles)) }));
 } else {
   console.log(JSON.stringify({ nextVersion: "16.4.6", tooling: { acorn, codec }, bundles,
     nonNextSources: [...sources.values()].sort((a, b) => a.path.localeCompare(b.path, "en") || a.sha256.localeCompare(b.sha256, "en")),
