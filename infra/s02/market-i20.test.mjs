@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
 import { buildMigration, buildPlan, deploy, i10Reserve, migrationCaps, sellerGroup } from "./market-i20-plan.mjs";
-import { checkReceipt, decodeReviewed, resolveStep, rpcEnvelope, verifyNegativeSimulation } from "./market-i20.mjs";
+import { checkReceipt, decodeReviewed, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
 
 const hash = n => toHex(n, { size: 32 });
 const hex = n => toHex(n);
@@ -120,4 +120,22 @@ test("separates the new seller's link and 60 EURf seed from custody and gas fund
   assert.throws(() => buildMigration(state), /cap/);
   actor.address = deploy.passiveApproved;
   assert.throws(() => buildMigration(state), /distinto/);
+});
+
+test("binds the revised gas cap to the approved seed and preserves the original link authorization", () => {
+  const state = makeState();
+  const seller = state.players.seller;
+  Object.assign(seller, { address: "0xB26Bb1511526631C5f36591495B567274661034b", eur: 0n, usd: 0n,
+    wallet: { ...seller.wallet, groupId: zeroHash, epoch: 0n } });
+  const plan = JSON.parse(json(buildMigration(state)));
+  const [link, seed] = plan.steps.map(step => resolveStep(step, new Map()));
+  const reviewed = "0xf5ae16bd603609d876f2266616db84ba19e191e91d43d381dd717f7f5fe539c9";
+  const authorization = seedAuthorization(seed, reviewed);
+  assert.deepEqual(authorization.step, { ...seed, gas: "274482", worstWei: "27448204391712" });
+  assert.match(authorization.digest, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(authorization.digest, reviewed);
+  assert.deepEqual(seedAuthorization(link, reviewed), { step: link, digest: reviewed });
+  assert.deepEqual(seedAuthorization(seed, hash(2)), { step: seed, digest: hash(2) });
+  assert.throws(() => seedAuthorization({ ...seed, nonce: "1" }, reviewed), /revisão autorizada/);
+  assert.throws(() => seedAuthorization({ ...seed, args: [seller.address, 1n] }, reviewed), /revisão autorizada/);
 });
