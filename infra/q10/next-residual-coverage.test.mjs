@@ -41,3 +41,14 @@ test("rejects overlapping or changed interval evidence", () => {
   assert.throws(() => observe([span(0, 8)], [{ final: span(0, 4) }, { final: span(3, 6) }]), /Proven fragments overlap/);
   assert.throws(() => observe([span(0, 8)], [{ final: [1, 0, 4, hash("other")] }]), /Factory call digest/);
 });
+
+test("recognizes emitted imports and immediate default-export compatibility once per binding", () => {
+  const insert = (text, next) => text.replace("{\"use strict\";", "{\"use strict\";" + next);
+  const captured = insert(before, '/* import */ var dep = __webpack_require__("./dist/dep.js"); /* import */ var shim = __webpack_require__.n(dep);');
+  const output = insert(final, 'var d=s("./dist/dep.js"),c=s.n(d);');
+  const find = (text, pre) => emittedFragments(ast(text), text, pre, true).filter(({ request }) => request);
+  assert.deepEqual(find(output, false).map(({ key }) => key), find(captured, true).map(({ key }) => key));
+  assert.deepEqual(find(output.replace("c=s.n(d)", "c=s.n(e)"), false).map(({ kind }) => kind), ["concatenatedImport"]);
+  assert.deepEqual(find(output.replace(",c=s.n(d);", ";d=foreign;var c=s.n(d);"), false).map(({ kind }) => kind), ["concatenatedImport"]);
+  assert.equal(find(captured.replaceAll("/* import */", ""), true).length, 0);
+});
