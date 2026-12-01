@@ -14,6 +14,8 @@ import { readAdmissionRequest } from "./g1-admission.ts";
 import type { G1Admission } from "./g1-admission.ts";
 import { openLeaseStore } from "./leases.ts";
 import type { ScenarioPool } from "./leases.ts";
+import { checkRehearsalBinding, confirmRehearsalNonce } from "./rehearsal.ts";
+import type { Rehearsal } from "./rehearsal.ts";
 import { normalizeScenarioAddress, validateRealPoolCatalog } from "./real-pool.ts";
 import { verifyG1Manifest } from "./verify-g1-manifest.ts";
 
@@ -41,6 +43,7 @@ type TransferRuntimeConfig = { databasePath: string } & (
       admission: G1Admission;
       execution: G1ExecutionConfig | ((signers: readonly G1SignerBinding[]) => Promise<G1ExecutionConfig>);
       assertStorage?: () => void;
+      rehearsal?: Rehearsal;
     }
 );
 type Verification = Awaited<ReturnType<typeof verifyG1Manifest>>;
@@ -90,7 +93,7 @@ function granted(
 }
 
 async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "real" }>) {
-  const { databasePath, manifestBytes, expectedSha256, transport, execution: provision, assertStorage } = config;
+  const { databasePath, manifestBytes, expectedSha256, transport, execution: provision, assertStorage, rehearsal } = config;
   if (!databasePath.trim() || databasePath === ":memory:") return blocked("INVALID_RUNTIME_CONFIG");
   if (!provision) return blocked("PROVIDER_UNAVAILABLE");
   let privateCatalog: unknown;
@@ -112,6 +115,17 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
   const publicPool = instances.filter(({ instanceId }) => publicIds.has(instanceId))
     .map((instance) => ({ chainId: catalog.chainId, instance }));
   if (!publicPool.length || publicPool.length !== publicIds.size) return blocked("INVALID_RUNTIME_CONFIG");
+  if (rehearsal) {
+    try {
+      if (rehearsal.kind !== "g1" || instances.length !== 1 || publicPool.length !== 1) return blocked("INVALID_RUNTIME_CONFIG");
+      const item = verifiedManifest.instances[0];
+      checkRehearsalBinding(rehearsal, { ...item, chainId: verifiedManifest.chainId, manifestHash: verifiedManifest.manifestHash }, (step) =>
+        step.action.action === "TRANSFER" && item.recipients[step.action.args.recipientRole].toLowerCase() === rehearsal.recipient ?
+          { sender: item.sender, target: item.targets.EURf.address } : null);
+    } catch {
+      return blocked("INVALID_RUNTIME_CONFIG");
+    }
+  }
 
   let execution: G1ExecutionConfig;
   try {
@@ -135,10 +149,13 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
       typeof fees.maxCostWei !== "bigint" || fees.maxCostWei <= 0n) return blocked("INVALID_RUNTIME_CONFIG");
 
   const signers = new Map(execution.signers.map((entry) => [entry.instanceId, { ...entry }]));
-  if (signers.size !== execution.signers.length || signers.size !== instances.length) return blocked("SIGNER_MISMATCH");
+  if (signers.size !== execution.signers.length || signers.size !== instances.length && (!rehearsal || signers.size !== 0)) {
+    return blocked("SIGNER_MISMATCH");
+  }
   try {
     for (const { instanceId, accounts, controllers } of instances) {
       const signer = signers.get(instanceId);
+      if (rehearsal && !signers.size) break;
       if (!signer || typeof signer.prepare !== "function" || signer.keyRef !== accounts.sender.keyRef ||
           normalizeScenarioAddress(signer.address) !== accounts.sender.address ||
           Object.values(controllers).includes(accounts.sender.address)) return blocked("SIGNER_MISMATCH");
@@ -151,6 +168,7 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
     const store = openTransferActionStore(databasePath);
     try {
       store.assertWritable();
+      if (rehearsal) store.installRehearsal(rehearsal);
     } finally {
       store.close();
     }
@@ -161,30 +179,33 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   const actions = createTransferHttp({
     databasePath, verifiedManifest, receiptTransport: transport, assertStorage, recoveryOrigin: config.admission.origin,
+    rehearsal: Boolean(rehearsal),
     executionFor(binding) {
       const signer = signers.get(binding.instanceId);
-      if (!signer) throw new Error("Missing dedicated signer");
       return {
         preflight: createTransferPreflight(transport, { kind: "sepolia", authorized: true }, binding),
-        nonce: (address) => client.getTransactionCount({ address, blockTag: "pending" }),
-        prepare(draft, limits) {
+        nonce: (address, step) => step ? confirmRehearsalNonce(client, step) : client.getTransactionCount({ address, blockTag: "pending" }),
+        prepare(draft, limits, beforeSign) {
           assertStorage?.();
-          return signer.prepare(draft, limits);
+          if (!signer) throw new Error("Missing dedicated signer");
+          return signer.prepare(draft, limits, beforeSign);
         },
         submit(bytes) {
           assertStorage?.();
           return submit(bytes);
         },
         limits: fees,
+        executionEnabled: Boolean(signer),
         admission: {
           maxAmountAtoms, maxActions, windowMs,
           bindingHash: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
+          rehearsal,
         },
       };
     },
   });
   return {
-    ok: true as const, publicPool, actions,
+    ok: true as const, publicPool, actions, executionEnabled: signers.size > 0,
     preflight: createPreflightPost({ databasePath, transport, privateCatalog, verifiedManifest, assertStorage }),
   };
 }
@@ -212,6 +233,7 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
     },
 
     async createDemoSession(request: Request) {
+      if (config.mode === "real" && config.rehearsal) return failure("forbidden");
       const admission = config.mode === "real" ? config.admission : undefined;
       if (mode === "real" && !admission) return failure("unavailable");
       if (admission && !admission.acceptPost(request)) return failure("invalid");
@@ -240,6 +262,20 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
         }
       } catch {
         return failure("unavailable");
+      }
+    },
+
+    /** Trusted host controller only. A rehearsal never enters anonymous admission. */
+    async issueRehearsal() {
+      if (config.mode !== "real" || !config.rehearsal?.open()) return null;
+      const ready = await getReady();
+      if (!ready?.executionEnabled) return null;
+      config.assertStorage?.();
+      const store = openLeaseStore(databasePath);
+      try {
+        return store.acquireReal(ready.publicPool[0], leaseTtlMs, Date.now(), config.rehearsal);
+      } finally {
+        store.close();
       }
     },
 

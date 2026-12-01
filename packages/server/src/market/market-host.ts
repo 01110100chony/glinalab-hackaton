@@ -9,6 +9,7 @@ import { bindVolume, resolveSigners } from "../session/g1-host.ts";
 import type { G1SignerProvider } from "../session/g1-host.ts";
 import { createG1Scheduler } from "../session/g1-scheduler.ts";
 import { createLocalG1SignerProvider } from "../session/g1-signer-provider.ts";
+import { readRehearsal } from "../session/rehearsal.ts";
 import { createMarketHttp } from "./market-http.ts";
 import { exactRecord, marketPositiveInteger, parseMarketManifest } from "./market-manifest.ts";
 import { createLocalMarketRuntime } from "./market-runtime.ts";
@@ -23,6 +24,7 @@ type Configured = {
   runtime: Runtime;
   http: ReturnType<typeof createMarketHttp>;
   provisionExecution: () => Promise<boolean>;
+  rehearsal: boolean;
 };
 type Unavailable = { status: "blocked" | "offline"; code?: string };
 type State = Configured | Unavailable;
@@ -48,9 +50,11 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let cursorKey: Buffer;
     let origin: string;
     let maxBidRateMicros: bigint;
+    let rehearsal: ReturnType<typeof readRehearsal>;
     try {
       config = readConfiguration(env.LAPLACE_G2_CONFIG_PATH ?? "");
       binding = parseMarketManifest(config.manifestBytes, config.expectedSha256);
+      rehearsal = readRehearsal("g2", env.LAPLACE_G2_REHEARSAL_PATH, env.LAPLACE_G2_REHEARSAL_SHA256);
       const catalog = exactRecord(config.privateCatalog, ["instanceId", "keyRefs", "maxBidRateMicros"]);
       const rawRefs = exactRecord(catalog.keyRefs, roles);
       if (catalog.instanceId !== binding.instanceId || typeof rawRefs.seller !== "string" || typeof rawRefs.buyer !== "string" ||
@@ -97,11 +101,12 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let execution: { signers: Awaited<ReturnType<typeof resolveSigners>>; provider: G1SignerProvider } | undefined;
     const runtime = createLocalMarketRuntime({
       binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
-      lens,
+      lens, rehearsal,
+      executionReady: () => Boolean(execution),
       capacity: { maxAmountAtoms: config.maxAmountAtoms, maxBidRateMicros, maxActions: config.maxActions, windowMs: config.windowMs },
-      prepare: (role, draft, limits) => {
+      prepare: (role, draft, limits, beforeSign) => {
         if (!execution) throw new Error("Market signer unavailable");
-        return execution.signers[roles.indexOf(role)].prepare(draft, limits);
+        return execution.signers[roles.indexOf(role)].prepare(draft, limits, beforeSign);
       },
       submit: (bytes) => {
         if (!execution) throw new Error("Market signer unavailable");
@@ -109,6 +114,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       },
     });
     async function provisionExecution() {
+      if (rehearsal && !rehearsal.open()) return false;
       const provider = deps.provider ?? (env.LAPLACE_G2_SIGNERS_PATH ?
         createLocalG1SignerProvider(env.LAPLACE_G2_SIGNERS_PATH, transport, config.fees.maxCostWei) : undefined);
       if (!provider || typeof provider.submit !== "function") return false;
@@ -123,7 +129,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
         return false;
       }
     }
-    return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }), provisionExecution };
+    return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
+      provisionExecution, rehearsal: Boolean(rehearsal) };
   }
 
   const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
@@ -138,7 +145,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       return blocked("VOLUME_UNAVAILABLE");
     }
     receiptRuntime = host.runtime;
-    return await host.provisionExecution() ? host : blocked("SIGNER_UNAVAILABLE");
+    return await host.provisionExecution() || host.rehearsal ? host : blocked("SIGNER_UNAVAILABLE");
   }
 
   const state = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :

@@ -20,10 +20,11 @@ import { createLocalG1SignerProvider } from "../../packages/server/src/session/g
 import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
+const rehearsalMode = process.env.LAPLACE_TEST_G1_REHEARSAL === "1";
 const chainId = 11155111;
 const gasBudget = 2_000_000_000_000_000n;
 const mint = 1_000_000_000n;
-const amount = 1_000_000n;
+const amount = rehearsalMode ? 30_000_000n : 1_000_000n;
 
 function bind(server: Server) {
   return new Promise<number>((resolve, reject) => {
@@ -271,6 +272,89 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: file("config.json"),
     LAPLACE_G1_SIGNERS_PATH: file("dedicated.json"), LAPLACE_SQLITE_PATH: databasePath,
   };
+  if (rehearsalMode) {
+    const target = { action: "TRANSFER", args: { asset: "EURf", recipientRole: "approved", amountAtoms: String(amount) } };
+    const limit = { maxGas: "155500", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000", maxCostWei: "466500000000000" };
+    const profileFile = file("rehearsal.json");
+    const controlPath = file("window.txt");
+    writeFileSync(controlPath, "open\n", { mode: 0o600 });
+    const profile = {
+      schemaVersion: "1", chainId: "11155111", instanceId, manifestHash: "0x" + createHash("sha256").update(manifest).digest("hex"),
+      deadlineUtc: new Date(Date.now() + 120_000).toISOString().replace(/\.\d{3}Z$/, "Z"), controlPath,
+      recipient: approved, maxTotalCostWei: limit.maxCostWei,
+      steps: [{ role: "sender", nonce: "0", sender, target: EURf, limits: limit, input: target }],
+    };
+    function environment(value: typeof profile) {
+      const bytes = JSON.stringify(value);
+      writeFileSync(profileFile, bytes, { mode: 0o600 });
+      return { ...env, LAPLACE_G1_REHEARSAL_PATH: profileFile, LAPLACE_G1_REHEARSAL_SHA256: createHash("sha256").update(bytes).digest("hex") };
+    }
+    const wrongTarget = createG1Host(environment({ ...profile, steps: [{ ...profile.steps[0], target: USDf }] }), { transport, volumeRoot });
+    assert.equal((await wrongTarget.status()).status, "blocked");
+    const wrongBudget = createG1Host(environment({ ...profile, maxTotalCostWei: "1" }), { transport, volumeRoot });
+    assert.equal((await wrongBudget.status()).status, "blocked");
+    const expiredDatabase = join(volumeRoot, "expired.sqlite");
+    writeFileSync(expiredDatabase, "");
+    const expired = createG1Host({ ...environment({ ...profile, deadlineUtc: "2000-01-01T00:00:00Z" }),
+      LAPLACE_SQLITE_PATH: expiredDatabase }, { transport, volumeRoot });
+    assert.equal(await expired.issueRehearsal(), null);
+    const approvedEnvironment = environment(profile);
+    let sends = 0;
+    let ambiguousNonce = true;
+    const witnessedTransport = custom({ async request({ method, params }) {
+      if (method === "eth_getTransactionCount" && params?.[1] === "pending" && ambiguousNonce) return "0x1";
+      const result = await rpc({ method, params } as Parameters<typeof rpc>[0]);
+      if (method === "eth_sendRawTransaction") {
+        sends++;
+        throw new Error("Dropped local response");
+      }
+      return result;
+    } }, { retryCount: 0 });
+    const host = createG1Host(approvedEnvironment, { volumeRoot, transport: witnessedTransport });
+    assert.equal((await host.http.createDemoSession(new Request("https://fixture.invalid/api/demo-sessions", { method: "POST" }))).status, 403);
+    const issued = await host.issueRehearsal();
+    assert.ok(issued);
+    const post = (key: string, input: unknown, recover = false) => new Request("https://fixture.invalid/api/demo-actions", {
+      method: "POST", body: JSON.stringify(input), headers: { cookie: "lapllace_demo=" + issued.token,
+        origin: "https://fixture.invalid", "Content-Type": "application/json", "Idempotency-Key": key,
+        ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}) },
+    });
+    const read = () => new Request("https://fixture.invalid/api/demo-actions", { headers: {
+      cookie: "lapllace_demo=" + issued.token, "Idempotency-Key": "rehearsal-1",
+    } });
+    const deniedInput = { ...target, args: { ...target.args, recipientRole: "not-approved" } };
+    assert.equal((await host.http.postAction(post("wrong-role", deniedInput, true))).status, 403);
+    assert.equal((await host.http.postAction(post("rehearsal-1", target))).status, 503);
+    assert.equal((await (await host.http.getAttempt(read())).json()).status, "CREATED");
+    assert.equal(sends, 0);
+    writeFileSync(controlPath, "paused\n");
+    assert.equal((await host.http.postAction(post("rehearsal-1", target, true))).status, 403);
+    writeFileSync(controlPath, "open\n");
+    ambiguousNonce = false;
+    const restarted = createG1Host(approvedEnvironment, { volumeRoot, transport: witnessedTransport });
+    const contested = await Promise.all([host, restarted].map((worker) => worker.http.postAction(post("rehearsal-1", target, true))));
+    assert.ok(contested.every((reply) => reply.status === 202));
+    const unknown = await (await restarted.http.getAttempt(read())).json();
+    assert.equal(unknown.status, "UNKNOWN");
+    assert.equal((await restarted.http.postAction(post("rehearsal-1", target, true))).status, 202);
+    assert.equal(sends, 1);
+    const value = await client.getTransaction({ hash: unknown.txHash });
+    assert.ok(value.gas <= BigInt(limit.maxGas) && value.maxFeePerGas! <= BigInt(limit.maxFeePerGas) &&
+      value.maxPriorityFeePerGas! <= BigInt(limit.maxPriorityFeePerGas) && value.gas * value.maxFeePerGas! <= BigInt(limit.maxCostWei));
+    writeFileSync(controlPath, "paused\n");
+    const cutoff = createG1Host({ ...approvedEnvironment, LAPLACE_G1_SIGNERS_PATH: "" }, { volumeRoot, transport });
+    assert.equal(await cutoff.issueRehearsal(), null);
+    const provisional = await cutoff.reconcileOnce();
+    assert.deepEqual("waiting" in provisional && provisional.waiting, { INSUFFICIENT_CONFIRMATIONS: 1 });
+    await rpc({ method: "evm_mine", params: [] });
+    await restartReconciliation({ ...approvedEnvironment, LAPLACE_G1_SIGNERS_PATH: "" }, volumeRoot, url);
+    assert.equal((await (await cutoff.http.getAttempt(read())).json()).status, "MINED_SUCCESS");
+    const noProfile = createG1Host(env, { volumeRoot, transport });
+    assert.equal((await noProfile.http.postAction(post("new-key", target, true))).status, 403);
+    assert.equal(sends, 1);
+    t.diagnostic("G1 rehearsal 11155111 on Anvil: fixed 30 EURf, one submission, nonce disagreement and paused restart exercised");
+    return;
+  }
 
   // Budget and funding failures refuse the signer or sign no envelope.
   const dedicated = createLocalG1SignerProvider(file("dedicated.json"), transport, gasBudget * 6n);

@@ -5,6 +5,8 @@ import { transferDraft, verifySignedTransfer } from "../../../chain/src/transfer
 import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
 import type { createTransferPreflight } from "../../../chain/src/transfer-preflight.ts";
 import type { openTransferActionStore, TransferAdmission } from "./action-store.ts";
+import { assertRehearsalDraft, rehearsalLimits, rehearsalStep } from "../session/rehearsal.ts";
+import type { RehearsalStep } from "../session/rehearsal.ts";
 
 type Store = ReturnType<typeof openTransferActionStore>;
 type Deployment = Parameters<typeof createTransferPreflight>[2];
@@ -13,11 +15,12 @@ type Transfer = Extract<DemoAction, { action: "TRANSFER" }>;
 type ExecutionDependencies = Readonly<{
   // The controller binds this reader to the same verified deployment.
   preflight: ReturnType<typeof createTransferPreflight>;
-  nonce: (sender: Deployment["sender"]) => Promise<number>;
-  prepare: (draft: TransferDraft, limits: TransferFeeLimits) => Promise<Serialized>;
+  nonce: (sender: Deployment["sender"], step?: RehearsalStep) => Promise<number>;
+  prepare: (draft: TransferDraft, limits: TransferFeeLimits, beforeSign?: () => void) => Promise<Serialized>;
   submit: (serialized: Serialized) => Promise<string>;
   limits: TransferFeeLimits;
   admission?: TransferAdmission;
+  executionEnabled?: boolean;
 }>;
 
 const failure = (
@@ -37,7 +40,7 @@ export function createTransferExecutor(
   const targets = { EURf: binding.targets.EURf.address, USDf: binding.targets.USDf.address };
   const recipients = { ...binding.recipients };
   const limits = Object.freeze({ ...dependencies.limits });
-  const { preflight, nonce, prepare, submit, admission } = dependencies;
+  const { preflight, nonce, prepare, submit, admission, executionEnabled = true } = dependencies;
 
   return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown; recover?: boolean }) => {
     if (!isDemoAction(request.input) || request.input.action !== "TRANSFER") return failure("INVALID_INPUT");
@@ -45,6 +48,11 @@ export function createTransferExecutor(
 
     const { asset, recipientRole, amountAtoms } = request.input.args;
     const input: Transfer = Object.freeze({ action: "TRANSFER", args: Object.freeze({ asset, recipientRole, amountAtoms }) });
+    const profile = admission?.rehearsal;
+    const step = rehearsalStep(profile, "sender", input);
+    const authorized = () => {
+      if (profile && (!step || !profile.open())) throw new Error("Transfer rehearsal unavailable");
+    };
     const reservation = { token: request.token, instanceId, idempotencyKey: request.idempotencyKey, input };
     let requestId: string | undefined;
     let claimId: string | undefined;
@@ -54,6 +62,8 @@ export function createTransferExecutor(
       if (replay && !replay.ok) return { kind: "error" as const, code: replay.code };
       if (replay) {
         if (!request.recover || replay.action.state !== "CREATED") return { kind: "existing" as const, action: replay.action };
+        if (profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
+        if (!executionEnabled) return failure("SNAPSHOT_UNAVAILABLE");
         const recovered = store.reserve(reservation, admission, { recover: true });
         if (!recovered.ok) return { kind: "error" as const, code: recovered.code };
         if (!recovered.claimId) return { kind: "existing" as const, action: recovered.action };
@@ -61,6 +71,8 @@ export function createTransferExecutor(
         requestId = recovered.action.requestId;
       }
 
+      if (profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
+      if (!executionEnabled) return failure("SNAPSHOT_UNAVAILABLE");
       const observation = await preflight(input);
       if (!observation.ok) return failure(observation.code);
       if (observation.chainId !== chainId || observation.origin !== "eth_call" ||
@@ -83,16 +95,26 @@ export function createTransferExecutor(
         requestId = result.action.requestId;
         claimId = result.claimId;
       }
-      const draft = transferDraft(sender, targets[asset], recipients[recipientRole], amountAtoms, await nonce(sender));
+      const draft = transferDraft(sender, targets[asset], recipients[recipientRole], amountAtoms, await nonce(sender, step));
+      if (step) assertRehearsalDraft(step, draft, draft.data);
+      const approvedLimits = rehearsalLimits(step, limits);
       store.assertClaim(requestId, claimId);
-      const serialized = await prepare(draft, limits);
-      const txHash = await verifySignedTransfer(serialized, draft, limits);
+      authorized();
+      const serialized = await prepare(draft, approvedLimits, profile ? () => {
+        store.assertClaim(requestId!, claimId);
+        authorized();
+      } : undefined);
+      const txHash = await verifySignedTransfer(serialized, draft, approvedLimits);
       const metadata = { requestId, nonce: String(draft.nonce), txHash };
-      const recorded = store.record({ ...metadata, state: "SIGNED" }, reservation, claimId);
+      const recorded = store.record({ ...metadata, state: "SIGNED" }, reservation, claimId, profile);
       if (!recorded.applied) return { kind: "existing" as const, action: recorded.action };
       signed = metadata;
 
       // Durable SIGNED is the one-time gate. Never call submit on a replay.
+      if (step) {
+        await nonce(sender, step);
+        authorized();
+      }
       const returnedHash = await submit(serialized);
       const state = typeof returnedHash === "string" && returnedHash.toLowerCase() === txHash ? "BROADCAST" : "UNKNOWN";
       return { kind: "attempted" as const, action: store.record({ ...metadata, state }).action };
