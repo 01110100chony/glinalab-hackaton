@@ -19,6 +19,7 @@ function marketCase(success: boolean) {
   const before = {
     blockNumber: "40", blockHash: hash(40), policy: { configHash: hash(99), activationEpoch: "1" },
     walletEpochs: structuredClone(terms.consentedEpochs),
+    totalSupplyAtoms: { EURf: "1000", USDf: "1000" },
     offer: { id: "1", proposalId: "2", termsHash: hash(80), state: "OPEN" },
     positions: {
       "EURf/seller": { balanceAtoms: "30", allowanceAtoms: "10" },
@@ -141,4 +142,23 @@ test("requires reciprocal 404s and binds the participating wallets to their role
   const revoked = dualDenial("I20-revoked");
   revoked.contextB.wallet = "unrelated";
   assert.throws(() => verifyMatrix({ candidateSha, cases: [revoked] }), /wallet of context B/u);
+});
+
+test("requires observed fixed supply from both blocks even when all sampled balances match", () => {
+  const entry = dualDenial("I20-revoked");
+  const after = () => {
+    entry.contextA.publicAfter = structuredClone(entry.after);
+    entry.contextB.publicAfter = structuredClone(entry.after);
+  };
+  const verify = () => verifyMatrix({ candidateSha, cases: [entry] }).results[entry.id];
+  assert.equal(verify(), "observed-sepolia");
+  entry.after.totalSupplyAtoms = { EURf: "1001", USDf: "1000" };
+  after();
+  assert.throws(verify, /Fixed supply changed/u);
+  entry.after.totalSupplyAtoms = undefined;
+  after();
+  assert.throws(verify, /both blocks/u);
+  entry.before.totalSupplyAtoms = entry.after.totalSupplyAtoms = { EURf: "1000" };
+  after();
+  assert.equal(verify(), "local-or-incomplete");
 });

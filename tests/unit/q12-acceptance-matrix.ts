@@ -8,6 +8,7 @@ type Leg = { token: string; from: string; to: string; amountAtoms: string; spend
 type State = {
   blockNumber: string; blockHash: string; policy: { configHash: string; activationEpoch: string }; walletEpochs: Epochs;
   positions: Record<string, { balanceAtoms: string; allowanceAtoms: string | null }>;
+  totalSupplyAtoms?: Record<string, string>;
   offer?: { id: string; proposalId: string; termsHash: string; state: string };
 };
 type PublicReceipt = { hash: string; blockHash: string; blockNumber: string; status: string };
@@ -94,6 +95,14 @@ function changes(before: State, after: State, legs: Leg[]) {
   }
 }
 
+function verifiesSupply(before: State, after: State, tokens: string[]) {
+  if (before.totalSupplyAtoms === undefined && after.totalSupplyAtoms === undefined) return false;
+  assert.ok(before.totalSupplyAtoms && after.totalSupplyAtoms, "Supply observations must include both blocks");
+  assert.deepEqual(before.totalSupplyAtoms, after.totalSupplyAtoms, "Fixed supply changed during the case");
+  for (const total of Object.values(before.totalSupplyAtoms)) assert.ok(atoms(total) > 0n, "Supply must be positive");
+  return tokens.every((token) => Object.hasOwn(before.totalSupplyAtoms!, token));
+}
+
 function evaluate(entry: EvidenceCase) {
   const { id, contextA, contextB, chain, before, after, receipt, terms } = entry;
   assert.notEqual(contextA.alias, contextB.alias);
@@ -119,6 +128,7 @@ function evaluate(entry: EvidenceCase) {
   assert.ok(observedBlock(after) >= observedBlock(before));
 
   const ledger = new Set(Object.keys(before.positions));
+  let tokens: string[];
   assert.ok(Object.keys(before.walletEpochs).length > 1);
   const success = id.endsWith("allowed") || id.endsWith("settled");
   if (receipt) receiptEvidence(receipt, before, after, success);
@@ -144,6 +154,7 @@ function evaluate(entry: EvidenceCase) {
   if (id.startsWith("I10")) {
     assert.ok(entry.transfer);
     const { token, from, to, amountAtoms, delegated } = entry.transfer;
+    tokens = [token];
     if (!delegated) assert.equal(contextA.wallet, from, "I10 sender must be the wallet of context A");
     assert.ok(ledger.has(key(token, from)) && ledger.has(key(token, to)));
     assert.ok(before.walletEpochs[from] && before.walletEpochs[to]);
@@ -158,6 +169,7 @@ function evaluate(entry: EvidenceCase) {
   } else {
     assert.ok(terms && receipt && before.offer && after.offer);
     const { seller, buyer, treasury, baseToken, quoteToken, baseAtoms, sellerNetAtoms, spreadAtoms, penaltyAtoms, totalBuyerAtoms, consentedEpochs } = terms;
+    tokens = [baseToken, quoteToken];
     assert.equal(contextA.wallet, seller, "I20 seller must be the wallet of context A");
     assert.equal(contextB.wallet, buyer, "I20 buyer must be the wallet of context B");
     assert.notEqual(baseToken, quoteToken);
@@ -192,6 +204,7 @@ function evaluate(entry: EvidenceCase) {
     }
   }
   changes(before, after, receipt?.legs ?? []);
+  const supplyObserved = verifiesSupply(before, after, tokens);
   if (entry.refresh) {
     const { first, reloaded, rpcSubmissions } = entry.refresh;
     assert.equal(first.state, "UNKNOWN");
@@ -204,7 +217,7 @@ function evaluate(entry: EvidenceCase) {
   return entry.origin === "sepolia" && chain.id === "11155111"
     && Boolean(receipt) && (success ? Boolean(entry.refresh) : Boolean(entry.uiDenial) && entry.revertEvidence === "chain-outside-ui")
     && contextA.browserObserved === true && contextB.browserObserved === true
-    && contextA.foreignPrivateStatus === 404;
+    && contextA.foreignPrivateStatus === 404 && supplyObserved;
 }
 
 export function verifyMatrix(input: { candidateSha: string; cases: EvidenceCase[] }) {
