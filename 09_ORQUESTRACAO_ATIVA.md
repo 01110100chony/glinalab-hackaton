@@ -1,4 +1,6 @@
-# 09 · Orquestração ativa do D09
+# 09 · Histórico da orquestração D09
+
+O acompanhamento vigente está em [STATUS.md](STATUS.md), as regras em [Orquestração](docs/operations/ORCHESTRATION.md) e a atribuição atual de A4 em [Delivery First](docs/handoff/A4-G1-G2-G3.md). Os gates e encaminhamentos abaixo registram decisões anteriores à transição.
 
 O A1 integra e aprova os gates. A supervisão estratégica é uma responsabilidade desta mesma sessão. O Run `run_36c015ebe447` conserva as três sessões especialistas Codex. A4 recebe um bloco manual pelo Antigravity oficial.
 
