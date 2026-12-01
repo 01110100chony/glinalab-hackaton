@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,7 +145,7 @@ function scenario(t: TestContext) {
     hosts.push(app);
     return app;
   };
-  return { host, provider, files, directory, environment, rpc, switches, chain, config };
+  return { host, provider, files, directory, environment, transport, rpc, switches, chain, config };
 }
 
 const cookie = (token: string) => "lapllace_market=" + token;
@@ -153,6 +153,39 @@ function headers(token: string, key = "market-pending", requestOrigin = origin, 
   return { cookie: cookie(token), "content-type": "application/json", origin: requestOrigin,
     "Idempotency-Key": key, ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}) };
 }
+
+test("P11 never provisions a signer, initializes a journal or consumes a Market session", async (t) => {
+  const { host, files, environment, transport, directory, switches } = scenario(t);
+  let signerCalls = 0;
+  const request = (token: string) => new Request(origin + "/api/policy-impact", {
+    method: "POST", headers: headers(token),
+    body: JSON.stringify({
+      candidateConfig: { formatVersion: "1", pairsMask: "1632", eur: { capBps: "2500", lockDurationSeconds: "0" },
+        usd: { capBps: "2500", lockDurationSeconds: "0" } },
+      cases: [{ offerId: "1", proposalId: "1" }],
+    }),
+  });
+  const provider: G1SignerProvider = {
+    async resolveSigner() { signerCalls++; return null; },
+    async submit() { throw new Error("Unexpected submission"); },
+  };
+  const missing = createMarketHost(environment, { transport, volumeRoot: directory, provider });
+  assert.equal((await missing.http.policyImpact(request("a".repeat(43)))).status, 503);
+  assert.equal(switches.calls, 0);
+  const reader = createMarketHost(environment, {
+    transport, volumeRoot: directory, provider, lens: { address: addr(90), codeHash: digest(90) },
+  });
+  assert.equal((await reader.http.policyImpact(request("a".repeat(43)))).status, 503);
+  assert.equal(readFileSync(files.database).length, 0);
+  const lease = await host().issue();
+  assert.ok(lease);
+  const before = readFileSync(files.database);
+  assert.equal((await reader.http.policyImpact(request("a".repeat(43)))).status, 401);
+  assert.equal((await reader.http.policyImpact(request(lease.tokens.buyer))).status, 503); // Lens runtime mismatch
+  assert.equal(signerCalls, 0);
+  assert.equal(switches.sends, 0);
+  assert.deepEqual(readFileSync(files.database), before);
+});
 
 test("Market host optionally activates only a verified Sepolia configuration", async (t) => {
   const { host, environment, switches, files, config, provider } = scenario(t);

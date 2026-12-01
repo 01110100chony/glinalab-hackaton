@@ -118,20 +118,27 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     return executionClaims(db);
   }
   let claims: ReturnType<typeof executionClaims> | undefined;
-  try {
+  function prepareStatements() {
     if (!readOnly) claims = initialize();
+    return {
+      active: db.prepare(`
+        SELECT a.actor FROM local_market_actors a JOIN local_market_instances i USING(instance_id)
+        WHERE a.token_hash = ? AND i.instance_id = ? AND i.revision = ? AND i.expires_at > ?
+      `),
+      byId: db.prepare("SELECT * FROM local_market_actions WHERE request_id = ? AND instance_id = ?"),
+      byKey: db.prepare("SELECT * FROM local_market_actions WHERE token_hash = ? AND key_hash = ?"),
+      matches: db.prepare("SELECT 1 FROM local_market_instances WHERE instance_id = ? AND revision = ?"),
+      pending: db.prepare(`SELECT 1 FROM local_market_actions WHERE instance_id = ? AND ${notTerminal}`),
+    };
+  }
+  let statements: ReturnType<typeof prepareStatements>;
+  try {
+    statements = prepareStatements();
   } catch (error) {
     db.close();
     throw error;
   }
-  const active = db.prepare(`
-    SELECT a.actor FROM local_market_actors a JOIN local_market_instances i USING(instance_id)
-    WHERE a.token_hash = ? AND i.instance_id = ? AND i.revision = ? AND i.expires_at > ?
-  `);
-  const byId = db.prepare("SELECT * FROM local_market_actions WHERE request_id = ? AND instance_id = ?");
-  const byKey = db.prepare("SELECT * FROM local_market_actions WHERE token_hash = ? AND key_hash = ?");
-  const matches = db.prepare("SELECT 1 FROM local_market_instances WHERE instance_id = ? AND revision = ?");
-  const pending = db.prepare(`SELECT 1 FROM local_market_actions WHERE instance_id = ? AND ${notTerminal}`);
+  const { active, byId, byKey, matches, pending } = statements;
   function writer() {
     if (!claims) throw new Error("Market journal is read-only");
     return claims;
