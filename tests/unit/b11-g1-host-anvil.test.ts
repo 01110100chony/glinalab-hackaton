@@ -140,6 +140,37 @@ async function restartReconciliation(environment: Record<string, string>, volume
   });
 }
 
+async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
+  const portProbe = createServer();
+  const port = await bind(portProbe);
+  await close(portProbe);
+  const preload = Buffer.from(`
+    import { createG1Host } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/session/g1-host.ts"))};
+    import { http } from ${JSON.stringify(import.meta.resolve("viem"))};
+    globalThis.lapllaceG1Host = createG1Host(process.env, {
+      volumeRoot: ${JSON.stringify(volumeRoot)},
+      transport: http(${JSON.stringify(upstream)}, { retryCount: 0, timeout: 5000 })
+    });
+  `).toString("base64");
+  const child = spawn(process.execPath, ["--import", "data:text/javascript;base64," + preload,
+    "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    cwd: new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
+    env: { ...process.env, ...environment, LAPLACE_G2_MODE: "offline", NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  let failed: Error | undefined;
+  child.once("error", (error) => { failed = error; });
+  const exited = new Promise((resolve) => child.once("close", resolve));
+  t.after(async () => { child.kill(); await exited; });
+  const base = "http://127.0.0.1:" + port + "/api/";
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (failed) throw failed;
+    if (child.exitCode !== null) throw new Error("Production Next exited");
+    if (await fetch(base + "health").then((response) => response.ok, () => false)) return base;
+    await delay(250);
+  }
+  throw new Error("Production Next unavailable");
+}
+
 test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
   skip: !artifacts && "Set LAPLACE_G1_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
   timeout: 90000,
@@ -272,7 +303,29 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     },
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
-  const base = await listen(t, host);
+  const production = process.env.LAPLACE_TEST_G1_NEXT === "1";
+  const proxy = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString();
+    try {
+      const upstream = await fetch(url, { method: "POST", body, headers: { "Content-Type": "application/json" } });
+      const reply = await upstream.text();
+      const { method, id } = JSON.parse(body);
+      response.setHeader("Content-Type", "application/json");
+      if (method === "eth_sendRawTransaction" && typeof JSON.parse(reply).result === "string") {
+        submissions++;
+        response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "Unobserved local submission" } }));
+        return;
+      }
+      response.writeHead(upstream.status).end(reply);
+    } catch {
+      response.writeHead(502).end();
+    }
+  });
+  const proxyPort = production ? await bind(proxy) : undefined;
+  if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
+  const base = production ? await startProductionNext(t, env, volumeRoot, "http://127.0.0.1:" + proxyPort) : await listen(t, host);
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
@@ -326,6 +379,25 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const before = await call(base, "transactions/" + txHash, 200, undefined, cookie);
   assert.equal(before.body.receipt, null);
   assert.equal(before.body.status, "UNKNOWN");
+  if (production) {
+    const mixed = cookie + "; lapllace_market=" + "a".repeat(43);
+    const attempt = await fetch(base + "demo-actions", { headers: { cookie: mixed, "Idempotency-Key": "one" } });
+    assert.equal(attempt.status, 400);
+    const scoped = { cookie: mixed, "Idempotency-Key": "one", "X-Lapllace-Action-Scope": "transfer" };
+    for (const path of ["demo-actions", "transactions/" + txHash]) {
+      assert.equal((await fetch(base + path, { headers: { cookie: mixed, "Idempotency-Key": "one" } })).status, 400);
+      const status = await fetch(base + path, { headers: scoped });
+      assert.equal(status.status, 200);
+      assert.equal((await status.json()).status, "UNKNOWN");
+      assert.equal((await fetch(base + path, { headers: { ...scoped, cookie: "lapllace_demo=" + "a".repeat(43) } })).status, 401);
+    }
+    const replay = await fetch(base + "demo-actions", { method: "POST", body: JSON.stringify(transfer), headers: {
+      ...scoped, origin: "https://fixture.invalid", "Content-Type": "application/json", "X-Lapllace-Intent": "recover-action",
+    } });
+    assert.equal(replay.status, 202);
+    assert.equal((await replay.json()).requestId, submitted.requestId);
+    assert.equal(submissions, 1);
+  }
 
   const reopened = createG1Host(env, { volumeRoot, transport: loseAcknowledgment, pageSize: 1 });
   const secondBase = await listen(t, reopened);
@@ -345,8 +417,15 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   using database = openDatabase(databasePath);
   assert.equal(database.prepare("SELECT count(*) AS count FROM demo_transfer_actions").get()?.count, 1);
   assert.equal(database.prepare("SELECT pending FROM demo_leases").get()?.pending, 0);
+  if (production) {
+    const refresh = { cookie, "Idempotency-Key": "one", "X-Lapllace-Action-Scope": "transfer" };
+    assert.equal((await (await fetch(base + "demo-actions", { headers: refresh })).json()).status, "MINED_SUCCESS");
+    database.exec("UPDATE demo_leases SET expires_at = 0");
+    assert.equal((await fetch(base + "demo-actions", { headers: refresh })).status, 401);
+    assert.equal((await fetch(base + "transactions/" + txHash, { headers: refresh })).status, 401);
+  }
   t.diagnostic(JSON.stringify({
-    network: "anvil-loopback", chainId, txHash, blockHash: receipt.blockHash, blockNumber: String(receipt.blockNumber),
+    network: "anvil-loopback", productionNext: production, chainId, txHash, blockHash: receipt.blockHash, blockNumber: String(receipt.blockNumber),
     gasUsed: String(receipt.gasUsed), gasLimit: String(tx.gas), nonce: tx.nonce, submissionAttempts: submissions,
   }));
 });

@@ -1,10 +1,11 @@
 import { versions } from "node:process";
-import type { Hash32 } from "@lapllace/contracts-api";
+import type { Hash32, PolicyConfigJson } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { BaseError, createPublicClient, HttpRequestError, SocketClosedError, TimeoutError } from "viem";
 import type { Transport } from "viem";
 import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
 import type { MarketBinding, MarketActor, MarketCursor } from "../../../chain/src/market-local.ts";
+import type { LensTarget, PolicyCase } from "../../../chain/src/policy-comparison.ts";
 import { verifySignedCall } from "../../../chain/src/transfer-envelope.ts";
 import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transfer-envelope.ts";
 import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts";
@@ -24,6 +25,7 @@ type Config = Readonly<{
   limits: TransferFeeLimits;
   capacity?: MarketLimits;
   assertStorage?: () => void;
+  lens?: LensTarget;
 }>;
 
 function unavailable(error: unknown) {
@@ -34,9 +36,10 @@ function unavailable(error: unknown) {
 
 /** Role is derived from an issued capability, never from DemoAction or a request parameter.
  */
-export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage }: Config) {
+export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens }: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
+  const comparisonLens = lens && Object.freeze({ ...lens });
   if (binding.chainId === "11155111" && (!capacity || !assertStorage)) throw new Error("Verified Market capacity required");
   const openStore = (readOnly = false) => {
     assertStorage?.();
@@ -73,6 +76,21 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
       try {
         const actor = store.authorize(token);
         return actor ? await adapter.preflight(input, actor, capacity?.maxAmountAtoms) : { ok: false as const, code: "NOT_AUTHORIZED" as const };
+      } catch (error) {
+        return { ok: false as const, code: unavailable(error) };
+      } finally {
+        store.close();
+      }
+    },
+
+    async policyImpact(token: string, candidate: PolicyConfigJson, cases: readonly PolicyCase[]) {
+      if (!comparisonLens) return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
+      const store = openStore(true);
+      try {
+        if (!store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        const impact = await adapter.policyImpact(comparisonLens, candidate, cases);
+        if (!store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        return { ok: true as const, ...impact };
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
       } finally {

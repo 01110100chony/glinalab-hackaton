@@ -3,6 +3,7 @@ import { versions } from "node:process";
 import type { Transport } from "viem";
 import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
 import type { MarketActor } from "../../../chain/src/market-local.ts";
+import type { LensTarget } from "../../../chain/src/policy-comparison.ts";
 import { rpcTransport, readConfiguration } from "../session/g1-configuration.ts";
 import { bindVolume, resolveSigners } from "../session/g1-host.ts";
 import type { G1SignerProvider } from "../session/g1-host.ts";
@@ -15,7 +16,7 @@ import { createLocalMarketRuntime } from "./market-runtime.ts";
 if (!versions.node || typeof window !== "undefined") throw new Error("Market host is server-only");
 
 type Environment = Readonly<Record<string, string | undefined>>;
-type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvider; volumeRoot?: string }>;
+type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvider; volumeRoot?: string; lens?: LensTarget }>;
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
 type State = { status: "ready"; runtime: Runtime; http: ReturnType<typeof createMarketHttp> } |
   { status: "blocked" | "offline"; code?: string };
@@ -88,6 +89,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let execution: { signers: Awaited<ReturnType<typeof resolveSigners>>; provider: G1SignerProvider } | undefined;
     const runtime = createLocalMarketRuntime({
       binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
+      lens: deps.lens,
       capacity: { maxAmountAtoms: config.maxAmountAtoms, maxBidRateMicros, maxActions: config.maxActions, windowMs: config.windowMs },
       prepare: (role, draft, limits) => {
         if (!execution) throw new Error("Market signer unavailable");
@@ -154,6 +156,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
 
   return {
     http: {
+      policyImpact: async (request: Request) => (await httpForRequest()).policyImpact(request),
       getOffers: async (request: Request) => (await httpForRequest()).getOffers(request),
       preflight: async (request: Request) => (await httpForRequest()).preflight(request),
       postAction: async (request: Request) => (await httpForRequest()).postAction(request),

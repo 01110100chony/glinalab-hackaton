@@ -1,5 +1,5 @@
 import { versions } from "node:process";
-import type { ApiError, Asset, DemoAction, PolicyRefJson } from "@lapllace/contracts-api";
+import type { ApiError, Asset, DemoAction, PolicyConfigJson, PolicyRefJson } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
 import {
   BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, encodeFunctionData, keccak256,
@@ -7,6 +7,8 @@ import {
 import type { Abi, AbiEvent, Address, Hex, Transport } from "viem";
 import { marketAbi } from "./abi/market.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "./abi/transfer.ts";
+import { comparePolicyCases } from "./policy-comparison.ts";
+import type { LensTarget, PolicyCase } from "./policy-comparison.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market adapter is server-only");
 
@@ -196,6 +198,15 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
   return {
     plan,
     checkBoundSeed,
+    async policyImpact(lens: LensTarget, candidate: PolicyConfigJson, cases: readonly PolicyCase[]) {
+      const point = await snapshot();
+      const report = await comparePolicyCases(client, {
+        chainId: binding.chainId, market: binding.market.address, registry: binding.policyRegistry.address,
+        lens, ...binding.actors,
+      }, point, candidate, cases);
+      await point.canonical();
+      return { origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref, policyRef: point.policyRef, ...report };
+    },
     async verify() {
       const point = await snapshot(real?.deploymentBlock, real?.deploymentBlockHash);
       if (real) {
