@@ -2,22 +2,22 @@
   display: inline-flex;
   align-items: baseline;
   white-space: nowrap;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .emphasize {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .micro {
   color: var(--text-secondary);
-  font-size: 0.88em;
+  font-size: 0.86em;
 }
 
 .unit {
-  color: var(--text-secondary);
-  font-size: 0.78em;
-  font-weight: 600;
-  margin-inline-start: 0.25em;
-  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  font-size: 0.65em;
+  font-weight: 500;
+  margin-inline-start: 0.28em;
+  letter-spacing: 0.01em;
 }

@@ -104,7 +104,7 @@ function dualDenial(id: "I10-denied" | "I20-revoked"): EvidenceCase {
     chain: { ...fixture.chain, id: "11155111" },
     clientOutcome: "PREFLIGHT_DENIED",
     transfer: id === "I10-denied" ? { token: "EURf", from: "seller", to: "buyer", amountAtoms: "10", delegated: false } : undefined,
-    contextA: { ...fixture.contextA, browserObserved: true },
+    contextA: { ...fixture.contextA, browserObserved: true, foreignPrivateStatus: 404 },
     contextB: { ...fixture.contextB, browserObserved: true },
     refresh: undefined,
     uiDenial: {
@@ -127,4 +127,18 @@ test("requires UI simulation and separate chain revert evidence for both negativ
     assert.throws(() => result({ ...entry, uiDenial: { ...entry.uiDenial!, uiSubmissions: 1 as 0 } }), /must not submit/u);
     assert.throws(() => result({ ...entry, receipt: { ...entry.receipt!, status: "success" } }));
   }
+});
+
+test("requires reciprocal 404s and binds the participating wallets to their roles", () => {
+  for (const id of ["I10-denied", "I20-revoked"] as const) {
+    const entry = dualDenial(id);
+    const result = (value: EvidenceCase) => verifyMatrix({ candidateSha, cases: [value] }).results[id];
+    assert.equal(result({ ...entry, contextA: { ...entry.contextA, foreignPrivateStatus: undefined } }), "local-or-incomplete");
+    assert.throws(() => result({ ...entry, contextA: { ...entry.contextA, foreignPrivateStatus: 200 } }));
+    assert.throws(() => result({ ...entry, contextA: { ...entry.contextA, wallet: entry.contextB.wallet } }));
+    assert.throws(() => result({ ...entry, contextA: { ...entry.contextA, wallet: "unrelated" } }), /wallet of context A/u);
+  }
+  const revoked = dualDenial("I20-revoked");
+  revoked.contextB.wallet = "unrelated";
+  assert.throws(() => verifyMatrix({ candidateSha, cases: [revoked] }), /wallet of context B/u);
 });

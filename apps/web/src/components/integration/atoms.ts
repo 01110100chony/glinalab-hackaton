@@ -7,6 +7,8 @@ export interface FormattedAtomParts {
   whole: string;
   mainFraction: string;
   microFraction: string;
+  compactFraction: string;
+  compact: string;
   full: string;
 }
 
@@ -33,7 +35,7 @@ export function parseDecimalToAtoms(raw: string): ParseAtomsResult {
   if (!match) {
     return {
       ok: false,
-      reason: "Formato inválido. Use apenas dígitos e até 6 casas decimais (ex.: 30 ou 30,500000).",
+      reason: "Use apenas dígitos e até 6 casas decimais (ex.: 30 ou 20,000001).",
     };
   }
 
@@ -53,21 +55,47 @@ function groupThousandsPtBr(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/**
+ * Formats integer atoms (10^-6) in pt-BR without floats.
+ * Compact form strips trailing zeros down to 2 decimals ("150,000000" -> "150,00")
+ * while preserving every significant micro-decimal ("20,000001" stays "20,000001").
+ */
 export function formatAtomsParts(atoms: UIntDec): FormattedAtomParts {
   if (!isCanonicalUintDec(atoms)) {
-    return { whole: "0", mainFraction: "00", microFraction: "0000", full: "0,000000" };
+    return {
+      whole: "0",
+      mainFraction: "00",
+      microFraction: "0000",
+      compactFraction: "00",
+      compact: "0,00",
+      full: "0,000000",
+    };
   }
   const value = BigInt(atoms);
   const whole = groupThousandsPtBr((value / ATOM_SCALE).toString());
   const remainder = (value % ATOM_SCALE).toString().padStart(6, "0");
   const mainFraction = remainder.slice(0, 2);
   const microFraction = remainder.slice(2, 6);
+  const trimmed = remainder.replace(/0+$/, "");
+  const compactFraction = trimmed.length <= 2 ? mainFraction : trimmed;
   return {
     whole,
     mainFraction,
     microFraction,
+    compactFraction,
+    compact: `${whole},${compactFraction}`,
     full: `${whole},${mainFraction}${microFraction}`,
   };
+}
+
+export function formatAtomsInput(atoms: UIntDec): string {
+  if (!isCanonicalUintDec(atoms)) return "0,00";
+  const value = BigInt(atoms);
+  const whole = (value / ATOM_SCALE).toString();
+  const remainder = (value % ATOM_SCALE).toString().padStart(6, "0");
+  const trimmed = remainder.replace(/0+$/, "");
+  const frac = trimmed.length <= 2 ? remainder.slice(0, 2) : trimmed;
+  return `${whole},${frac}`;
 }
 
 export function formatBpsPercent(bps: UIntDec): string {
@@ -75,7 +103,7 @@ export function formatBpsPercent(bps: UIntDec): string {
   const value = BigInt(bps);
   const whole = (value / 100n).toString();
   const hundredths = (value % 100n).toString().padStart(2, "0");
-  return `${whole},${hundredths}%`;
+  return hundredths === "00" ? `${whole}%` : `${whole},${hundredths}%`;
 }
 
 export function formatConcentrationRatioBps(balanceAtoms: UIntDec, supplyAtoms: UIntDec): UIntDec {
@@ -84,6 +112,15 @@ export function formatConcentrationRatioBps(balanceAtoms: UIntDec, supplyAtoms: 
   if (supply === 0n) return "0";
   const bps = (BigInt(balanceAtoms) * BPS_SCALE) / supply;
   return bps.toString();
+}
+
+export function formatRatioPercentExact(numeratorAtoms: UIntDec, supplyAtoms: UIntDec): string {
+  if (!isCanonicalUintDec(numeratorAtoms) || !isCanonicalUintDec(supplyAtoms)) return "0%";
+  const supply = BigInt(supplyAtoms);
+  if (supply === 0n) return "0%";
+  // Scale to 10^-2 percent (basis points) using integer division
+  const bps = (BigInt(numeratorAtoms) * BPS_SCALE) / supply;
+  return formatBpsPercent(bps.toString());
 }
 
 /**
@@ -131,7 +168,12 @@ export interface JurisdictionCell {
   allowed: boolean;
 }
 
-const JURISDICTION_LABELS = ["0 · Desconhecida", "1 · Jurisdição A", "2 · Jurisdição B", "3 · Jurisdição C"] as const;
+const JURISDICTION_LABELS = [
+  "0 · Desconhecida",
+  "1 · Jurisdição A",
+  "2 · Jurisdição B",
+  "3 · Jurisdição C",
+] as const;
 
 export function decodePairsMask(pairsMask: UIntDec): JurisdictionCell[] {
   const mask = isCanonicalUintDec(pairsMask) ? BigInt(pairsMask) : 0n;
@@ -150,4 +192,10 @@ export function decodePairsMask(pairsMask: UIntDec): JurisdictionCell[] {
     }
   }
   return cells;
+}
+
+export function abbreviateHex(hex: string | null | undefined, head = 10, tail = 8): string {
+  if (!hex) return "Indisponível";
+  if (hex.length <= head + tail + 3) return hex;
+  return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
 }

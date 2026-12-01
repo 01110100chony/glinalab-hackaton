@@ -2,3 +2,4 @@ contracts/**/*.sol text eol=lf
 infra/q10/notices/** -text whitespace=cr-at-eol,-blank-at-eof
 infra/q10/next-server-attribution-evidence.json text eol=lf
 infra/q10/next-server-map-inventory.json text eol=lf
+docs/evidence/market-sepolia.manifest.json text eol=lf
