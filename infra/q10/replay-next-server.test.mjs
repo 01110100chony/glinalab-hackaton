@@ -46,6 +46,7 @@ test("reads only selected chunks and verifies nested modules against original so
   const bundled = write("dist/compiled/dep/index.js", "dependency");
   const other = write("dist/compiled/other/index.js", "unrelated chunk");
   write("dist/compiled/from-root/index.js", "explicit root chunk");
+  write("dist/compiled/nanoid/index.cjs", "bundled CommonJS");
   write("dist/compiled/from-child/index.js", "visible dependent child");
   const stats = { entrypoints: { "app-page": { chunks: [1] } }, chunks: [
     { id: 1, modules: [{ children: [{ nameForCondition: route }, { nameForCondition: bundled },
@@ -53,12 +54,14 @@ test("reads only selected chunks and verifies nested modules against original so
     { id: 2, modules: [{ nameForCondition: other }] },
   ], modules: [{ children: [
     { identifier: "javascript/esm|/loader.js!/home/runner/work/upstream/packages/next/dist/compiled/from-root/index.js|layer", chunks: [1] },
+    { nameForCondition: "/home/runner/work/upstream/packages/next/dist/compiled/nanoid/index.cjs", chunks: [1] },
     { nameForCondition: other, chunks: [2] }, { nameForCondition: other },
   ] }] };
   assert.deepEqual(readModuleSources(stats, "app-page", root), [
     { module: "dist/compiled/dep/index.js", source: "dist/compiled/dep/index.js", sha256: hash("dependency") },
     { module: "dist/compiled/from-child/index.js", source: "dist/compiled/from-child/index.js", sha256: hash("visible dependent child") },
     { module: "dist/compiled/from-root/index.js", source: "dist/compiled/from-root/index.js", sha256: hash("explicit root chunk") },
+    { module: "dist/compiled/nanoid/index.cjs", source: "dist/compiled/nanoid/index.cjs", sha256: hash("bundled CommonJS") },
     { module: "dist/esm/server/module.js", source: "src/server/module.ts", sha256: hash("original source") },
   ]);
   assert.throws(() => readModuleSources(stats, "app-route", root), /Missing stats chunks/);

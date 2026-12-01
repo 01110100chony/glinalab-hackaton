@@ -7,7 +7,7 @@ Entregue o mercado fictício permissionado do Hacklab Glina, com liquidação at
 - Leia [STATUS.md](STATUS.md) para ID, dependências, critério de aceite e gate. Consulte [ownership](docs/operations/OWNERSHIP.md) antes de editar e os [protocolos de coordenação e handoff](docs/operations/ORCHESTRATION.md) para despachar, entregar ou integrar.
 - Confirme SHA base, branch e paths atribuídos. A1 mantém interfaces, ABI, fixtures canônicas, manifestos, lockfile, configuração compartilhada e integração. Proponha mudanças nesses arquivos a A1. Preserve trabalho concorrente e mantenha uma tarefa ativa por sessão.
 - A1, A2, A3 e A5 são as quatro sessões Codex. A4 usa o aplicativo oficial Antigravity operado manualmente pelo proprietário, com worktree e handoff Git próprios. Codex não lança, registra ou controla A4 por nenhum meio. Workers e subagentes adicionais são proibidos.
-- Teste o risco alterado, depois o gate pertinente, e registre comandos, resultados e evidências. Após dois ciclos focados sem avanço, registre o bloqueio e faça handoff. Termine o turno após a entrega da tarefa. A1 distingue implementação, revisão e integração.
+- Teste o risco alterado, depois o gate pertinente, e registre comandos, resultados e evidências. Após dois ciclos focados sem avanço, registre o bloqueio e passe ao trabalho independente autorizado. Encerre cada dispatch pelo [protocolo Orca](docs/operations/ORCHESTRATION.md#entrega-e-coordenação) e prossiga pelos itens elegíveis do bloco ou pela próxima atribuição já autorizada. Ceda o turno quando restar espera, houver limite do ambiente ou faltar trabalho elegível. A1 distingue implementação, revisão e integração.
 
 ## Contratos e fontes
 

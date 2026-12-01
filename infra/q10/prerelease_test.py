@@ -131,6 +131,21 @@ class RuntimeArchiveTest(unittest.TestCase):
             evidence = attribution_evidence(self.root)["byteMatches"]
             self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": False, "nextServerNotices": False})
 
+    def test_next_server_attribution_requires_the_react_loadable_notice(self):
+        from prerelease import CONTROL, attribution_evidence
+
+        versioned = CONTROL / "infra/q10/notices/next-server@16.4.6"
+        expected = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
+        staged = self.root / "THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6"
+        for row in expected:
+            path = staged / row["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((versioned / row["path"]).read_bytes())
+        notice = staged / "adaptations/react-loadable@5.5.0/LICENSE"
+        self.assertTrue(attribution_evidence(self.root)["byteMatches"]["nextServerNotices"])
+        notice.unlink()
+        self.assertFalse(attribution_evidence(self.root)["byteMatches"]["nextServerNotices"])
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)
@@ -145,15 +160,17 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.archive.write_bytes(b"tar from the successful pre-release")
         report_path = self.root / "release-report.json"
         report = {"eligible": True, "candidateSha": candidate, "phases": dict.fromkeys(PHASES, "passed"),
-                  "runtimeTarSha256": sha256(self.archive)}
+                  "runtimeTarSha256": sha256(self.archive),
+                  "nextServerConditions": {"candidateSha": candidate, "tarSha256": sha256(self.archive), "findings": []}}
 
         def save(value):
             report_path.write_text(json.dumps(value), encoding="utf8")
 
         save(report)
         verify_promotion_pair(candidate, self.root)
-        for override in ({"eligible": False}, {"candidateSha": "b" * 40},
-                         {"phases": {**report["phases"], "physical": "failed"}}):
+        for override in ({"eligible": False}, {"candidateSha": "b" * 40}, {"nextServerConditions": None},
+                         {"phases": {**report["phases"], "physical": "failed"}},
+                         {"nextServerConditions": {**report["nextServerConditions"], "tarSha256": "b" * 64}}):
             save({**report, **override})
             with self.assertRaises(ValueError):
                 verify_promotion_pair(candidate, self.root)
@@ -203,7 +220,7 @@ class RuntimeArchiveTest(unittest.TestCase):
         checkout = self.root / "checkout"
         checkout.mkdir()
 
-        for failed_gate in ("lockfile", "physical", "materialize"):
+        for failed_gate in ("lockfile", "physical", "materialize", "next-server"):
             with self.subTest(gate=failed_gate):
                 output = self.root / failed_gate
 
@@ -254,6 +271,16 @@ class RuntimeArchiveTest(unittest.TestCase):
                             "findings": [{"code": "unknown-component"}] if failed_gate == name else [],
                         }
                         stdout.write(json.dumps(report).encode())
+                    elif name == "next-server":
+                        checked_candidate, checked_tar, report_path = args[-3:]
+                        self.assertEqual(checked_candidate, candidate)
+                        self.assertEqual(Path(checked_tar), output / "runtime.tar")
+                        input_report = json.loads(Path(report_path).read_bytes())
+                        digest = sha256(Path(checked_tar))
+                        self.assertEqual(input_report["candidateSha"], candidate)
+                        self.assertEqual(input_report["runtimeTarSha256"], digest)
+                        findings = ["literal-externals-or-owners"] if failed_gate == name else []
+                        stdout.write(json.dumps({"candidateSha": candidate, "tarSha256": digest, "findings": findings}).encode())
                     elif name == "smoke":
                         self.assertEqual(args[args.index("--memory") + 1], str(LIMIT))
                         self.assertEqual(args[args.index("--network") + 1], "none")

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { captureBeforeMinify } from "./next-server-preminify.mjs";
+import { readChunkGraph } from "./next-server-chunk-graph.mjs";
 
 export const upstreamCommit = "54b876b6b161b0ecda19562eb264bec637e60d6d";
 const seedSha256 = "954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a";
@@ -53,7 +54,7 @@ function modulePathFor(item, root) {
     const local = canonicalPath(root, candidate);
     const runnerPath = normalized.match(/^\/(?:[\w.@+-]+\/)*packages\/next\/(dist\/.+)$/u)?.[1];
     const path = (isAbsolute(candidate) && local.startsWith("dist/")) ? local : runnerPath;
-    if (path && /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.m?js$/u.test(path)
+    if (path && /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[cm]?js$/u.test(path)
       && !path.split("/").some((part) => part === "." || part === "..")) return path;
   }
   return null;
@@ -165,7 +166,7 @@ function capture(rspack, config) {
   });
 }
 
-function installedManifest(from, name) {
+export function installedManifest(from, name) {
   let directory = dirname(from.resolve(name));
   for (;;) {
     const file = join(directory, "package.json");
@@ -220,7 +221,8 @@ async function run() {
   mkdirSync(destination);
   const rspack = fromNext("@rspack/core");
   const names = profile.retain.map((name) => `${name}-${profile.suffix}.runtime.prod.js`);
-  const witness = captureBeforeMinify(rspack, destination, names);
+  const observe = process.env.Q10_CAPTURE_CHUNK_GRAPH === "1" && ((compilation, name) => readChunkGraph(compilation, name, next, root));
+  const witness = captureBeforeMinify(rspack, destination, names, observe);
   config.plugins = [...config.plugins, witness.plugin];
   const stats = await capture(rspack, config);
   if (stats.hasErrors()) throw new Error(stats.toString("errors-warnings"));

@@ -57,7 +57,7 @@ if (-not $env:SEPOLIA_ARCHIVE_RPC_URL) { throw 'RPC de arquivo autorizado indisp
 & '.\.local\coordination\i20-funding-owner.ps1' -Actor buyer -Mode Check
 ```
 
-O diário local ainda estava sem intento e a leitura Sepolia retornou `latest = pending = 28`, com `275.306.198.266.416 wei` no buyer. O `preview` completo continua dependente do RPC de arquivo. Teto de `554.755.910.574.704 wei`, incluindo o crédito de `528.832.006.426.880 wei`.
+Em 01/12, a reconciliação do diário retornou `NO_INTENT` e a leitura Sepolia retornou `latest = pending = 28`, com `275.306.198.266.416 wei` no buyer. O `preview` completo retornou HTTP 429 no RPC público de arquivo. Execute no ambiente com o RPC de arquivo autorizado configurado, preservando as leituras por hash com canonicalidade. Teto de `554.755.910.574.704 wei`, incluindo o crédito de `528.832.006.426.880 wei`.
 
 ### Próximas autorizações agrupadas
 

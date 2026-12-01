@@ -1,0 +1,80 @@
+{
+  "nativeGraphRun": "46694700914",
+  "innerEmissionSha256": "51f4487a7a5943b341e92515796ae4655d83ab02929a34d4a53f3168826e7bc7",
+  "mapInventorySha256": "00bf73fb1dda19e40e6dbca51b96d4ba7981e4554c0ad6922a738b52090f1f2c",
+  "attributionEvidenceSha256": "338963c9c5f947f6ba3cbfdc73346ba82c1e39c7861306905e03fc4291364701",
+  "requiredNextManifestSha256": "12e87f3f92b0cebab7fac137e83ca9517cceb552e8dfa464e0ba92b0a302f7b4",
+  "bundles": {
+    "node_modules/next/dist/compiled/next-server": {
+      "name": "next-server",
+      "sourceVersion": "16.4.6",
+      "license": "MIT",
+      "vendored": [
+        "@edge-runtime/cookies@6.0.0",
+        "@rspack/core@1.6.7 and its Webpack-derived code",
+        "@vercel/ncc@0.38.4",
+        "Next adaptations (see next-server-attribution-evidence.json)",
+        "ansi-regex@5.0.1",
+        "busboy@1.6.0",
+        "bytes@3.1.1",
+        "cookie@0.4.1",
+        "eventemitter3@4.0.7",
+        "nanoid@3.1.32",
+        "p-finally@1.0.0",
+        "p-queue@6.6.2",
+        "p-timeout@3.2.0",
+        "path-to-regexp@6.3.0",
+        "react@278794d7 (canary and experimental families)",
+        "streamsearch@1.1.0",
+        "string-hash@1.1.3",
+        "strip-ansi@6.0.0",
+        "webpack@5.94.0"
+      ],
+      "files": {
+        "app-page-turbo-experimental.runtime.prod.js": "40b5be17576272d876fbaec6507dc9b9324e6358907fa5b3132434a0c4e04ed8",
+        "app-page-turbo.runtime.prod.js": "211571517b965cdce52d54c546dd33c95d14737e8f855e17a4a2bb8f4061a795",
+        "app-route-turbo.runtime.prod.js": "4257dfbf9cc1ac8d7365fee2cb48af345173680d27cd3fff0df0986714bff836",
+        "pages-turbo.runtime.prod.js": "c942ce0e1225d5173eb2c42dd9958727ae30c6a0e522b0ca939a2f9576c30f39"
+      },
+      "notices": {
+        "next-server@16.4.6/adaptations/dataloader@d336bd1/LICENSE": "35a11da7e877009ddc57405844209908cfc567adda0ec1daf410368c9f5b0d01",
+        "next-server@16.4.6/adaptations/escape-string-regexp/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/adaptations/htmlescape@0527ca7/LICENSE": "cdc92407a341221453152235dcdc0a9e102db9d535ef0cec9e3ca23a8143f90f",
+        "next-server@16.4.6/adaptations/lodash@2da024c/LICENSE": "cb206fb0f0cecb7482b4977b713d1b9b21d322b5676ee3d0b55f42d8376f2bbe",
+        "next-server@16.4.6/adaptations/next-format-url/NOTICE": "a372c3110bf960975568e18bdb00e3ad93b3cfb668808a51b2d84af95abe147f",
+        "next-server@16.4.6/adaptations/picocolors@b626148/NOTICE": "7fd14004008cb7aeb741bf8b1e0e0ecff4c5f30d68d1271d7223458cd75f40f4",
+        "next-server@16.4.6/adaptations/react-loadable@5.5.0/LICENSE": "a1660aae883a787b80f68f1c34a0e87ed6bf6a87c32e3ea22e0566d16076ea24",
+        "next-server@16.4.6/npm/ansi-regex@5.0.1/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/npm/bytes@3.1.1/LICENSE": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85",
+        "next-server@16.4.6/npm/cookie@0.4.1/LICENSE": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+        "next-server@16.4.6/npm/eventemitter3@4.0.7/LICENSE": "3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf",
+        "next-server@16.4.6/npm/nanoid@3.1.32/LICENSE": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987",
+        "next-server@16.4.6/npm/p-finally@1.0.0/LICENSE": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c",
+        "next-server@16.4.6/npm/p-queue@6.6.2/LICENSE": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+        "next-server@16.4.6/npm/p-timeout@3.2.0/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/npm/path-to-regexp@6.3.0/LICENSE": "4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25",
+        "next-server@16.4.6/npm/strip-ansi@6.0.0/LICENSE": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0",
+        "next-server@16.4.6/react@278794d7/LICENSE": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "next-server@16.4.6/rspack@1.6.7/LICENSE": "028c1a9c1fba0083da4728762412b7a41e100a0fad6ff94c895aa3ede94f2c63",
+        "next-server@16.4.6/rspack@1.6.7/THIRD-PARTY-LICENSE": "7b38d6ebd7a6e0e6cb3f461b1d58911bd6557c7bcc13514c3d213522b37464ea",
+        "@edge-runtime/cookies@6.0.0/LICENSE.md": "e4f76a7a19ef2989dd79339bd3abf8afcf1d6f065e5a10c76c19415ffd727eb3",
+        "busboy@1.6.0/LICENSE": "d06b5d27bbbbe22c36b1fd88406b1208876e2d37d795f5b8eaed951a459a3111",
+        "busboy@1.6.0/streamsearch-1.1.0-LICENSE": "7c28463b739e2e73a49bf127d0bda427f8c55f0b37365a044c3c3f254716118b",
+        "string-hash@1.1.3/CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+        "image-size@1.2.1/ncc@0.38.4/LICENSE": "887b2c1c59d5662c11670d2b744e3c6140b5bd945e7f716e0e669b006239c104",
+        "image-size@1.2.1/webpack@5.94.0/LICENSE": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e"
+      }
+    }
+  },
+  "tarConditions": {
+    "configuration": {
+      "customCacheHandlers": false,
+      "optimizeCss": false
+    },
+    "literalResolutionEvidenceSha256": "09e97f3af49a7a48b3c5243e40ab90fdaf5740a81b1b2c5fe167978c77a44e67",
+    "referenceCandidateSha": "5c7ca3338109f57074d2ca0fa49edd9b6505fa73",
+    "referenceTarSha256": "a5807261d1b47733c4f85ce793c39d96b9c4323033db005bc04ba746fafa949a",
+    "referenceResolvedFiles": 23,
+    "referenceExternalNoticeOwners": 6
+  }
+}

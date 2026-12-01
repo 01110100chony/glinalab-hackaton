@@ -1,7 +1,16 @@
 name: Q10 Next server emit replay
 on:
   workflow_dispatch:
+    inputs:
+      capture_chunk_graph:
+        description: Capture native Rspack modules alongside the pinned replay
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      capture_chunk_graph:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -61,6 +70,8 @@ jobs:
       - name: Capture the four distributed production bundles and compare digests
         timeout-minutes: 12
         shell: bash
+        env:
+          Q10_CAPTURE_CHUNK_GRAPH: ${{ inputs.capture_chunk_graph && '1' || '0' }}
         run: |
           work="$RUNNER_TEMP/q10-replay"
           mkdir "$work/output" "$work/compare"
@@ -92,6 +103,7 @@ jobs:
           path: |
             ${{ runner.temp }}/q10-replay/output/*/stats.json
             ${{ runner.temp }}/q10-replay/output/*/modules.json
+            ${{ runner.temp }}/q10-replay/output/*/chunk-graph.json
             ${{ runner.temp }}/q10-replay/output/*/emit-manifest.json
             ${{ runner.temp }}/q10-replay/output/*/before-minify/*.runtime.prod.js*
             ${{ runner.temp }}/q10-replay/compare/*.runtime.prod.js*

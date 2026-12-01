@@ -6,6 +6,10 @@ on:
         type: choice
         options: [without-sharp, next-server-replay]
         default: without-sharp
+      capture_chunk_graph:
+        description: Capture native Rspack modules during next-server-replay
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -29,3 +33,5 @@ jobs:
   replay:
     if: inputs.experiment == 'next-server-replay'
     uses: ./.github/workflows/q10-next-server-replay.yml
+    with:
+      capture_chunk_graph: ${{ inputs.capture_chunk_graph }}

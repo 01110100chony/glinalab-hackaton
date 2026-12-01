@@ -16,7 +16,7 @@ import tarfile
 NODE_IMAGE = "node@sha256:e484ae3f1e3c378021c967fd42254f343c302a9263e412280eac32bf5bca7008"
 LIMIT = 512 * 1024 * 1024
 SMOKE = {"health": 200, "index": 200, "staticChunk": 200, "lease": 201, "afterRestart": 503}
-PHASES = ("source", "lockfile", "materialize", "install", "build", "stage", "archive", "physical", "smoke", "memory")
+PHASES = ("source", "lockfile", "materialize", "install", "build", "stage", "archive", "physical", "next-server", "smoke", "memory")
 CONTROL = Path(__file__).resolve().parents[2]
 SENSITIVE = re.compile(r"(?i)(?:^|/)(?:\.git|\.npmrc|\.env(?:\.[^/]+)?|[^/]+\.(?:map|pem|key|pfx|p12|keystore|sqlite(?:-(?:wal|shm|journal))?))(?:/|$)")
 SHA256 = re.compile(r"[a-f0-9]{64}")
@@ -44,9 +44,11 @@ def verify_promotion_pair(candidate, output):
     if any(path.is_symlink() or not path.is_file() for path in (archive, report_path)):
         raise ValueError("promotion requires two regular files")
     report = json.loads(report_path.read_bytes())
+    archive_digest = sha256(archive)
     if (report.get("eligible") is not True or report.get("candidateSha") != candidate
             or report.get("phases") != dict.fromkeys(PHASES, "passed")
-            or report.get("runtimeTarSha256") != sha256(archive)):
+            or report.get("runtimeTarSha256") != archive_digest
+            or report.get("nextServerConditions") != {"candidateSha": candidate, "tarSha256": archive_digest, "findings": []}):
         raise ValueError("promotion pair does not match the eligible candidate")
 
 
@@ -107,6 +109,7 @@ def attribution_evidence(runtime):
     # Only fixed public component names and digests leave the runner.
     bundles = json.loads((CONTROL / "infra/q10/next-server-map-inventory.json").read_bytes())["bundles"]
     notices = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
+    next_review = json.loads((CONTROL / "infra/q10/next-server-review.json").read_bytes())
     marker_root = "node_modules/client-only"
     embedded_marker_root = "node_modules/next/dist/compiled/client-only"
     bundle_root = "node_modules/next/dist/compiled/next-server"
@@ -119,6 +122,8 @@ def attribution_evidence(runtime):
     expected.update({f"{bundle_root}/{name}": row["sha256"] for name, row in bundles.items()})
     notice_expected = {f"{notice_root}/{row['path']}": row["sha256"] for row in notices}
     expected.update(notice_expected)
+    expected.update({f"THIRD-PARTY-NOTICES/q10/notices/{name}": digest
+                     for name, digest in next_review["bundles"][bundle_root]["notices"].items()})
     digests = {}
     marker_evidence_paths = [f"{marker_root}/error.js", f"{marker_root}/LICENSE", "node_modules/next/package.json",
                              "node_modules/styled-jsx/dist/index/index.js"]
@@ -305,6 +310,21 @@ def prerelease(candidate, checkout, output):
             report["physical"] = physical
             if (result == 0 and not physical["findings"]
                     and physical["inventorySha256"] == sha256(runtime / "runtime-inventory.json")):
+                phases[active] = "passed"
+
+        active = "next-server"
+        condition_input = raw / "next-server-input.json"
+        condition_input.write_text(json.dumps(report), encoding="utf-8")
+        code = command(active, ["node", str(CONTROL / "infra/q10/next-server-final-conditions.mjs"),
+                                candidate, str(archive), str(condition_input)], timeout=30)
+        phases[active] = "failed"
+        try:
+            conditions = json.loads((raw / "next-server.log").read_bytes())
+        except (OSError, ValueError):
+            pass
+        else:
+            report["nextServerConditions"] = conditions
+            if code == 0 and conditions == {"candidateSha": candidate, "tarSha256": report["runtimeTarSha256"], "findings": []}:
                 phases[active] = "passed"
 
         active = "smoke"

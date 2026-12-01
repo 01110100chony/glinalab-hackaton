@@ -20,6 +20,7 @@ class RailwayContextTest(unittest.TestCase):
             report = {
                 "candidateSha": candidate, "eligible": True, "phases": dict.fromkeys(PHASES, "passed"),
                 "runtimeTarSha256": sha256(archive),
+                "nextServerConditions": {"candidateSha": candidate, "tarSha256": sha256(archive), "findings": []},
             }
             (source / "release-report.json").write_text(json.dumps(report))
             destination = root / "upload"
