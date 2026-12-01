@@ -97,3 +97,14 @@ O Orca registrou limite em `ctx_8ef4c5894d02` e depois recebeu a entrega final `
 A5 concluiu `ctx_7c1c59db1afa`. A1 integrou `afc9a3d` em `3708ade` e repetiu typecheck, lint nos arquivos alterados e cinco testes em Anvil e SQLite sem skips. Os perfis ficam desabilitados até Q10, aprovação do perfil e contingência das allowances. O teste de teclado falhou após fechar a confirmação. A1 reproduziu a disputa de foco e integrou `bc50fde`. O build e os 24 testes Playwright locais passaram. [CI anterior de `f401323`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46571783422)
 
 O script local de envio do vínculo agora usa o diretório onde o proprietário gravou a assinatura do nonce 26. A estimativa de 243.874 gas coube no teto de 304.843. A tentativa subsequente parou no RPC principal com HTTP 403 na leitura por hash. Os dois arquivos públicos testados responderam com HTTP 429 no preflight. A reconciliação retornou `NO_INTENT`. O envio aguarda a sessão com o RPC de arquivo aprovado e o seed aguarda o recibo canônico do vínculo.
+
+## Operação Convergência · base `b47c02c`
+
+O vínculo e o seed de 60 EURf estão confirmados. A1 reabriu o intento e validou o [manifesto operacional G2](docs/evidence/market-sepolia.md#manifesto-operacional-após-o-seed-do-seller) no parser e no adapter de produção contra a Sepolia. O [envelope pós-seed](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#envelope-pós-seed-em-revisão) contém funding, limites e sequência verificáveis. A CI do candidato anterior `f5fb088` passou `offline` e `licenses`. O gate físico Q10 segue independente. [CI](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46573416230)
+
+| Frente | Atribuição ativa | Próximo artefato |
+| --- | --- | --- |
+| A2 | `ctx_b20c4a8ab3ec` | P12 com teste diferencial e proposta de snapshot, mais revisão independente da sequência Sepolia I20. |
+| A3 | `ctx_0548491f0068` | G1/G2 e P11 demonstrados em build Next com Anvil, isolamento de capacidade e adapters consultivos. |
+| A4 | [Bloco para encaminhamento manual](docs/handoff/A4-G1-G2-G3.md) | Publicação do checkpoint, ações I10/U11, comparação P11 e roteiro. |
+| A5 | `ctx_19ececf5b39f` | Q10 resolvido por atribuição ou substituição verificável, pré-release Linux e evidência independente. |

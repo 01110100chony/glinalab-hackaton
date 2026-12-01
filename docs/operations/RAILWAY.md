@@ -29,6 +29,14 @@ O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os aviso
 
 Verifique o inventário, as atribuições e o smoke da extração Linux antes de promover o candidato. Com deploy por GitHub, confirme que a configuração do serviço aguarda os checks de CI. [Standalone do Next.js](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [Wait for CI do Railway](https://docs.railway.com/deployments/github-autodeploys)
 
+Para promover um candidato, recupere `runtime.tar` e `release-report.json` do mesmo run Q10 aprovado e confira os bytes antes de montar o runtime. O verificador é somente leitura e exige o SHA completo do candidato, os resultados do artefato Linux e o digest do tar. Ele pressupõe a origem do relatório no run de CI correspondente.
+
+```sh
+node scripts/verify-release-bundle.mjs "$CANDIDATE_SHA" release-report.json runtime.tar
+```
+
+Use esses bytes na promoção aprovada. O branch de validação pode receber checkpoints enquanto o branch associado ao serviço permanece no último deploy aprovado.
+
 ## Validação do host
 
 1. Pelo shell autorizado, confira a versão do Node, o volume `/data` e a conectividade para o RPC Sepolia. A chave do deploy em Sepolia permanece no keystore local do proprietário.
