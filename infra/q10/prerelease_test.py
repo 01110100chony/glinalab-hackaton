@@ -138,6 +138,33 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertNotIn("http", smoke_summary(log.replace('"afterRestart":503', '"afterRestart":201')))
         self.assertNotIn("memory", smoke_summary(log.replace("1234", "undefined")))
 
+    def test_promotion_pair_requires_the_eligible_sha_and_exact_tar(self):
+        from prerelease import PHASES, sha256, verify_promotion_pair
+
+        candidate = "a" * 40
+        self.archive.write_bytes(b"tar from the successful pre-release")
+        report_path = self.root / "release-report.json"
+        report = {"eligible": True, "candidateSha": candidate, "phases": dict.fromkeys(PHASES, "passed"),
+                  "runtimeTarSha256": sha256(self.archive)}
+
+        def save(value):
+            report_path.write_text(json.dumps(value), encoding="utf8")
+
+        save(report)
+        verify_promotion_pair(candidate, self.root)
+        for override in ({"eligible": False}, {"candidateSha": "b" * 40},
+                         {"phases": {**report["phases"], "physical": "failed"}}):
+            save({**report, **override})
+            with self.assertRaises(ValueError):
+                verify_promotion_pair(candidate, self.root)
+        save(report)
+        self.archive.write_bytes(b"different tar")
+        with self.assertRaises(ValueError):
+            verify_promotion_pair(candidate, self.root)
+        self.archive.unlink()
+        with self.assertRaises(ValueError):
+            verify_promotion_pair(candidate, self.root)
+
     def test_source_failure_reports_step_without_stderr(self):
         from unittest.mock import patch
         from prerelease import prerelease

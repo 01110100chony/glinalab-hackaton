@@ -1,12 +1,49 @@
 import { createHash } from "node:crypto";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+
+// Rspack ESMExportInitFragment emits a call on the module factory's require
+// argument with the exports parameter and property getters. Match the bindings
+// and side-effect-free expressions after minification, rather than names alone.
+function isExportGetterCall(node, factory) {
+  if (!factory || node.type !== "CallExpression" || node.optional || node.arguments.length !== 2) return false;
+  const [exports, getters] = node.arguments;
+  const { callee } = node;
+  return callee.type === "MemberExpression" && !callee.computed && !callee.optional
+    && callee.property.name === "d" && callee.object.type === "Identifier" && callee.object.name === factory.require
+    && exports.type === "Identifier" && exports.name === factory.exports && getters.type === "ObjectExpression"
+    && getters.properties.length > 0 && getters.properties.every((entry) => {
+      if (entry.type !== "Property" || entry.kind !== "init" || entry.computed || entry.method || entry.shorthand) return false;
+      const getter = entry.value;
+      if (getter.type !== "ArrowFunctionExpression" || getter.async || getter.params.length !== 0) return false;
+      const value = getter.body;
+      return value.type === "Identifier" || (value.type === "MemberExpression" && !value.computed && !value.optional
+        && value.object.type === "Identifier" && value.property.type === "Identifier");
+    });
+}
+
 export function generatedRanges(code, mappings, tracerConstants, tree, externalRequests) {
   const tracerEntries = new Set([...tracerConstants.matchAll(/^\s*(\w+) = '([\w.]+)',?$/gmu)]
     .map(([, key, value]) => `${key}=${value}`));
   const candidatesByLine = new Map();
-  function visit(node) {
+  function visit(node, factory) {
     if (!node?.type) return;
+    function locate(kind) {
+      const { start, end } = node.loc;
+      if (start.line !== end.line) return;
+      if (!candidatesByLine.has(start.line)) candidatesByLine.set(start.line, []);
+      candidatesByLine.get(start.line).push([start.column, end.column, kind]);
+    }
+    if (node.type === "Property" && node.method && !node.computed && typeof node.key.value === "string"
+      && node.key.value.startsWith("./dist/") && node.value.params.length === 3
+      && node.value.params.every(({ type }) => type === "Identifier")) {
+      const [, exports, require] = node.value.params;
+      visit(node.value.body, { exports: exports.name, require: require.name });
+      return;
+    }
+    // An inner function introduces new bindings and cannot inherit the factory's parameters.
+    if (["FunctionExpression", "FunctionDeclaration", "ArrowFunctionExpression"].includes(node.type)) factory = undefined;
+    if (isExportGetterCall(node, factory)) locate("exportGetters");
     if (node.type === "AssignmentExpression" && node.operator === "=" && node.left.type === "MemberExpression"
       && !node.left.computed && node.left.object.type === "Identifier" && node.loc.start.line === node.loc.end.line) {
       const { name } = node.left.property;
@@ -16,21 +53,17 @@ export function generatedRanges(code, mappings, tracerConstants, tree, externalR
         && value.arguments.length === 1 && value.arguments[0].type === "Literal"
         && externalRequests.has(value.arguments[0].value)) kind = "commonJs";
       if (value.type === "Literal" && tracerEntries.has(`${name}=${value.value}`)) kind = "traceConstants";
-      if (kind) {
-        const { start, end } = node.loc;
-        if (!candidatesByLine.has(start.line)) candidatesByLine.set(start.line, []);
-        candidatesByLine.get(start.line).push([start.column, end.column, kind]);
-      }
+      if (kind) locate(kind);
     }
     for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else visit(child);
+      if (Array.isArray(child)) child.forEach((entry) => visit(entry, factory));
+      else visit(child, factory);
     }
   }
   visit(tree);
   const explicit = { ranges: 0, columns: 0 };
   const lineHead = { ranges: 0, columns: 0 };
-  const matched = { commonJs: [], traceConstants: [] };
+  const matched = { commonJs: [], traceConstants: [], exportGetters: [] };
   const unresolved = [];
 
   function inspect(line, text, start, end, coverage) {

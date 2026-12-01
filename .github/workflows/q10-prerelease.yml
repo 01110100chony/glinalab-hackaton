@@ -38,8 +38,23 @@ jobs:
             npm install --global npm@11.11.0 --no-audit --no-fund
           fi
       - name: Verify the extracted Linux tar
+        id: verify
         shell: bash
         run: python3 -B infra/q10/prerelease.py "$CANDIDATE_SHA" "$RUNNER_TEMP/q10-prerelease" "$GITHUB_WORKSPACE/candidate"
+      - name: Validate the promotion pair
+        id: promotion
+        if: steps.verify.outcome == 'success'
+        shell: bash
+        run: python3 -B infra/q10/prerelease.py --verify-promotion "$CANDIDATE_SHA" "$RUNNER_TEMP/q10-prerelease"
+      - name: Retain the eligible runtime for promotion
+        if: steps.promotion.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: q10-runtime-${{ inputs.candidate_sha }}
+          path: |
+            ${{ runner.temp }}/q10-prerelease/runtime.tar
+            ${{ runner.temp }}/q10-prerelease/release-report.json
+          if-no-files-found: error
       - name: Summarize verification
         if: always()
         shell: bash
