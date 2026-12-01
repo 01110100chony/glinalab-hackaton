@@ -660,6 +660,10 @@
       "sha256": "7fd14004008cb7aeb741bf8b1e0e0ecff4c5f30d68d1271d7223458cd75f40f4"
     },
     {
+      "path": "adaptations/react-loadable@5.5.0/LICENSE",
+      "sha256": "a1660aae883a787b80f68f1c34a0e87ed6bf6a87c32e3ea22e0566d16076ea24"
+    },
+    {
       "path": "npm/ansi-regex@5.0.1/LICENSE",
       "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
     },
@@ -722,6 +726,19 @@
     "relationship": "attributed adaptation of the post-Promise scheduling pattern"
   },
   "additionalMappedAdaptations": [
+    {
+      "nextSource": "packages/next/src/shared/lib/loadable.shared-runtime.tsx",
+      "nextSourceSha256": "980b3f787cb27dd7d2a83ed51fb6fbcab981720f15795b65ab281b911a6922ca",
+      "bundles": ["pages-turbo.runtime.prod.js"],
+      "references": [
+        {
+          "source": "https://github.com/jamiebuilds/react-loadable/blob/v5.5.0/src/index.js",
+          "sha256": "822a5fde1fc4b27b15f63a0385ac726d167e7e318af1f3902d957d4644657c48",
+          "notice": "adaptations/react-loadable@5.5.0/LICENSE",
+          "relationship": "version explicitly cited in the adapted Next source; the pinned Pages map contains 649 mapped segments for it"
+        }
+      ]
+    },
     {
       "nextSource": "packages/next/src/server/lib/dedupe-fetch.ts",
       "nextSourceSha256": "c74643948cb77295c95ec9a2dbf9324acf028dc7201f0576f75e94d3f3039567",
