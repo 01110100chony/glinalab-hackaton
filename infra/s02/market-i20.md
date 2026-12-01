@@ -1,71 +1,66 @@
-# I20 · Ensaio controlado do Market em Sepolia
+# I20 · Seller dedicado e restauração de contingência
 
-Este procedimento usa o Market `0x75637e82DC059ffF67A3623fD74CE62fc92182a7` já implantado. O operador verifica a criação em `12247420`, transação `0x97c7bfd4f9fa3213bf68121f4e169b476db2d02f0d06b50a338d2d5e5a09ef35`, e confere o mesmo runtime no snapshot. A criação usou 27.225.583 gas. EURf, USDf, os dois registries e a tesouraria foram conferidos contra o runtime e getters. A política ativa é v1, epoch 1, e a cotação de referência é 1,10 USDf/EURf. O ciclo vai de `1795996800` a `1798588800`, com spread e penalidade de 100 bps cada.
+O plano v2 usa o Market Sepolia `0x75637e82DC059ffF67A3623fD74CE62fc92182a7`, cuja criação no bloco `12247420` e runtime foram conferidos. USDf, EURf, registries, política v1 e tesouraria continuam os mesmos. `approved` e `approved-aux` são destinatários passivos. O novo seller público informado é `0xB26Bb1511526631C5f36591495B567274661034b`. A1 deve confirmar a custódia via desafio distinto com domínio, chain ID, Market, endereço, papel, nonce e expiração. A prova é verificada fora da cadeia e a chave fica com seu custodiante. Drene leases e reconcilie I10 antes de reservar o buyer e mantenha a exclusão até reconciliar I20 e limpar seus approvals.
 
-## Custódia e janela de execução
+## Migração mínima e reserva I10
 
-Antes do funding, A1 deve pedir ao custodiante prova de controle dos endereços de seller e buyer e confirmar que são reservados para a rodada. Use endereço público e uma assinatura de desafio com domínio I20, rede Sepolia, Market, papel, identificador aleatório e expiração. Verifique a recuperação do endereço fora da cadeia. Mantenha chaves e referências de conta na custódia existente. A tesouraria é passiva nesta rodada e o Registry é administrado separadamente. Reserve nela uma janela exclusiva de suspensão e restauração com autorização explícita. Pause o runtime que usa o buyer do I10 durante a execução e faça uma reconciliação final de nonces e leases antes de reativá-lo.
+A leitura PublicNode em `12247713` (`0x3627e27dce1ddf4849c84560b48e707afb96363cf6a4687ae60c8322ab562bec`) encontrou o novo seller sem vínculo, código, saldo, allowance ou nonce. O grupo B `0x38d157de73397790bdcd687b419b94428bf77ee71b2f2b716abfb67caa3df97f` está aprovado, epoch 2, válido até `1798608000`, com base maturada e 150 EURf agregados. O buyer tinha 150 EURf e 296.976.000.000.000 wei. O seed de 60 deixa 90 EURf no buyer e 210 no grupo B. O envio permitido de 30 EURf do I10 ainda cabe e eleva o grupo a 240 de 250. A reserva nativa de **158.576.701.403.472 wei** inclui o permitido com 149.805 gas a 1 gwei e o teto da negativa do I10.
 
-| Papel | Endereço público | EURf / USDf | SepETH em wei | Nonce no snapshot |
-| --- | --- | ---: | ---: | ---: |
-| Administrador | `0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2` | — | 225.652.731.440.594.507 | 26 |
-| Seller `approved` | `0xDD569136a924783E48558DE87D64e6E68a4730fc` | 100 / 110 | 0 | 0 |
-| Buyer `sender` | `0x9C0b98B39c731717041f87EDdFC43bd1ebCE4864` | 150 / 320 | 296.976.000.000.000 | 0 |
-| Tesouraria `concentration-target` | `0x1E4Ebc09bEEF3138B3EdFc14DD8FA291ab7d8c71` | 180 / 140 | 0 | 0 |
-
-Snapshot PublicNode `12247546`, hash `0xf129ec1b2a342e7685698a181f2277599ea10839a621bb748aeb5490e3b84116`. Os nonces conferem em bloco, `latest` e `pending`. Os três grupos estão aprovados e disjuntos, carteiras com epoch 1 e grupos com epoch 2. A carência de EURf saindo do seller e USDf saindo do buyer maturou, e ambos os allowances ERC-20 para o Market estavam zero. O saldo inicial do grupo seller é 150 EURf e 110 USDf. O da tesouraria é 230 EURf e 140 USDf. A tesouraria fica abaixo do teto de 250 USDf após o crédito. A custódia dos participantes segue sem confirmação nesta sessão.
-
-## Envelope candidato
-
-Rede 11155111, EIP-1559, sem access list. Prioridade **100.000.000** e max fee **100.000.016 wei/gas**, com base confirmada e pendente de 8 wei no snapshot. O pior caso por operação é `value + gasCap × maxFee`. O limite de cada linha é fixo no plano submetido à revisão. O preflight independente exige `ceil(estimate × 1,25)` dentro dele. Todos os valores de transação são zero, salvo os dois fundings. O plano JSON codifica destino e calldata exatos. Propostas e aceites têm calldata pendente dos IDs e `termsHash` dos recibos e getters correspondentes.
-
-| Operação em ordem | Ator/nonce | Alvo e argumentos | Gas simulado | Teto |
+| Passo | Ator e nonce no snapshot | Destino e efeito | Gas observado | Limite e custo máximo |
 | --- | --- | --- | ---: | ---: |
-| `fund-seller` | admin 26 | seller · `0x` · 596.445.395.431.248 wei | 204.600 | 259.239 |
-| `fund-buyer` | admin 27 | buyer · `0x` · 505.845.204.693.296 wei | 21.000 | 259.239 |
-| `positive-offer` | seller 0 | Market · 30 EURf, validade, política | 1.569.411 | 2.084.358 |
-| `positive-proposal` | buyer 0 | Market · ID da oferta, preço 1,078, validade, política | 2.302.222 | 3.057.429 |
-| `positive-seller-approve` | seller 1 | EURf · Market, 30.000.000 átomos | 128.285 | 170.378 |
-| `positive-buyer-approve` | buyer 1 | USDf · Market, 32.340.000 átomos | 128.285 | 170.378 |
-| `positive-accept` | seller 2 | Market · IDs, política, termos | 664.095 | 933.867 |
-| `negative-offer` | seller 3 | Market · segunda oferta de 30 EURf | 1.373.571 | 2.084.358 |
-| `negative-proposal` | buyer 2 | Market · proposta integral para a segunda oferta | 2.204.302 | 3.057.429 |
-| `negative-seller-approve` | seller 4 | EURf · Market, 30.000.000 átomos | 128.285 | 170.378 |
-| `negative-buyer-approve` | buyer 3 | USDf · Market, 32.340.000 átomos | 128.285 | 170.378 |
-| `suspend-treasury` | admin 28 | Registry · tesouraria, `true` | 31.031 | 100.000 |
-| `negative-accept` | seller 5 | Market · IDs, política, termos da segunda proposta | 161.886 | 521.114 |
-| `restore-treasury` | admin 29 | Registry · tesouraria, `false` | 31.019 | 100.000 |
+| `link-seller` | admin 26 | Registry · `linkWallet(seller, grupoB)` | 240.796 na simulação A1; 243.874 no estimate isolado | 304.843 · 30.484.304.877.488 wei |
+| `seed-seller` | buyer 0 | EURf · `transfer(seller, 60000000)` | 216.698 na simulação A1 | 275.000 · 27.500.004.400.000 wei |
+| Controle I10 | buyer atual após seed | EURf · aprovado passivo, 30 EURf | 118.790 na simulação A1 | Reserva I10 acima, em autorização própria |
 
-As estimativas isoladas no snapshot foram 207.391/21.000 gas para funding, 129.377 por approval e 1.583.034 para a primeira oferta. Elas são referências, ainda sem a prova de saldo executável do seller. A simulação progressiva de 14 passos, com `eth_simulateV1`, `validation: true` e sem overrides, mediu a tabela. Confirmou 30 EURf seller→buyer, 31,6932 USDf buyer→seller e 0,6468 USDf buyer→tesouraria na liquidação simulada. No aceite negativo, houve `EligibilityChanged()` com zero logs, seguido de restauração simulada. Os IDs simulados ficam fora da autorização e cada passo real depende dos seus recibos.
-
-O teto de débito do administrador é **1.174.138.411.620.192 wei**, formado pelos dois valores de funding, gas do funding, suspensão e restauração. O teto de gas de toda a rodada é **1.313.854.710.216.720 wei**, incluindo o gas gasto pelo seller e buyer a partir do funding. As cifras medem coisas distintas. Preserve **157.259.701.403.472 wei** do buyer para I10. O plano reserva o custo de restauração antes de suspender a tesouraria. Quaisquer operações de limpeza ou cenário adicional exigem orçamento próprio.
-
-## Operação manual por etapa
-
-Com RPC Sepolia aprovado, gere um novo envelope se a validade ou os nonces observados mudarem. Use armazenamento privado persistente para o plano, as assinaturas e todos os intentos. A1 deve aprovar o digest e os tetos antes do primeiro funding. `preview` exige duas confirmações e prova de efeito dos predecessores, revalida runtime, estado, nonce e saldo no snapshot, e simula o revert isoladamente após observar a suspensão real. O comando nunca usa as identificações simuladas. Confirme o receipt de restauração ao concluir.
+A simulação de A1 em `12247683` usou validação ativa. O seed ainda precisa de estimativa própria depois do recibo canônico do link. A margem mínima da simulação é 270.873 gas; o envelope propõe 275.000 e o preview exige 25% sobre o estimate real. A taxa dos dois passos é 100.000.016 wei/gas com prioridade de 100.000.000. O plano não requer top-up do buyer antes do seed no snapshot. Se o saldo baixar abaixo da reserva I10 mais o teto do seed, recalcule o déficit. Um eventual `top-up-buyer-seed` tem teto referencial de 259.239 gas, nonce administrativo seguinte e só pode ser executado com link confirmado, custódia e autorização. Se a igualdade de nonces, taxas ou margem divergir, replaneje e revise o digest.
 
 ```powershell
-node infra/s02/market-i20.mjs plan | Set-Content -LiteralPath $planFile -Encoding utf8NoBOM
-if ($LASTEXITCODE -ne 0) { throw 'Plano I20 indisponível' }
+node infra/s02/market-i20.mjs plan $seller | Set-Content -LiteralPath $migrationFile -Encoding utf8NoBOM
+# Depois dos dois recibos canônicos, gere outro envelope v2.
+node infra/s02/market-i20.mjs plan $seller $linkHash $seedHash | Set-Content -LiteralPath $roundFile -Encoding utf8NoBOM
+```
+
+O envelope da rodada fixa o seller e os dois recibos, incluindo hash, bloco, nonce e limite. Exige confirmações, evento `WalletLinked`, `Transfer`, saldo do seller de 60 EURf e deltas de saldo e grupo. O operador reabre a prova antes da primeira etapa da rodada. A1 pode produzir as evidências atualizadas após os recibos. O manifesto anterior continua registrando o seed original.
+
+## Rodada, tetos e operação por recibo
+
+O funding do seller vem depois da custódia, vínculo e seed e reserva **596.445.395.431.248 wei**. O buyer fica com no mínimo **269.475.995.600.000 wei** após o seed no teto; para completar a reserva de uso e I10, o top-up projetado é de até **534.662.209.093.296 wei**. Recalcule com o recibo real. O débito administrativo máximo projetado da rodada é **1.202.955.416.020.192 wei**, incluindo os valores transferidos, gastos de funding, suspensão e restauração. A migração de dois passos tem teto de **57.984.309.277.488 wei** somando ambos os atores. Os nonces projetados para a rodada sem top-up da migração são admin 27–30, seller 0–5 e buyer 1–4. Use o arquivo v2 pós-seed para os nonces, limites e argumentos finais.
+
+Tetos de referência por operação herdados da rodada simulada: funding 259.239; oferta 2.084.358; proposta 3.057.429; approval 170.378; aceite positivo 933.867; suspensão e restauração 100.000 cada; aceite negativo 521.114. Os approvals são exatos, 30.000.000 átomos EURf e 32.340.000 átomos USDf. IDs e `termsHash` vêm dos eventos e getters canônicos. Reestime com o novo seller e o estado de cada passo. O resultado legado de simulação da rodada antecede a troca de seller.
+
+Use o mesmo diretório persistente privado por toda a operação. A1 confere o digest dos bytes e a autorização explícita da fase antes de preview, assinatura e envio. O operador usa Sepolia, EIP-1559, valor e destinatário congelados e exclusão pelo remetente/nonce.
+
+```powershell
 $reviewedDigest = node --input-type=module -e "import {readFileSync} from 'node:fs'; import {keccak256} from 'viem'; console.log(keccak256(readFileSync(process.argv[1])))" $planFile
-# Confira o digest com A1 antes de continuar.
 $p = node infra/s02/market-i20.mjs preview $intentDir $planFile $reviewedDigest $stepId | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $p.status -ne 'READY_FOR_REVIEW') { throw 'Preview recusado' }
 ```
 
-Após autorização da etapa, o proprietário escolhe a conta já aprovada para `step.from`, assina localmente o digest EIP-1559 e mantém a saída fora da tela e de logs. O operador recupera o endereço da assinatura e exige envelope idêntico. Use `submit` uma vez e preserve o intento. Em `UNKNOWN` ou perda de resposta, use apenas `check` com o mesmo diretório. O modo `--recover` permite restaurar a tesouraria com autorização explícita se o aceite negativo for abandonado antes de existir intento e o seller estiver sem nonce pendente. Se o aceite negativo já tiver intento, reconcilie-o antes de avançar. A restauração incrementa o epoch de novo. O aceite antigo não volta a ser válido. Após preservar a evidência do revert, A1 deve revisar separadamente o cancelamento da segunda oferta e a revogação dos approvals remanescentes antes de reabrir o runtime.
+Somente o proprietário autorizado assina `$p.signingHash` com a conta de `step.from`, usando `cast wallet sign --account $approvedAccount --no-hash $p.signingHash` e guardando a saída em arquivo privado. Use `assemble` com o arquivo de assinatura, `submit` com o arquivo `$stepId.raw` e `check` com o mesmo diretório. Preserve o intento e consulte pelo hash em `UNKNOWN`. Avance apenas com `CONFIRMED`. Para o aceite negativo, causa, recibo, zero logs e invariância dos saldos, allowances e estados são provas distintas. Limpeza de oferta e approvals residuais exige revisão separada antes de liberar os atores.
+
+## Contingência administrativa da tesouraria
+
+Antes de suspender, reserve **100.000 gas / 10.000.001.600.000 wei** para restaurar e obtenha concordância prévia sobre a contingência. A autorização específica só é materializada depois do recibo canônico da suspensão. Registre os quatro fatos de exclusão operacional. O operador verifica o nonce e o estado visível, enquanto A1 confirma que os signers e o runtime foram realmente parados e que qualquer assinatura guardada pertence apenas ao aceite exato da rodada.
+
+Campos do documento de restauração, separado do plano da rodada:
+
+| Campo | Valor |
+| --- | --- |
+| `schemaVersion`, `purpose` | `"1"`, `"I20_TREASURY_RESTORE"` |
+| `roundDigest` | Digest da rodada v2 |
+| `suspensionHash`, `suspensionBlockHash`, `suspendedEpoch` | Hash do intento/recibo e seu bloco, epoch decimal da tesouraria suspensa |
+| `negativeHash` | Hash do aceite se existir assinatura ou intento; `null` apenas sem ambos |
+| `fence` | `adminExclusive`, `buyerExclusive`, `sellerQuiesced`, `onlyReviewedAcceptMayBeOutstanding` iguais a `true`, atestados pela operação |
 
 ```powershell
-if (Test-Path -LiteralPath $signatureFile) { throw 'Assinatura já existe' }
-$sig = cast wallet sign --account $approvedAccount --no-hash $p.signingHash
-if ($LASTEXITCODE -ne 0 -or $sig -notmatch '^0x[0-9a-f]{130}$') { throw 'Assinatura falhou' }
-Set-Content -LiteralPath $signatureFile -Value $sig -Encoding ascii
-Remove-Variable sig
-node infra/s02/market-i20.mjs assemble $intentDir $planFile $reviewedDigest $stepId $signatureFile
-if ($LASTEXITCODE -ne 0) { throw 'Envelope fora do plano' }
-$rawFile = Join-Path $intentDir "$stepId.raw"
-node infra/s02/market-i20.mjs submit $intentDir $planFile $reviewedDigest $stepId $rawFile
-node infra/s02/market-i20.mjs check $intentDir $planFile $reviewedDigest $stepId
+node infra/s02/market-i20.mjs preview $intentDir $roundFile $roundDigest restore-treasury --recover $restoreFile $restoreDigest
+# Repita o argumento --recover com os mesmos arquivos e digest em assemble, submit e check.
 ```
 
-Avance somente com `CONFIRMED`. Para a negativa, confira `receiptStatus: 0x0`, ausência de logs e invariância dos seis saldos, dois allowances e dois estados. A causa específica vem da simulação validada após a suspensão. O recibo da transação só registra reversão.
+A contingência reabre o intento e o recibo canônico da suspensão e exige o mesmo grupo e epoch suspenso. O administrador usa o único envelope Registry `setWalletSuspended(treasury,false)`, com o nonce reservado. Ao montar ou enviar, o operador grava um fence durável no diretório e bloqueia novas tentativas de aceite negativo pela ferramenta. A checagem do aceite continua disponível. A autorização da contingência e o intento do aceite são preservados separadamente.
+
+- `UNKNOWN` com intento conhecido e nonces iguais pode prosseguir se a proposta canônica vincular a tesouraria ao epoch anterior. O aumento de epoch na suspensão e de novo na restauração mantém a assinatura antiga sem poder liquidar. Se for incluída mais tarde, ainda pode consumir nonce e gas.
+- Pendente visível precisa coincidir com o envelope negativo e o nonce conhecido. Um recibo divergente só é registrado como observado depois de duas confirmações e verificação canônica. A restauração não julga esse recibo nem corrige uma liquidação que eventualmente ocorreu.
+- Transação assinada sem intento e invisível no RPC, pendência sem hash conhecido, reorg da suspensão, epoch inesperado, nonce administrativo em conflito, taxa além do teto ou exclusão operacional incerta exigem pausa. A1 reconcilia os signers, os recibos e a cadeia e revisa nova autorização quando aplicável. Preserve os arquivos existentes.
+
+O recibo de restauração tem saída `TREASURY_RESTORED` e `rehearsalStatus: NOT_ADJUDICATED`. Ele exige evento e transição do epoch suspenso ao próximo epoch ativo. Só a verificação independente do aceite decide o I20.

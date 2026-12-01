@@ -1,4 +1,4 @@
-import { decodeEventLog, decodeFunctionResult, encodeFunctionData, keccak256, toHex } from "viem";
+import { decodeEventLog, decodeFunctionResult, encodeFunctionData, getAddress, keccak256, toHex, zeroAddress, zeroHash } from "viem";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { equalHex, rpcNumber } from "./g1-register-groups.mjs";
@@ -12,12 +12,16 @@ export const deploy = {
   admin: "0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2",
   eur: "0xF25502f3C145667A48D1BbC44cca5266778Fe8f4", usd: "0xB7Ef03f80A5A22463C2f2D0Be5505872a5fC6ABf",
   eligibility: "0xBaEbB717f54Ded36DE4e8fA9fc668D78dD9CdD6C", policy: "0x8daA7D901022a06049C7f12F8Acc9974A4295796",
-  seller: "0xDD569136a924783E48558DE87D64e6E68a4730fc", buyer: "0x9C0b98B39c731717041f87EDdFC43bd1ebCE4864",
+  passiveApproved: "0xDD569136a924783E48558DE87D64e6E68a4730fc", buyer: "0x9C0b98B39c731717041f87EDdFC43bd1ebCE4864",
   treasury: "0x1E4Ebc09bEEF3138B3EdFc14DD8FA291ab7d8c71",
 };
 export const fee = 100000016n;
 export const tip = 100000000n;
-export const i10Reserve = 157259701403472n;
+export const i10Reserve = 158576701403472n;
+export const sellerGroup = "0x38d157de73397790bdcd687b419b94428bf77ee71b2f2b716abfb67caa3df97f";
+export const migrationCaps = { link: 304843n, seed: 275000n, funding: 259239n };
+export const seedAtoms = 60000000n;
+const capAtoms = 250000000n;
 const lot = 30000000n;
 const rate = 1078000n;
 const gross = 32340000n;
@@ -44,6 +48,13 @@ export const margin = (gas) => (5n * gas + 3n) / 4n;
 export const blockAt = (rpc, tag) => rpc("eth_getBlockByNumber", [tag, false]);
 export const atHash = (block) => ({ blockHash: block.hash, requireCanonical: true });
 
+export function newSeller(value) {
+  need(typeof value === "string" && /^0x[0-9a-f]{40}$/i.test(value), "Informe o endereço público do novo seller.");
+  const seller = getAddress(value);
+  need(![zeroAddress, ...Object.values(deploy)].some(address => equalHex(address, seller)), "Seller novo deve ser distinto dos papéis e contratos fixos.");
+  return seller;
+}
+
 export async function call(rpc, target, name, args, block) {
   const data = encodeFunctionData({ abi: abi[target], functionName: name, args });
   return decodeFunctionResult({ abi: abi[target], functionName: name,
@@ -65,8 +76,8 @@ export async function chain(rpc) {
   need(rpcNumber(await rpc("eth_chainId")) === deploy.chainId, "Exige Sepolia 11155111.");
 }
 
-async function observeActor(rpc, role, block) {
-  const address = deploy[role];
+async function observeActor(rpc, role, block, seller) {
+  const address = role === "seller" ? seller : deploy[role];
   const nativeWei = rpc("eth_getBalance", [address, atHash(block)]).then(rpcNumber);
   need(await rpc("eth_getCode", [address, atHash(block)]) === "0x", `A carteira ${role} passou a ter código.`);
   const sequence = await Promise.all([atHash(block), "latest", "pending"].map(tag =>
@@ -77,16 +88,18 @@ async function observeActor(rpc, role, block) {
     call(rpc, "usd", "balanceOf", [address], block), call(rpc, "eur", "allowance", [address, deploy.market], block),
     call(rpc, "usd", "allowance", [address, deploy.market], block),
   ]);
+  const groupId = role === "seller" ? sellerGroup : wallet.groupId;
   const [group, eurGroup, usdGroup, eurBaseAt, usdBaseAt] = await Promise.all([
-    call(rpc, "eligibility", "groupState", [wallet.groupId], block), call(rpc, "eur", "groupBalance", [wallet.groupId], block),
-    call(rpc, "usd", "groupBalance", [wallet.groupId], block), call(rpc, "eligibility", "baseAt", [wallet.groupId, 0], block),
-    call(rpc, "eligibility", "baseAt", [wallet.groupId, 1], block),
+    call(rpc, "eligibility", "groupState", [groupId], block), call(rpc, "eur", "groupBalance", [groupId], block),
+    call(rpc, "usd", "groupBalance", [groupId], block), call(rpc, "eligibility", "baseAt", [groupId, 0], block),
+    call(rpc, "eligibility", "baseAt", [groupId, 1], block),
   ]);
   return { address, wallet, group, eur, usd, eurGroup, usdGroup, eurAllowance, usdAllowance, eurBaseAt, usdBaseAt,
     nativeWei: await nativeWei, sequence };
 }
 
-export async function observe(rpc, { restoring = false } = {}) {
+export async function observe(rpc, { seller: address, migrating = false, restoring = false } = {}) {
+  const seller = newSeller(address);
   await chain(rpc);
   const [head, pending, tx, receipt] = await Promise.all([
     blockAt(rpc, "latest"), blockAt(rpc, "pending"), rpc("eth_getTransactionByHash", [deploy.hash]),
@@ -116,17 +129,21 @@ export async function observe(rpc, { restoring = false } = {}) {
   })));
   const [active, administrator, actors] = await Promise.all([
     call(rpc, "policy", "activePolicy", [], head), call(rpc, "eligibility", "administrator", [], head),
-    Promise.all(["admin", ...phaseRoles].map(async role => [role, await observeActor(rpc, role, head)])),
+    Promise.all(["admin", ...phaseRoles].map(async role => [role, await observeActor(rpc, role, head, seller)])),
   ]);
   const players = Object.fromEntries(actors);
   need(equalHex(active.configHash, policyHash) && active.activationEpoch === 1n && equalHex(administrator, deploy.admin),
     "Política ou administrador divergente.");
   const timestamp = rpcNumber(head.timestamp);
-  const groups = phaseRoles.map(role => players[role].wallet.groupId.toLowerCase());
+  const sellerWallet = players.seller.wallet;
+  need(equalHex(sellerWallet.groupId, sellerGroup) || (migrating && equalHex(sellerWallet.groupId, zeroHash) &&
+    sellerWallet.epoch === 0n), "Seller precisa do grupo B fixado ou estar sem vínculo durante a migração.");
+  const groups = [sellerGroup, ...["buyer", "treasury"].map(role => players[role].wallet.groupId.toLowerCase())];
   const jurisdictions = { seller: 2, buyer: 1, treasury: 1 };
   need(new Set(groups).size === 3 && phaseRoles.every(role => {
     const { wallet, group } = players[role];
-    return wallet.epoch > 0n && group.approved && group.jurisdiction === jurisdictions[role] && (restoring || group.validUntil > timestamp);
+    return (wallet.epoch > 0n || (role === "seller" && migrating)) && group.approved &&
+      group.jurisdiction === jurisdictions[role] && (restoring || group.validUntil > timestamp);
   }), "Atores precisam de grupos disjuntos e vigentes.");
   await canonical(rpc, head);
   await chain(rpc);
@@ -136,29 +153,85 @@ export async function observe(rpc, { restoring = false } = {}) {
       gasUsed: rpcNumber(receipt.gasUsed) }, controls, active, players };
 }
 
+export async function observeRestoration(rpc) {
+  await chain(rpc);
+  const [head, pending] = await Promise.all([blockAt(rpc, "latest"), blockAt(rpc, "pending")]);
+  for (const target of ["eligibility", "market"]) {
+    const code = await rpc("eth_getCode", [deploy[target], atHash(head)]);
+    need(keccak256(code) === codeHashes[target], `Runtime ${target} diverge na restauração.`);
+  }
+  const [admin, wallet, controller] = await Promise.all([
+    observeActor(rpc, "admin", head), call(rpc, "eligibility", "walletState", [deploy.treasury], head),
+    call(rpc, "eligibility", "administrator", [], head),
+  ]);
+  need(equalHex(controller, deploy.admin), "Administrador do Registry diverge na restauração.");
+  await canonical(rpc, head);
+  return { head, players: { admin, treasury: { wallet } }, baseFee: rpcNumber(head.baseFeePerGas),
+    pendingBaseFee: rpcNumber(pending.baseFeePerGas) };
+}
+
+function planner(observed) {
+  const { players } = observed;
+  const seller = newSeller(players.seller.address);
+  const steps = [];
+  const nextNonces = Object.fromEntries(Object.entries(players).map(([role, actor]) => [role, actor.sequence[0]]));
+  need(Object.values(players).every(actor => actor.sequence.every(value => value === actor.sequence[0])), "Há nonce pendente ou cabeça divergente.");
+  const add = (id, role, target, functionName, args, gas, { value = 0n, awaiting = [] } = {}) => {
+    const to = target === "seller" ? seller : deploy[target];
+    const data = awaiting.length ? null : encodeStep({ functionName, to, args });
+    steps.push({ id, role, to, from: players[role].address, chainId: deploy.chainId, nonce: nextNonces[role]++,
+      type: "eip1559", value, data, functionName, args, gas, maxFeePerGas: fee, maxPriorityFeePerGas: tip,
+      worstWei: value + gas * fee, dependsOn: steps.length ? [steps.at(-1).id] : [], awaiting });
+  };
+  return { seller, steps, add };
+}
+
+function budget(observed, steps) {
+  const prepareCostWei = steps.filter(step => step.role === "admin").reduce((sum, step) => sum + step.worstWei, 0n);
+  return { prepareCostWei, gasCostWei: steps.reduce((sum, step) => sum + step.gas * fee, 0n),
+    adminBudgetAvailable: observed.players.admin.nativeWei >= prepareCostWei,
+    feesUsable: [observed.baseFee, observed.pendingBaseFee].every(base => base + tip <= fee) };
+}
+
+export function requireSeedPosition(players, timestamp) {
+  need(players.buyer.eur >= seedAtoms + lot && players.seller.eur === 0n &&
+    players.seller.eurGroup + seedAtoms + lot <= capAtoms && players.buyer.eurBaseAt + 604800n <= timestamp &&
+    players.seller.eurBaseAt + 604800n <= timestamp && !players.seller.wallet.suspended && !players.buyer.wallet.suspended,
+  "Seed de 60 EURf e reserva de 30 EURf para I10 não cabem em saldo, cap ou carência.");
+}
+
+export function buildMigration(observed) {
+  const { players, timestamp } = observed;
+  const { seller, steps, add } = planner(observed);
+  need(equalHex(players.seller.wallet.groupId, zeroHash) && players.seller.wallet.epoch === 0n &&
+    players.seller.sequence.every(value => value === 0n) && players.seller.nativeWei === 0n && players.seller.usd === 0n &&
+    players.seller.eurAllowance === 0n && players.seller.usdAllowance === 0n, "Seller não está no estado inicial de EOA novo.");
+  requireSeedPosition(players, timestamp);
+  add("link-seller", "admin", "eligibility", "linkWallet", [seller, sellerGroup], migrationCaps.link);
+  const buyerMinimum = i10Reserve + migrationCaps.seed * fee;
+  const buyerTopUp = buyerMinimum > players.buyer.nativeWei ? buyerMinimum - players.buyer.nativeWei : 0n;
+  if (buyerTopUp) add("top-up-buyer-seed", "admin", "buyer", null, [], migrationCaps.funding, { value: buyerTopUp });
+  add("seed-seller", "buyer", "eur", "transfer", [seller, seedAtoms], migrationCaps.seed);
+  return { schemaVersion: "2", phase: "migration", status: "REVIEW_ONLY", anchor: observed.head, seller,
+    policy: observed.active, buyerTopUp, i10Reserve, ...budget(observed, steps), steps };
+}
+
 export function buildPlan(observed) {
   const { players, controls, active, timestamp } = observed;
   const expiresAt = min(timestamp + 86400n, [controls.economicWindowEnd, ...phaseRoles.map(role =>
     players[role].group.validUntil)].reduce(min));
   need(expiresAt > timestamp && timestamp >= controls.cycleStartsAt, "Janela econômica imprópria para o ensaio.");
-  need(phaseRoles.every(role => !players[role].wallet.suspended) && players.seller.eur >= 2n * lot &&
+  need(observed.migration?.length === 2 && equalHex(players.seller.wallet.groupId, sellerGroup) &&
+    phaseRoles.every(role => !players[role].wallet.suspended) && players.seller.eur === seedAtoms && players.buyer.eur >= lot &&
     players.buyer.usd >= 2n * gross && players.seller.eurAllowance === 0n && players.buyer.usdAllowance === 0n,
   "Seed da rodada exige atores ativos, posições suficientes e allowances iniciais zero.");
   need(players.seller.eurBaseAt + 604800n <= timestamp && players.buyer.usdBaseAt + 604800n <= timestamp,
     "Carência de uma perna ainda não maturou.");
   need(players.seller.usdGroup + net <= 250000000n && players.treasury.usdGroup + treasuryFee <= 250000000n &&
-    players.buyer.eurGroup + lot <= 250000000n, "Cap agregado insuficiente para a rodada positiva.");
+    players.buyer.eurGroup + lot <= 250000000n && players.seller.eurGroup + lot <= capAtoms,
+  "Cap agregado insuficiente para a rodada positiva ou I10.");
 
-  const steps = [];
-  const nextNonces = Object.fromEntries(Object.entries(players).map(([role, actor]) => [role, actor.sequence[0]]));
-  need(Object.values(players).every(actor => actor.sequence.every(value => value === actor.sequence[0])), "Há nonce pendente ou cabeça divergente.");
-  const add = (id, role, target, functionName, args, gas, { value = 0n, awaiting = [] } = {}) => {
-    const to = deploy[target];
-    const data = awaiting.length ? null : encodeStep({ functionName, to, args });
-    steps.push({ id, role, to: deploy[target], from: deploy[role], chainId: deploy.chainId, nonce: nextNonces[role]++,
-      type: "eip1559", value, data, functionName, args, gas, maxFeePerGas: fee, maxPriorityFeePerGas: tip,
-      worstWei: value + gas * fee, dependsOn: steps.length ? [steps.at(-1).id] : [], awaiting });
-  };
+  const { seller, steps, add } = planner(observed);
   const costs = { offer: 2084358n, proposal: 3057429n, approve: 170378n, accept: 933867n,
     suspend: 100000n, revert: 521114n, funding: 259239n };
   const sellerCap = fee * (2n * (costs.offer + costs.approve) + costs.accept + costs.revert);
@@ -179,16 +252,14 @@ export function buildPlan(observed) {
       round === "positive" ? costs.accept : costs.revert, { awaiting: [`${round}-offer:offerId`, `${round}-proposal:proposalId/termsHash`] });
   }
   add("restore-treasury", "admin", "eligibility", "setWalletSuspended", [deploy.treasury, false], costs.suspend);
-  const prepareCostWei = steps.filter(step => step.role === "admin").reduce((sum, step) => sum + step.worstWei, 0n);
-  return { status: "REVIEW_ONLY", anchor: observed.head, expiresAt, policy: active, lot, rate, gross, net, treasuryFee,
-    sellerCap, buyerCap, i10Reserve, actorFunding, prepareCostWei,
-    gasCostWei: steps.reduce((sum, step) => sum + step.gas * fee, 0n),
-    adminBudgetAvailable: players.admin.nativeWei >= prepareCostWei,
-    feesUsable: [observed.baseFee, observed.pendingBaseFee].every(base => base + tip <= fee), steps };
+  return { schemaVersion: "2", phase: "rehearsal", status: "REVIEW_ONLY", anchor: observed.head, seller,
+    migration: observed.migration, treasuryEpoch: players.treasury.wallet.epoch, expiresAt, policy: active, lot, rate, gross, net, treasuryFee,
+    sellerCap, buyerCap, i10Reserve, actorFunding, ...budget(observed, steps), steps };
 }
 
 export async function openingEstimates(rpc, plan) {
-  const steps = plan.steps.filter(step => step.id.startsWith("fund-") || /^positive-(?:seller-approve|buyer-approve|offer)$/.test(step.id));
+  const steps = plan.steps.filter(step => ["link-seller", "top-up-buyer-seed"].includes(step.id) ||
+    step.id.startsWith("fund-") || /^positive-(?:seller-approve|buyer-approve|offer)$/.test(step.id));
   const rows = [];
   for (const step of steps) {
     const tx = { from: step.from, to: step.to, data: step.data, value: toHex(step.value) };
