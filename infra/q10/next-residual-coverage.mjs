@@ -14,7 +14,54 @@ function walk(node, visit, owner, scope) {
   }
 }
 
-export function emittedFragments(ast, source, before = false) {
+function isRequireCall(node, name) {
+  return node?.type === "CallExpression" && !node.optional && node.arguments.length === 1 && node.callee.name === name;
+}
+
+function importFragments(ast, source, rootOwner, methods, before) {
+  const scopes = new Map();
+  walk(ast, (node, owner, scope) => {
+    if (methods.has(node)) return { id: node.key?.value ?? null, method: node.value, requireName: node.value.params[2]?.name };
+    if (node !== owner.method && node.params?.some((p) => p.name === owner.requireName)) return { ...owner, requireName: null };
+    if (!owner.requireName || !owner.id || node.type !== "VariableDeclarator" || node.id.type !== "Identifier") return;
+    if (!scopes.has(scope)) scopes.set(scope, []);
+    scopes.get(scope).push({ node, owner });
+  }, rootOwner);
+  const fragments = [];
+  const adjacent = (first, second) => first && second && /^[,;\s]*(?:\/\* import \*\/\s*)?(?:(?:var|let|const)\s+)?$/u
+    .test(source.slice(first.end, second.start));
+  for (const entries of scopes.values()) {
+    const bindings = new Map();
+    for (const { node } of entries) bindings.set(node.id.name, (bindings.get(node.id.name) ?? 0) + 1);
+    const imports = new Map();
+    for (const { node, owner } of entries) {
+      if (bindings.get(node.id.name) !== 1) continue;
+      const call = node.init;
+      const target = call?.arguments?.[0];
+      const origin = source.slice(Math.max(0, node.start - 50), node.start);
+      if (before && !/\/\* import \*\/\s*(?:var|let|const)\s*$/u.test(origin)) continue;
+      let kind;
+      let request;
+      if (isRequireCall(call, owner.requireName) && target.type === "Literal" && typeof target.value === "string") {
+        kind = "concatenatedImport";
+        request = target.value;
+        imports.set(node.id.name, { request, node });
+      } else if (call?.type === "CallExpression" && !call.optional && call.arguments.length === 1
+        && call.callee.type === "MemberExpression" && !call.callee.computed && !call.callee.optional
+        && call.callee.object.name === owner.requireName && call.callee.property.name === "n" && target.type === "Identifier"
+        && adjacent(imports.get(target.name)?.node, node)) {
+        kind = "defaultExportCompat";
+        request = imports.get(target.name).request;
+      }
+      if (kind) {
+        fragments.push({ kind, request, key: JSON.stringify([kind, owner.id, request]), start: node.loc.start, end: node.loc.end });
+      }
+    }
+  }
+  return fragments;
+}
+
+export function emittedFragments(ast, source, before = false, includeImports = false) {
   const fragments = [];
   const bootstraps = [];
   const ident = String.raw`([$\w]+)`;
@@ -40,6 +87,7 @@ export function emittedFragments(ast, source, before = false) {
     fragments.push({ kind, key: JSON.stringify([kind, key]), start, end });
   }
   add("runtimeWrapper", "requireCache", bootstrap.loc.start, bootstrap.loc.end);
+  const rootOwner = { id: "entry", requireName };
   walk(ast, (node, owner) => {
     if (methods.has(node) && node.method && !node.computed && typeof node.key.value === "string" && factoryId.test(node.key.value)
       && node.value.params.every(({ type }) => type === "Identifier")) {
@@ -70,7 +118,8 @@ export function emittedFragments(ast, source, before = false) {
       }
     }
     return undefined;
-  }, { id: "entry", requireName });
+  }, rootOwner);
+  if (includeImports) fragments.push(...importFragments(ast, source, rootOwner, methods, before));
   return fragments;
 }
 

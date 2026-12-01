@@ -115,3 +115,24 @@ node infra/q10/inspect-next-factory-requires.mjs --residual "$installed_next" "$
 ```
 
 Esta execução offline usou as capturas e os pinos do run existente. O SHA-256 de `residual.json` é `06cfc5161171da73fe94989bca34613533a6f463680ec71744441e8ee8e1ab84`. Cada peça registra coordenadas e hash final. Peças vinculadas carregam também as coordenadas e hash da captura. Fixtures rejeitam alteração de wrapper e chaves, hash divergente e sobreposição na entrada ou no vínculo. O gate ainda exige atribuição integral e os avisos físicos no tar do candidato. Este relatório não é consumido pelo verificador físico e nenhuma regra de aceite foi alterada.
+
+## Imports concatenados, compatibilidade e enums da mesma captura
+
+O modo `--transforms` trabalha apenas nas peças ainda pendentes da partição anterior. Os imports exigem a marca de emissão `/* import */` no testemunho pré-minificação, o binding de `require` da tabela de factories, ID literal e par único por proprietário. A prova conserva o digest do módulo ou do seu mapa de entrada quando o conteúdo coincide nos mapas pré e pós-minificação. Requests externos precisam estar no inventário auditado. O wrapper de compatibilidade exige o binding de import imediatamente anterior e o mesmo blob de runtime no `sourcesContent` dos dois mapas. O digest desse blob é `f9ef4641e158384bec68a77c63d2d15ae99e033147046839124cb8b582d221c8`. O template EJS Rspack tem Git blob `899e2c7ae3f69d080cd639815fa13cd12a0f578e` e SHA-256 `baa9574b482135fb0e1d0bdd70eaa4a55adba40cfad060da2a1adfbedd049cf1`. [Emissor de imports e compatibilidade](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L740-L796) · [Template de compatibilidade](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_runtime/src/runtime_module/runtime/compat_get_default_export.ejs)
+
+Para enums, o verificador exige o caminho e os bytes idênticos da declaração TypeScript na tag e nos dois `sourcesContent`. Depois compara nome, valor e ordem dos membros literais com o inicializador no JavaScript pré-minificação e com as atribuições da saída. A prova numérica exige o receiver correto nos dois lados da atribuição reversa. Os hashes da fonte e das duas fatias identificam cada vínculo. A posição de pontos vizinhos do mapa não concede cobertura.
+
+| Bundle | Imports | Compatibilidade | Enums | Sem prova integral |
+|---|---:|---:|---:|---:|
+| App Page estável | 633 | 16 | 1.624 | 14.625 |
+| App Route | 55 | 8 | 642 | 4.526 |
+| App Page experimental | 633 | 16 | 1.624 | 14.715 |
+| Pages | 25 | 8 | 249 | 3.300 |
+
+O delta vincula 5.533 colunas da captura `46675798138`. Restam 37.166, das quais 7.750 são próximas de fontes mapeadas e 29.416 ficam na classe minificador ou desconhecido. Um ensaio de desambiguação de imports repetidos pelos vizinhos imediatos não acrescentou vínculos. Para cobrir o restante, é preciso um vínculo de chunk e escopo do módulo concatenado por chamada, ou um mapa intermediário de SWC que preserve posições no JS pré-minificação antes da composição com o mapa de origem. Ele deve ser acompanhado de saída final idêntica aos oito pinos. Continuam pendentes o fechamento integral e o vínculo de avisos físicos por SHA no tar. O lote de pré-release `5c7ca33` manteve `eligible=false` por um `unknown-component`. [Pré-release 46678216904](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46678216904)
+
+```sh
+node infra/q10/inspect-next-factory-requires.mjs --transforms "$installed_next" "$artifact/compare" "$tag/packages/next" "$artifact/output" > transforms.json
+```
+
+O modo também usa TypeScript 5.9.3 do lockfile para ler declarações. O SHA-256 de `transforms.json` é `0288a042da190281decb34cee7ada8fa44aa6dc161f344358aa12f084ce2debb`. Os negativos cobrem incompatibilidade de binding, reatribuição antes do wrapper, falta de marca de emissão, valor de enum adulterado, troca de receiver, divergência das fontes e sobreposição de intervalos. O replay é leitura dos artefatos, sem nova compilação.

@@ -1,25 +1,29 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { generatedRanges } from "./next-generated-ranges.mjs";
 import { correlateFactoryRequires, factoryRequires } from "./next-factory-requires.mjs";
 import { assertPublished, hash } from "./next-server-preminify.mjs";
 import { emittedFragments, partitionResiduals } from "./next-residual-coverage.mjs";
+import { enumFragments, originalEnums } from "./next-enum-evidence.mjs";
 import { replayJobs, upstreamCommit } from "./replay-next-server.mjs";
 import inventory from "./next-server-map-inventory.json" with { type: "json" };
 
 const args = process.argv.slice(2);
-const residual = args[0] === "--residual";
+const transforms = args[0] === "--transforms";
+const residual = transforms || args[0] === "--residual";
 const [next, published, tag, capture, ...extra] = residual ? args.slice(1) : args;
 assert.ok(next && published && tag && !extra.length,
-  "Usage: [--residual] <installed Next> <published JS/maps> <tag packages/next> [replay output profiles]");
+  "Usage: [--residual|--transforms] <installed Next> <published JS/maps> <tag packages/next> [replay output profiles]");
 assert.ok(!residual || capture, "Residual classification requires pre-minification evidence");
 const tooling = createRequire(join(resolve(next), "package.json"));
 const { parse, version } = tooling("acorn");
 assert.equal(version, inventory.tooling.acorn);
 assert.equal(tooling("@jridgewell/sourcemap-codec/package.json").version, inventory.tooling.codec);
 const { decode } = tooling("@jridgewell/sourcemap-codec");
+const ts = transforms && tooling("typescript");
+if (ts) assert.equal(ts.version, "5.9.3");
 const constants = readFileSync(join(tag, "src/server/lib/trace/constants.ts"), "utf8");
 const tree = (code) => parse(code, { ecmaVersion: "latest", locations: true });
 const bundles = {};
@@ -34,6 +38,49 @@ function matchedSourceHints(final, captured, mappings) {
     const index = preceding?.[1];
     return index !== undefined && following?.[1] === index && sources.has(index);
   };
+}
+
+const compatDigest = "f9ef4641e158384bec68a77c63d2d15ae99e033147046839124cb8b582d221c8";
+function transformFragments(code, ast, map, before, capturedAst, capturedMap, external) {
+  const compatRuntime = (value) => value.sources.some((name, i) => name.endsWith("webpack/runtime/compat_get_default_export")
+    && hash(value.sourcesContent[i]) === compatDigest);
+  const compat = compatRuntime(map) && compatRuntime(capturedMap);
+  const beforeContents = new Set(capturedMap.sourcesContent);
+  const shared = new Set(map.sourcesContent.filter((content) => beforeContents.has(content)));
+  const witnessed = new Map();
+  function approves(fragment) {
+    if (fragment.kind !== "concatenatedImport" && fragment.kind !== "defaultExportCompat") return false;
+    if (fragment.kind === "defaultExportCompat" && !compat) return false;
+    if (!witnessed.has(fragment.request)) {
+      const path = fragment.request;
+      const safe = /^\.\/dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.m?js$/u.test(path);
+      const file = safe && join(next, path);
+      let source = null;
+      if (external.has(path)) source = { external: path };
+      if (file && existsSync(file)) {
+        if (shared.has(readFileSync(file, "utf8"))) source = { module: path, sha256: hash(readFileSync(file)) };
+        const input = file + ".map";
+        if (!source && existsSync(input)) {
+          const own = JSON.parse(readFileSync(input, "utf8"));
+          const contents = own.sourcesContent ?? [];
+          if (contents.length > 0 && contents.every((content) => typeof content === "string" && shared.has(content))) {
+            source = { module: path, mapSha256: hash(readFileSync(input)), sources: contents.map((content) => hash(content)) };
+          }
+        }
+      }
+      witnessed.set(path, source);
+    }
+    return witnessed.get(fragment.request) !== null;
+  }
+  const fromTag = (path) => {
+    const file = join(tag, path);
+    return existsSync(file) ? readFileSync(file, "utf8") : null;
+  };
+  const enums = originalEnums(ts, map, capturedMap, fromTag);
+  const final = emittedFragments(ast, code, false, true).filter(approves);
+  const input = emittedFragments(capturedAst, before, true, true).filter(approves);
+  return { final: [...final, ...enumFragments(ast, enums, false)], input: [...input, ...enumFragments(capturedAst, enums, true)],
+    witnessed: Object.fromEntries([...witnessed].filter(([, row]) => row !== null)) };
 }
 
 for (const [profile, spec] of Object.entries(replayJobs)) {
@@ -82,8 +129,15 @@ for (const [profile, spec] of Object.entries(replayJobs)) {
       pendingAfterLink: capture ? pending - columns : pending,
       ranges: capture ? linked : linked.map(({ owner, target, interval, final }) => ({ owner, target, interval, final })) };
     if (residual) {
-      const pieces = partitionResiduals(code, unresolved, linked, emittedFragments(ast, code), before,
+      let pieces = partitionResiduals(code, unresolved, linked, emittedFragments(ast, code), before,
         emittedFragments(capturedAst, before, true), matchedSourceHints(finalMap, capturedMap, mappings));
+      if (transforms) {
+        const evidence = transformFragments(code, ast, finalMap, before, capturedAst, capturedMap, external);
+        const rest = partitionResiduals(code, pieces.filter((piece) => piece.unresolved).map(({ span }) => span), [], evidence.final, before,
+          evidence.input, matchedSourceHints(finalMap, capturedMap, mappings));
+        pieces = [...pieces.filter((piece) => !piece.unresolved), ...rest].sort((a, b) => a.span[0] - b.span[0] || a.span[1] - b.span[1]);
+        bundles[name].transformSources = evidence.witnessed;
+      }
       const coverage = {};
       for (const { category, span: [, from, to] } of pieces) coverage[category] = (coverage[category] ?? 0) + to - from;
       assert.equal(Object.values(coverage).reduce((sum, count) => sum + count, 0), pending);
@@ -92,4 +146,4 @@ for (const [profile, spec] of Object.entries(replayJobs)) {
     }
   }
 }
-console.log(JSON.stringify({ mode: residual ? "residual-classified" : capture ? "pre-minification-linked" : "candidates-only", bundles }, null, 2));
+console.log(JSON.stringify({ mode: transforms ? "transforms-classified" : residual ? "residual-classified" : capture ? "pre-minification-linked" : "candidates-only", bundles }, null, 2));
