@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -146,22 +146,31 @@ async function restartReconciliation(environment: Record<string, string>, volume
   });
 }
 
-async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
-  const portProbe = createServer();
-  const port = await bind(portProbe);
-  await close(portProbe);
+function localHostPreload(volumeRoot: string, upstream: string, operator = false) {
   const preload = Buffer.from(`
     import { createG1Host } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/session/g1-host.ts"))};
     import { createMarketHost } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/market/market-host.ts"))};
     import { http } from ${JSON.stringify(import.meta.resolve("viem"))};
+    ${operator ? `import { Server } from 'node:net';
+    Server.prototype.listen = () => { process.exit(98); };` : ""}
     const dependencies = {
       volumeRoot: ${JSON.stringify(volumeRoot)},
       transport: http(${JSON.stringify(upstream)}, { retryCount: 0, timeout: 5000 })
     };
     globalThis.lapllaceG1Host = createG1Host(process.env, dependencies);
     globalThis.lapllaceG2Host = createMarketHost(process.env, dependencies);
+    ${operator ? `process.on('exit', () => {
+      if (globalThis.lapllaceG1Scheduler) process.exitCode = 99;
+    });` : ""}
   `).toString("base64");
-  const child = spawn(process.execPath, ["--import", "data:text/javascript;base64," + preload,
+  return "data:text/javascript;base64," + preload;
+}
+
+async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
+  const portProbe = createServer();
+  const port = await bind(portProbe);
+  await close(portProbe);
+  const child = spawn(process.execPath, ["--import", localHostPreload(volumeRoot, upstream),
     "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
     env: { ...process.env, LAPLACE_G2_MODE: "offline", ...environment, NEXT_TELEMETRY_DISABLED: "1" },
@@ -180,29 +189,93 @@ async function startProductionNext(t: TestContext, environment: Record<string, s
   throw new Error("Production Next unavailable");
 }
 
+function restrictOperatorDirectory(path: string) {
+  if (process.platform !== "win32") return;
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $path = $env:LAPLACE_SYNTHETIC_DIRECTORY
+    $acl = [System.IO.Directory]::GetAccessControl($path)
+    $acl.SetAccessRuleProtection($true, $false)
+    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl',
+      [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit',
+      [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow)
+    $acl.SetAccessRule($rule)
+    [System.IO.Directory]::SetAccessControl($path, $acl)
+  `;
+  const powershell = join(process.env.SystemRoot!, "System32/WindowsPowerShell/v1.0/powershell.exe");
+  const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+    { env: { ...process.env, LAPLACE_SYNTHETIC_DIRECTORY: path }, windowsHide: true });
+  assert.equal(result.status, 0, "Could not set fixture ACL: " + String(result.stderr));
+}
+
+async function standaloneOperator(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
+  const app = new URL("../../apps/web/.next/standalone/apps/web/", import.meta.url);
+  await t.test("standalone carries the instrumented Node export", () => {
+    assert.ok(existsSync(new URL(".next/server/instrumentation.js", app)));
+    assert.ok(existsSync(new URL("server.js", app)));
+  });
+  const entry = new URL("run-market-admission.mjs", app);
+  copyFileSync(new URL("../../scripts/run-market-admission.mjs", import.meta.url), entry);
+  t.after(() => rmSync(entry, { force: true }));
+  return async (args: string[], patch: Record<string, string> = {}, useFixture = true) => {
+    const params = useFixture ? ["--import", localHostPreload(volumeRoot, upstream, true)] : [];
+    const child = spawn(process.execPath, [...params, "run-market-admission.mjs", ...args], {
+      cwd: app, env: { ...process.env, ...environment, LAPLACE_G1_MODE: "real", ...patch }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
+      timeout: 20_000,
+    });
+    let stdout = "";
+    child.stdout.setEncoding("utf8").on("data", (data: string) => { stdout += data; });
+    const code = await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    // Assertion messages never include raw stdout, even if the CLI regresses.
+    const match = /^(ready|issued|invalid-command|invalid-destination|unavailable|incomplete|operator-entry-unavailable)\r?\n$/.exec(stdout);
+    assert.ok(match, "Operator output must be one fixed status line");
+    assert.equal(code, match[1] === "ready" || match[1] === "issued" ? 0 : 1);
+    return match[1];
+  };
+}
+
 async function proveAdmissionDriver(t: TestContext, base: string, market: {
   environment: Record<string, string>; dependencies: Parameters<typeof createMarketHost>[1];
   clock: bigint; policyRef: { configHash: Hex; activationEpoch: string };
-}, databasePath: string, file: (name: string) => string) {
-  const outputParent = file("operator");
-  mkdirSync(outputParent, { mode: 0o700 });
+}, databasePath: string, file: (name: string) => string, volumeRoot: string, upstream: string) {
+  const standalone = process.env.LAPLACE_TEST_I20_STANDALONE === "1";
+  const outputParent = mkdtempSync(join(process.env.LAPLACE_TEST_I20_OPERATOR_ROOT ?? tmpdir(), "lapllace-i20-operator-"));
+  t.after(() => rmSync(outputParent, { recursive: true, force: true }));
+  if (standalone) restrictOperatorDirectory(outputParent);
   const output = (name: string) => join(outputParent, name);
   const host = (patch: Record<string, string> = {}) => createMarketHost({ ...market.environment, ...patch }, market.dependencies);
-  const withoutProfile = host({ LAPLACE_G2_REHEARSAL_PATH: "", LAPLACE_G2_REHEARSAL_SHA256: "" });
-  assert.equal(await runMarketAdmission(["--issue", output("absent")], withoutProfile), "unavailable");
-  assert.equal(await runMarketAdmission(["--issue", output("tampered")], host({ LAPLACE_G2_REHEARSAL_SHA256: "0".repeat(64) })), "unavailable");
+  const operator = standalone ? await standaloneOperator(t, market.environment, volumeRoot, upstream) :
+    (args: string[], patch?: Record<string, string>) => runMarketAdmission(args, host(patch));
+  const absent = { LAPLACE_G2_REHEARSAL_PATH: "", LAPLACE_G2_REHEARSAL_SHA256: "" };
+  assert.equal(await operator(["--issue", output("absent")], absent, false), "unavailable");
+  assert.equal(await operator(["--issue", output("tampered")], { LAPLACE_G2_REHEARSAL_SHA256: "0".repeat(64) }), "unavailable");
   assert.ok(!existsSync(output("absent")) && !existsSync(output("tampered")));
-  const issue = host();
-  assert.equal(await runMarketAdmission(["--check", output("pair")], issue), "ready");
+  if (standalone) {
+    const shared = file("shared-output");
+    mkdirSync(shared, { mode: 0o755 });
+    assert.equal(await operator(["--issue", join(shared, "refused")]), "invalid-destination");
+    assert.equal(await operator(["--issue", output("offline")], { LAPLACE_G2_MODE: "offline" }), "unavailable");
+    assert.equal((await fetch(base + "market-admission", { method: "POST" })).status, 404);
+  }
+  assert.equal(await operator(["--check", output("pair")]), "ready");
   assert.equal(existsSync(output("pair")), false);
-  using db = openDatabase(databasePath);
-  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 0);
-  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 0);
+  {
+    using db = openDatabase(databasePath);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 0);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 0);
+  }
   const pairs = [output("pair"), output("race")];
-  const outcomes = await Promise.all(pairs.map((path) => runMarketAdmission(["--issue", path], host())));
-  assert.equal(outcomes.filter((status) => status === "issued").length, 1);
+  const outcomes = standalone ? [await operator(["--issue", pairs[0]]), await operator(["--issue", pairs[1]])] :
+    await Promise.all(pairs.map((path) => operator(["--issue", path])));
+  assert.equal(outcomes.filter((status) => status === "issued").length, 1, outcomes.join(", "));
   const published = pairs.filter((path) => existsSync(join(path, "READY")));
   assert.equal(published.length, 1);
+  using db = openDatabase(databasePath);
+  db.exec("PRAGMA busy_timeout = 5000");
   const lease = db.prepare("SELECT expires_at FROM local_market_instances").get();
   assert.ok(typeof lease?.expires_at === "number" && lease.expires_at > Date.now() && lease.expires_at - Date.now() <= 300_000);
   const browser = await chromium.launch();
@@ -241,7 +314,7 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
   assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actions").get()?.count, 0);
   db.exec("UPDATE local_market_instances SET expires_at = 0");
   for (const page of [sellerPage, buyerPage]) assert.equal((await page.reload())?.status(), 401);
-  assert.equal(await runMarketAdmission(["--issue", output("restart")], host()), "unavailable");
+  assert.equal(await operator(["--issue", output("restart")]), "unavailable");
   assert.equal(existsSync(output("restart")), false);
   assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 2);
   t.diagnostic("I20 operator driver: two private Playwright states, two isolated browser contexts, no action reservations or submissions");
@@ -593,7 +666,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream) : await listen(t, host);
   if (driverMode) {
     assert.ok(market);
-    await proveAdmissionDriver(t, base, market, databasePath, file);
+    await proveAdmissionDriver(t, base, market, databasePath, file, volumeRoot, upstream);
     assert.equal(marketSubmissions + submissions, 0);
     return;
   }
