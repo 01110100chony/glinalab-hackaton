@@ -24,9 +24,21 @@ O envelope da rodada fixa o seller e os dois recibos, incluindo hash, bloco, non
 
 ## Rodada, tetos e operação por recibo
 
-O funding do seller vem depois da custódia, vínculo e seed e reserva **596.445.395.431.248 wei**. O buyer fica com no mínimo **269.888.695.666.032 wei** após o seed no teto. Para completar a reserva de uso e I10, o top-up projetado é de até **534.249.509.027.264 wei**. Recalcule com o recibo real. O débito administrativo máximo projetado da rodada é **1.202.542.715.954.160 wei**, incluindo os valores transferidos, gastos de funding, suspensão e restauração. A migração de dois passos tem teto autorizado de **57.571.609.211.456 wei** somando os atores. Os nonces projetados para a rodada sem top-up da migração são admin 27–30, seller 0–5 e buyer 1–4. Use o arquivo v2 pós-seed para os nonces, limites e argumentos finais.
+O envelope pós-seed revisado reserva **598.309.095.729.440 wei** para o seller e **528.832.006.426.880 wei** de top-up do buyer. O débito administrativo máximo da rodada é **1.198.988.913.651.968 wei**, incluindo créditos, taxas dos fundings, suspensão e restauração. Os nonces projetados são admin 27–30, seller 0–5 e buyer 1–4. Use o envelope e digest vigentes. [Envelope pós-seed revisado](../../docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#envelope-pós-seed-revisado)
 
-Tetos de referência por operação herdados da rodada simulada: funding 259.239; oferta 2.084.358; proposta 3.057.429; approval 170.378; aceite positivo 933.867; suspensão e restauração 100.000 cada; aceite negativo 521.114. Os approvals são exatos, 30.000.000 átomos EURf e 32.340.000 átomos USDf. IDs e `termsHash` vêm dos eventos e getters canônicos. Reestime com o novo seller e o estado de cada passo. O resultado legado de simulação da rodada antecede a troca de seller.
+Tetos em gas no envelope revisado: funding 259.239, oferta 2.084.358, proposta 3.057.429, approval 170.378, aceite positivo 952.504, suspensão e restauração 100.000 cada, aceite negativo 521.114. Os approvals são exatos, 30.000.000 átomos EURf e 32.340.000 átomos USDf. IDs e `termsHash` vêm dos eventos e getters canônicos. Repita o preflight no estado de cada passo.
+
+### Conferência após funding
+
+Use os hashes da ordem original e o mesmo plano v2 aprovado. A marca `-` representa ausência de hash e mantém o lote bloqueado. O comando verifica os dois recibos contra os envelopes e a ordem canônica, prova o crédito no bloco do recibo e confere saldos de reserva e nonces dos dois atores. Configure um RPC de arquivo autorizado se a leitura histórica por hash exigir.
+
+```powershell
+node infra/s02/market-i20-readiness.mjs $roundFile $roundDigest $fundSellerHash $fundBuyerHash
+```
+
+Uma saída `FUNDING_RECONCILED_REVIEW_ONLY` abre a revisão do operador existente. Use o diário original dos fundings. Mantenha o lease I10 drenado com os intentos reconciliados. Após autorização positiva específica, siga `positive-offer` → `positive-proposal` → `positive-seller-approve` → `positive-buyer-approve` → `positive-accept`, cada qual após o hash e os efeitos canônicos anteriores. A proposta codifica o ID de `OfferCreated`. O aceite codifica os dois IDs e `termsHash` do recibo e da leitura da proposta. O teto positivo é **320.724.051.315.840 wei** para o seller e **322.780.751.644.912 wei** para o buyer. Preserve a reserva I10.
+
+O planejamento negativo prepara uma segunda oferta, proposta e approvals exatos antes da suspensão. O aceite negativo reserva **52.111.408.337.824 wei** do seller. Suspensão e restauração reservam **10.000.001.600.000 wei** cada do administrador, em fases separadas do aceite. A contingência usa o hash da suspensão e o hash do aceite se existir. Acione somente com o fence e a autorização descritos abaixo. A conferência de funding produz evidência de leitura e não habilita envio, runtime, suspensão ou restauração.
 
 Use o mesmo diretório persistente privado por toda a operação. A1 confere o digest dos bytes e a autorização explícita da fase antes de preview, assinatura e envio. O operador usa Sepolia, EIP-1559, valor e destinatário congelados e exclusão pelo remetente/nonce.
 

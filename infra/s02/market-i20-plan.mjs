@@ -232,7 +232,7 @@ export function buildPlan(observed) {
   "Cap agregado insuficiente para a rodada positiva ou I10.");
 
   const { seller, steps, add } = planner(observed);
-  const costs = { offer: 2084358n, proposal: 3057429n, approve: 170378n, accept: 933867n,
+  const costs = { offer: 2084358n, proposal: 3057429n, approve: 170378n, accept: 952504n,
     suspend: 100000n, revert: 521114n, funding: 259239n };
   const sellerCap = fee * (2n * (costs.offer + costs.approve) + costs.accept + costs.revert);
   const buyerCap = fee * (2n * (costs.proposal + costs.approve)) + i10Reserve;
