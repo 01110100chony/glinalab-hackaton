@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
 import { buildMigration, buildPlan, deploy, i10Reserve, migrationCaps, sellerGroup } from "./market-i20-plan.mjs";
-import { checkReceipt, decodeReviewed, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
+import { checkReceipt, decodeReviewed, operate, renewRound, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
 import { checkRoundReadiness, summarizeRound } from "./market-i20-readiness.mjs";
 
 const hash = n => toHex(n, { size: 32 });
@@ -126,6 +129,142 @@ test("checks the two ordered funding receipts and rejects absent or stale fundin
   assert.deepEqual(expired.blockers, ["buyer:INSUFFICIENT_NATIVE_RESERVE", "buyer:NONCE_CHANGED", "FEE_CAP", "EXPIRED"]);
   head = headers.get(hex(102));
   assert.equal((await checkRoundReadiness(rpc, plan, hashes)).funding[1].status, "UNCONFIRMED");
+});
+
+async function renewalFixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), "i20-renew-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const before = makeState();
+  for (const role of ["seller", "buyer", "treasury"]) before.players[role].group.validUntil = ts + 200000n;
+  const original = buildPlan(before);
+  const bytes = json({ state: before, plan: original });
+  const digest = keccak256(bytes);
+  const after = structuredClone(before);
+  after.head = { number: "0x68", hash: hash(104) };
+  after.timestamp = original.expiresAt;
+  const blocks = new Map(Array.from({ length: 5 }, (_, i) => [hex(100 + i), {
+    number: hex(100 + i), hash: hash(100 + i), parentHash: hash(99 + i), baseFeePerGas: "0x8", timestamp: hex(after.timestamp),
+  }]));
+  const feePaid = 21000n * 100000008n;
+  const transactions = new Map();
+  const historicalBalances = new Map();
+  const paths = [];
+  for (const [i, row] of JSON.parse(json(original)).steps.slice(0, 2).entries()) {
+    const step = resolveStep(row, new Map());
+    const tx = { ...rpcEnvelope(step), input: step.data, hash: hash(201 + i), chainId: hex(deploy.chainId),
+      blockNumber: hex(101 + i), blockHash: hash(101 + i), transactionIndex: "0x0" };
+    const receipt = { transactionHash: tx.hash, blockHash: tx.blockHash, blockNumber: tx.blockNumber, transactionIndex: tx.transactionIndex,
+      from: tx.from, to: tx.to, type: "0x2", status: "0x1", logs: [], gasUsed: "0x5208", effectiveGasPrice: hex(100000008) };
+    transactions.set(tx.hash, { tx, receipt });
+    const role = ["seller", "buyer"][i];
+    historicalBalances.set(`${step.to}:${hash(100 + i)}`, before.players[role].nativeWei);
+    after.players[role].nativeWei += BigInt(step.value);
+    historicalBalances.set(`${step.to}:${hash(101 + i)}`, after.players[role].nativeWei);
+    after.players.admin.nativeWei -= feePaid + BigInt(step.value);
+    const path = join(directory, `${step.from.toLowerCase()}-${step.nonce}.intent.json`);
+    const intent = { step: step.id, status: "UNKNOWN", digest, hash: tx.hash };
+    await writeFile(path, json(intent));
+    paths.push({ path, intent });
+  }
+  after.players.admin.sequence = after.players.admin.sequence.map(nonce => nonce + 2n);
+  const rpc = async (method, [a, b] = []) => {
+    switch (method) {
+      case "eth_chainId": return hex(deploy.chainId);
+      case "eth_getBlockByNumber": return blocks.get(a === "latest" ? after.head.number : a);
+      case "eth_getTransactionByHash": return transactions.get(a)?.tx;
+      case "eth_getTransactionReceipt": return transactions.get(a)?.receipt;
+      case "eth_getBalance": {
+        assert.equal(b.requireCanonical, true);
+        return hex(historicalBalances.get(`${a}:${b.blockHash}`));
+      }
+      case "eth_getTransactionCount": return hex(Object.values(after.players).find(actor => actor.address === a).sequence[0]);
+      case "eth_estimateGas": return "0x5208";
+      default: assert.fail(`Unexpected ${method}`);
+    }
+  };
+  const make = () => renewRound(rpc, directory, bytes, digest, {
+    observeState: async () => structuredClone(after), verifyMigration: async () => before.migration,
+  });
+  return { directory, bytes, digest, after, original, paths, transactions, blocks, rpc, make };
+}
+
+test("renews only an expired and pristine commercial window using the original funding journal", async t => {
+  const f = await renewalFixture(t);
+  const renewed = await f.make();
+  assert.ok(renewed.plan.expiresAt > f.original.expiresAt);
+  assert.equal(renewed.plan.renewal.originalDigest, f.digest);
+  assert.deepEqual(renewed.plan.renewal.funding.map(item => item.hash), [...f.transactions.keys()]);
+  assert.deepEqual(renewed.settledFunding.map(item => item.creditWei), [f.original.actorFunding.seller, f.original.actorFunding.buyer]);
+  assert.deepEqual(renewed.plan.actorFunding, { seller: 0n, buyer: 0n });
+  assert.equal(renewed.plan.prepareCostWei, 20000003200000n);
+  assert.equal(renewed.plan.steps.length, 12);
+  assert.equal(renewed.plan.steps[0].id, "positive-offer");
+  assert.equal(renewed.plan.steps[0].nonce, f.original.steps[2].nonce);
+  assert.deepEqual(renewed.plan.steps.filter(row => row.role === "admin").map(row => row.nonce), [28n, 29n]);
+  assert.ok(renewed.plan.steps.every(row => row.value === 0n && !row.id.startsWith("fund-")));
+
+  const raw = json(renewed);
+  const digest = keccak256(raw);
+  assert.notEqual(digest, f.digest);
+  const plan = decodeReviewed(raw, digest);
+  const args = { mode: "check", directory: f.directory, plan, digest, id: "positive-offer" };
+  await assert.rejects(operate(f.rpc, null, args), /arquivo original/);
+  await assert.rejects(operate(f.rpc, null, { ...args, originalBytes: f.bytes, id: "fund-buyer" }), /Etapa fora/);
+  assert.deepEqual(await operate(f.rpc, null, { ...args, originalBytes: f.bytes }), { status: "NO_INTENT" });
+  const forged = structuredClone(renewed);
+  forged.plan.renewal.funding[0].hash = hash(301);
+  const forgedBytes = json(forged);
+  const forgedDigest = keccak256(forgedBytes);
+  await assert.rejects(operate(f.rpc, null, { ...args, digest: forgedDigest, plan: decodeReviewed(forgedBytes, forgedDigest),
+    originalBytes: f.bytes }), /Fundings originais divergem/);
+  await assert.rejects(renewRound(f.rpc, f.directory, raw, digest), /sem encadear/);
+  renewed.plan.steps.unshift(f.original.steps[0]);
+  const tampered = json(renewed);
+  assert.throws(() => decodeReviewed(tampered, keccak256(tampered)), /Operações ou limites/);
+});
+
+test("renewal fails closed on missing buyer evidence, foreign journals, reorg and any start of trading", async t => {
+  const f = await renewalFixture(t);
+  const buyer = f.paths[1];
+  await rm(buyer.path);
+  await assert.rejects(f.make(), /intento original de fund-buyer/);
+  await writeFile(buyer.path, json({ ...buyer.intent, digest: hash(9) }));
+  await assert.rejects(f.make(), /Intento não corresponde/);
+  await writeFile(buyer.path, json(buyer.intent));
+  const buyerTx = f.transactions.get(buyer.intent.hash);
+  f.transactions.delete(buyer.intent.hash);
+  await assert.rejects(f.make(), /recibo canônico de fund-buyer/);
+  f.transactions.set(buyer.intent.hash, buyerTx);
+  const block = f.blocks.get("0x66");
+  block.hash = hash(309);
+  await assert.rejects(f.make(), /cadeia canônica/);
+  block.hash = hash(102);
+  buyerTx.tx.value = "0x0";
+  await assert.rejects(f.make(), /envelope diverge/);
+  buyerTx.tx.value = hex(f.original.actorFunding.buyer);
+
+  const seller = f.after.players.seller;
+  const marker = join(f.directory, `${seller.address.toLowerCase()}-${seller.sequence[0]}.intent.json`);
+  await writeFile(marker, "{}");
+  await assert.rejects(f.make(), /tentativa ou envelope/);
+  await rm(marker);
+  const signed = join(f.directory, "positive-offer.raw");
+  await writeFile(signed, "fixture marker");
+  await assert.rejects(f.make(), /tentativa ou envelope/);
+  await rm(signed);
+  seller.sequence[2]++;
+  await assert.rejects(f.make(), /Nonce canônico ou pendente/);
+  seller.sequence[2]--;
+  seller.usdAllowance = 1n;
+  await assert.rejects(f.make(), /allowances ou epochs/);
+  seller.usdAllowance = 0n;
+  seller.nativeWei--;
+  await assert.rejects(f.make(), /Posições/);
+  seller.nativeWei++;
+  f.after.timestamp--;
+  await assert.rejects(f.make(), /janela original ainda/);
+  f.after.timestamp = f.after.controls.economicWindowEnd;
+  await assert.rejects(f.make(), /Janela econômica/);
 });
 
 test("accepts only the isolated eligibility revert without logs on the same snapshot", () => {

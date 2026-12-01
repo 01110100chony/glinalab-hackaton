@@ -1,4 +1,4 @@
-import { open, readFile, realpath } from "node:fs/promises";
+import { lstat, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { keccak256, parseSignature, parseTransaction, recoverTransactionAddress, serializeTransaction, toFunctionSelector, toHex, zeroHash } from "viem";
 import { equalHex, httpRpc, rpcNumber } from "./g1-register-groups.mjs";
@@ -28,7 +28,7 @@ function normalizeArgs(args) {
     typeof item === "string" && /^\d+$/.test(item) ? BigInt(item) : item);
 }
 
-export function decodeReviewed(input, digest) {
+function readReviewed(input, digest) {
   need(hashPattern.test(digest) && equalHex(keccak256(input), digest), "Digest do plano difere da revisão.");
   const report = JSON.parse(Buffer.from(input).toString("utf8"));
   const { plan, state } = report;
@@ -36,6 +36,14 @@ export function decodeReviewed(input, digest) {
     plan.adminBudgetAvailable === true && plan.feesUsable === true &&
     Array.isArray(plan.steps) && new Set(plan.steps.map(step => step.id)).size === plan.steps.length,
   "Plano não disponível para revisão operacional.");
+  const { renewal } = plan;
+  if (Object.hasOwn(plan, "renewal")) {
+    need(plan.phase === "rehearsal" && hashPattern.test(renewal?.originalDigest) && Array.isArray(renewal.funding) &&
+      renewal.funding.length === 2 && renewal.funding.every((proof, i) =>
+        proof.id === ["fund-seller", "fund-buyer"][i] && hashPattern.test(proof.hash) && hashPattern.test(proof.blockHash) &&
+        rpcNumber(proof.blockNumber) > 0n) && !equalHex(renewal.funding[0].hash, renewal.funding[1].hash),
+    "Vínculo de renovação ou provas do funding inválidos.");
+  }
   const seller = newSeller(plan.seller);
   const actors = ["admin", "seller", "buyer", "treasury"].map(role => {
     const row = state?.players?.[role];
@@ -51,12 +59,17 @@ export function decodeReviewed(input, digest) {
     return [role, actor];
   });
   const build = plan.phase === "migration" ? buildMigration : buildPlan;
-  const recomputed = build({ ...state, players: Object.fromEntries(actors), timestamp: number(state, "timestamp"),
+  const observed = { ...state, players: Object.fromEntries(actors), timestamp: number(state, "timestamp"),
     baseFee: number(state, "baseFee"), pendingBaseFee: number(state, "pendingBaseFee"),
     controls: { cycleStartsAt: number(state.controls, "cycleStartsAt"), economicWindowEnd: number(state.controls, "economicWindowEnd") },
-    active: { configHash: state.active.configHash, activationEpoch: number(state.active, "activationEpoch") } });
+    active: { configHash: state.active.configHash, activationEpoch: number(state.active, "activationEpoch") } };
+  const recomputed = build(observed, renewal);
   need(json(plan) === json(recomputed), "Operações ou limites diferem da rodada I20 calculada.");
-  return plan;
+  return { plan, state: observed, digest };
+}
+
+export function decodeReviewed(input, digest) {
+  return readReviewed(input, digest).plan;
 }
 
 export function resolveStep(step, prior) {
@@ -359,6 +372,102 @@ async function journal(path, digest, id) {
   }
 }
 
+const intentAt = (dir, step) => join(dir, `${step.from.toLowerCase()}-${step.nonce}.intent.json`);
+
+function originalFunding(original, seller) {
+  const { plan } = original;
+  const [sell, buy] = plan.steps;
+  need(plan.phase === "rehearsal" && !plan.renewal && equalHex(plan.seller, seller) && sell?.id === "fund-seller" &&
+    buy?.id === "fund-buyer" && number(buy, "nonce") === number(sell, "nonce") + 1n,
+  "A renovação exige os dois fundings do envelope original, sem encadear renovações.");
+  return [sell, buy];
+}
+
+async function proveOriginalFunding(rpc, original, seller, dir, head) {
+  const steps = originalFunding(original, seller);
+  await canonical(rpc, original.plan.anchor);
+  const funding = [];
+  let precedingBlock = original.plan.anchor.number;
+  for (const row of steps) {
+    const intent = await journal(intentAt(dir, row), original.digest, row.id);
+    need(intent, `Renovação aguarda o intento original de ${row.id}.`);
+    const result = orderedReceipt(await checkReceipt(rpc, resolveStep(row, new Map()), intent.hash, head), precedingBlock);
+    need(result.status === "CONFIRMED", `Renovação aguarda o recibo canônico de ${row.id}.`);
+    funding.push({ id: row.id, hash: result.hash, blockNumber: result.blockNumber, blockHash: result.blockHash,
+      creditWei: number(row, "value"), costWei: result.costWei });
+    precedingBlock = result.blockNumber;
+  }
+  need(!equalHex(funding[0].hash, funding[1].hash), "Os dois recibos de funding precisam ser distintos.");
+  return funding;
+}
+
+async function requireNoTradeArtifacts(dir, original) {
+  const candidates = original.plan.steps.slice(2);
+  const paths = [join(dir, `${original.digest.slice(2)}.negative-accept.fence.json`),
+    ...candidates.flatMap(step => [intentAt(dir, step), join(dir, `${step.id}.raw`)])];
+  for (const path of paths) {
+    try { await lstat(path); } catch (error) { if (error.code === "ENOENT") continue; throw error; }
+    throw new Error("Diário contém tentativa ou envelope de comércio. Reconcilie antes de renovar.");
+  }
+}
+
+function requirePristineState(original, state, funding) {
+  const { plan, state: before } = original;
+  need(state.timestamp >= number(plan, "expiresAt"), "A janela original ainda está vigente.");
+  need(equalHex(state.active.configHash, plan.policy.configHash) && state.active.activationEpoch === number(plan.policy, "activationEpoch") &&
+    state.controls.economicWindowEnd === before.controls.economicWindowEnd && state.controls.cycleStartsAt === before.controls.cycleStartsAt &&
+    json(state.migration) === json(before.migration), "Política, economia ou migração divergem do envelope original.");
+  const [sell, buy] = originalFunding(original, state.players.seller.address);
+  const credits = { seller: number(sell, "value"), buyer: number(buy, "value"), treasury: 0n,
+    admin: -number(sell, "value") - number(buy, "value") - funding[0].costWei - funding[1].costWei };
+  const positions = ["address", "eur", "usd", "eurGroup", "usdGroup", "eurBaseAt", "usdBaseAt", "eurAllowance", "usdAllowance", "wallet", "group"];
+  for (const role of ["admin", "seller", "buyer", "treasury"]) {
+    const initial = before.players[role];
+    const current = state.players[role];
+    const nonce = initial.sequence[0] + (role === "admin" ? 2n : 0n);
+    need(current.sequence.length === 3 && current.sequence.every(value => value === nonce),
+      "Nonce canônico ou pendente diverge. A rodada pode ter sido iniciada.");
+    need(current.nativeWei === initial.nativeWei + credits[role] && positions.every(key => json(current[key]) === json(initial[key])) &&
+      (role === "admin" || (current.eurAllowance === 0n && current.usdAllowance === 0n)),
+    "Posições, allowances ou epochs divergentes depois dos fundings.");
+  }
+}
+
+function fundingBinding(funding) {
+  return funding.map(({ id, hash, blockNumber, blockHash }) => ({ id, hash, blockNumber, blockHash }));
+}
+
+export async function renewRound(rpc, directory, originalBytes, originalDigest, {
+  observeState = observe, verifyMigration = proveMigration,
+} = {}) {
+  const original = readReviewed(originalBytes, originalDigest);
+  originalFunding(original, original.plan.seller);
+  const dir = await realpath(directory);
+  await requireNoTradeArtifacts(dir, original);
+  await chain(rpc);
+  const state = await observeState(rpc, { seller: original.plan.seller });
+  const funding = await proveOriginalFunding(rpc, original, original.plan.seller, dir, state.head);
+  state.migration = await verifyMigration(rpc, original.plan.seller, original.plan.migration.map(item => item.hash), state.head);
+  requirePristineState(original, state, funding);
+  const plan = buildPlan(state, { originalDigest, funding: fundingBinding(funding) });
+  need(plan.feesUsable && plan.adminBudgetAvailable && plan.expiresAt > number(original.plan, "expiresAt"),
+    "Taxas, orçamento ou extensão da janela exigem nova revisão.");
+  const estimates = await openingEstimates(rpc, plan);
+  await requireSameRenewalNonces(rpc, state);
+  for (const proof of funding) await canonical(rpc, { number: proof.blockNumber, hash: proof.blockHash });
+  await requireNoTradeArtifacts(dir, original);
+  return { state, plan, settledFunding: funding, openingEstimates: estimates };
+}
+
+async function requireSameRenewalNonces(rpc, state) {
+  await Promise.all(Object.values(state.players).map(async player => {
+    const observed = await Promise.all(["latest", "pending"].map(tag => rpc("eth_getTransactionCount", [player.address, tag])));
+    need(observed.every(current => rpcNumber(current) === player.sequence[0]), "Nonce mudou durante a renovação.");
+  }));
+  await canonical(rpc, state.head);
+  await chain(rpc);
+}
+
 async function verifyRecoverySuspension(rpc, plan, digest, recovery, path, head) {
   const step = resolveStep(plan.steps.find(item => item.id === "suspend-treasury"), new Map());
   const intent = await journal(path(step), digest, step.id);
@@ -417,12 +526,14 @@ async function noFence(path, message) {
   }
 }
 
-export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery }) {
+export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery, originalBytes }) {
   const dir = await realpath(directory);
   need(["preview", "assemble", "submit", "check"].includes(mode) && (!recovery || id === "restore-treasury"), "Modo de operação inválido.");
   const index = plan.steps.findIndex(step => step.id === id);
   need(index >= 0, "Etapa fora do plano.");
-  const path = step => join(dir, `${step.from.toLowerCase()}-${step.nonce}.intent.json`);
+  need(Boolean(plan.renewal) === Boolean(originalBytes), "Forneça o arquivo original somente ao operar uma renovação.");
+  const original = plan.renewal && readReviewed(originalBytes, plan.renewal.originalDigest);
+  const path = step => intentAt(dir, step);
   const prior = new Map();
   let precedingBlock = plan.anchor.number;
   const fencePath = join(dir, `${digest.slice(2)}.negative-accept.fence.json`);
@@ -434,6 +545,11 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   await chain(rpc);
   await canonical(rpc, plan.anchor);
   const head = await blockAt(rpc, "latest");
+  const funding = original && await proveOriginalFunding(rpc, original, plan.seller, dir, head);
+  if (original) {
+    need(json(fundingBinding(funding)) === json(plan.renewal.funding) &&
+      rpcNumber(funding[1].blockNumber) < rpcNumber(plan.anchor.number), "Fundings originais divergem da renovação revisada.");
+  }
   let suspension;
   if (recovery) {
     suspension = await verifyRecoverySuspension(rpc, plan, digest, recovery, path, head);
@@ -466,8 +582,15 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   if (!recovery && plan.migration && index === 0) {
     const evidence = await proveMigration(rpc, plan.seller, plan.migration.map(item => item.hash), report.head);
     need(json(evidence) === json(plan.migration), "Provas do vínculo e seed mudaram.");
+    if (original) {
+      requirePristineState(original, { ...report, migration: evidence }, funding);
+      await requireSameRenewalNonces(rpc, report);
+    }
   }
   if (!recovery) {
+    if (plan.phase === "rehearsal" && step.functionName && id !== "restore-treasury") {
+      need(report.timestamp < number(plan, "expiresAt"), "Janela comercial do envelope expirou.");
+    }
     need(equalHex(report.active.configHash, plan.policy.configHash) && report.active.activationEpoch === BigInt(plan.policy.activationEpoch),
       "Política mudou desde a revisão do plano.");
     const nextBuyer = plan.steps.slice(index).find(item => item.role === "buyer");
@@ -501,6 +624,9 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   try {
     await chain(rpc);
     await nonces(rpc, step, report.head);
+    if (plan.phase === "rehearsal" && step.functionName && id !== "restore-treasury") {
+      need(rpcNumber((await blockAt(rpc, "latest")).timestamp) < number(plan, "expiresAt"), "Janela comercial do envelope expirou.");
+    }
     if (id === "negative-accept") await noFence(fencePath, fenced);
     if (id === "restore-treasury" && !recovery) await noFence(fencePath, "Use a autorização de contingência vinculada ao fence.");
     if (recovery) {
@@ -536,12 +662,19 @@ function validatedSimulator(endpoint) {
 if (import.meta.main) {
   try {
     const [mode, directory, planFile, digest, id, ...remaining] = process.argv.slice(2);
-    const flagIndex = remaining.indexOf("--recover");
-    const inputs = flagIndex < 0 ? remaining : remaining.slice(0, flagIndex);
-    const recoveryArgs = flagIndex < 0 ? [] : remaining.slice(flagIndex + 1);
+    const originalIndex = remaining.indexOf("--original");
+    need(originalIndex < 0 || originalIndex === remaining.length - 2, "--original <plano> precisa ser o último argumento.");
+    const originalFile = originalIndex < 0 ? undefined : remaining[originalIndex + 1];
+    const args = originalIndex < 0 ? remaining : remaining.slice(0, originalIndex);
+    const flagIndex = args.indexOf("--recover");
+    const inputs = flagIndex < 0 ? args : args.slice(0, flagIndex);
+    const recoveryArgs = flagIndex < 0 ? [] : args.slice(flagIndex + 1);
     const endpoint = process.env.SEPOLIA_RPC_URL;
     const rpc = httpRpc(endpoint, mode, process.env.SEPOLIA_ARCHIVE_RPC_URL);
-    if (mode === "plan") {
+    if (mode === "renew") {
+      need(directory && planFile && digest && !id && !remaining.length, "Uso: market-i20.mjs renew <diretório> <plano-original> <digest-original>.");
+      console.log(json(await renewRound(rpc, directory, await readFile(planFile), digest)));
+    } else if (mode === "plan") {
       need(directory && !id && !remaining.length && Boolean(planFile) === Boolean(digest), "Uso: market-i20.mjs plan <seller> [<link-hash> <seed-hash>]");
       const migration = !planFile;
       const state = await observe(rpc, { seller: directory, migrating: migration });
@@ -551,10 +684,11 @@ if (import.meta.main) {
     } else {
       need(directory && planFile && digest && id && inputs.length === (["assemble", "submit"].includes(mode) ? 1 : 0) &&
         (flagIndex < 0 || (id === "restore-treasury" && recoveryArgs.length === 2)),
-      "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover <autorização> <digest>]");
+      "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover <autorização> <digest>] [--original <plano>]");
       const plan = decodeReviewed(await readFile(planFile), digest);
       const recovery = recoveryArgs.length ? readRecovery(await readFile(recoveryArgs[0]), recoveryArgs[1], digest) : undefined;
-      const result = await operate(rpc, validatedSimulator(endpoint), { mode, directory, plan, digest, id, recovery, input: inputs[0] });
+      const result = await operate(rpc, validatedSimulator(endpoint), { mode, directory, plan, digest, id, recovery, input: inputs[0],
+        originalBytes: originalFile && await readFile(originalFile) });
       console.log(json(result));
       if (!["READY_FOR_REVIEW", "ASSEMBLED", "SUBMITTED", "CONFIRMED", "TREASURY_RESTORED"].includes(result.status)) process.exitCode = 2;
     }
