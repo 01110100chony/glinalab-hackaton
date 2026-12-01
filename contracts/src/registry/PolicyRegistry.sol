@@ -62,9 +62,7 @@ contract PolicyRegistry {
         returns (uint256 candidateId)
     {
         if (msg.sender != proposer) revert Unauthorized();
-        if (expectedBase.configHash != active.configHash || expectedBase.activationEpoch != active.activationEpoch) {
-            revert PolicyChanged();
-        }
+        _requireActive(expectedBase);
         validateConfig(config);
 
         candidateId = ++candidateCount;
@@ -74,8 +72,26 @@ contract PolicyRegistry {
     }
 
     function candidate(uint256 candidateId) external view returns (Candidate memory result) {
+        return _candidate(candidateId);
+    }
+
+    function _candidate(uint256 candidateId) internal view returns (Candidate memory result) {
         result = candidates[candidateId];
         if (result.proposer == address(0)) revert UnknownCandidate();
+    }
+
+    function _requireActive(PolicyRef memory expected) internal view {
+        if (expected.configHash != active.configHash || expected.activationEpoch != active.activationEpoch) {
+            revert PolicyChanged();
+        }
+    }
+
+    /// @dev Only an extension that has verified authorization and an approved review should call this.
+    function _activate(Candidate memory approved) internal returns (PolicyRef memory) {
+        _requireActive(approved.base);
+        activeConfig = approved.config;
+        active = PolicyRef(approved.configHash, active.activationEpoch + 1);
+        return active;
     }
 
     function validateConfig(PolicyConfig memory config) private pure {
