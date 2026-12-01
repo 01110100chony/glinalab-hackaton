@@ -71,3 +71,22 @@ node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$new_artifac
 ```
 
 O segundo comando exige manifesto do perfil, hashes das capturas e pinos dos arquivos finais. Guarde o relatório por intervalo no handoff antes de pedir qualquer mudança no gate. A emissão no runner novo e a classificação dos resíduos fora deste grupo continuam pendentes.
+
+## Partição do resíduo no run `46675798138`
+
+Os quatro JS e mapas finais permaneceram idênticos após instrumentar a compilação. O relatório original de factories tem SHA-256 `7b8585f6b6dfe16cac53b289bb5f07e119a0bf0d2fca1e9cf6a0d2533fd1345b` e vinculou as 499 chamadas previstas. A extensão compara a tabela de factories com o wrapper de cache/dispatch no mesmo bloco lexical e usa o factory ID, número de parâmetros e modo estrito para vincular o cabeçalho e o fecho. Para exports, vincula somente os tokens das chaves quando a tabela e o proprietário são únicos nos dois estágios. Os corpos dos getters continuam em aberto. A forma do factory e a geração da tabela de exports constam dos emissores Rspack 1.6.7 já usados no replay. [Run instrumentado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46675798138) · [Emissão da tabela de factories, blob `73740f3`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_javascript/src/runtime.rs#L179-L272) · [Emissão de exports, blob `659bd38`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/init_fragment.rs#L350-L398)
+
+| Bundle | Chamadas já ligadas | Factories | Wrapper de cache | Chaves de export | Próximo de fonte | Minificador ou desconhecido | Saldo sem prova integral |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| App Page estável | 12.292 | 11.320 | 117 | 995 | 4.913 | 11.985 | 16.898 |
+| App Route | 1.429 | 2.534 | 117 | 214 | 1.598 | 3.633 | 5.231 |
+| App Page experimental | 12.565 | 11.684 | 117 | 995 | 4.913 | 12.075 | 16.988 |
+| Pages | 378 | 1.220 | 117 | 545 | 1.082 | 2.500 | 3.582 |
+
+O relatório reparte todas as 99.338 colunas sem sobreposição. As três classes estruturais novas vinculam 29.975 colunas à captura. Restam 42.699, incluindo 12.506 entre pontos do mapa cujo `sourcesContent` coincide com o mapa pré-minificação. Essa coincidência orienta a auditoria e mantém essas colunas pendentes. Exemplos incluem enums transformados sem ponto próprio no mapa e inicializadores de imports que atravessam o escopo de um factory. Os 30.193 restantes incluem imports concatenados, compatibilidade de default export e fragmentos sem testemunho único de emissão. A maior peça ainda aberta de App Page estável tem 905 colunas em `227:6246–7151`.
+
+```sh
+node infra/q10/inspect-next-factory-requires.mjs --residual "$installed_next" "$artifact/compare" "$tag/packages/next" "$artifact/output" > residual.json
+```
+
+Esta execução offline usou as capturas e os pinos do run existente. O SHA-256 de `residual.json` é `06cfc5161171da73fe94989bca34613533a6f463680ec71744441e8ee8e1ab84`. Cada peça registra coordenadas e hash final. Peças vinculadas carregam também as coordenadas e hash da captura. Fixtures rejeitam alteração de wrapper e chaves, hash divergente e sobreposição na entrada ou no vínculo. O gate ainda exige atribuição integral e os avisos físicos no tar do candidato. Este relatório não é consumido pelo verificador físico e nenhuma regra de aceite foi alterada.

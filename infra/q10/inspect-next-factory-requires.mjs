@@ -5,12 +5,16 @@ import { join, resolve } from "node:path";
 import { generatedRanges } from "./next-generated-ranges.mjs";
 import { correlateFactoryRequires, factoryRequires } from "./next-factory-requires.mjs";
 import { assertPublished, hash } from "./next-server-preminify.mjs";
+import { emittedFragments, partitionResiduals } from "./next-residual-coverage.mjs";
 import { replayJobs, upstreamCommit } from "./replay-next-server.mjs";
 import inventory from "./next-server-map-inventory.json" with { type: "json" };
 
-const [next, published, tag, capture, ...extra] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const residual = args[0] === "--residual";
+const [next, published, tag, capture, ...extra] = residual ? args.slice(1) : args;
 assert.ok(next && published && tag && !extra.length,
-  "Usage: <installed Next> <published JS/maps> <tag packages/next> [replay output profiles]");
+  "Usage: [--residual] <installed Next> <published JS/maps> <tag packages/next> [replay output profiles]");
+assert.ok(!residual || capture, "Residual classification requires pre-minification evidence");
 const tooling = createRequire(join(resolve(next), "package.json"));
 const { parse, version } = tooling("acorn");
 assert.equal(version, inventory.tooling.acorn);
@@ -19,6 +23,18 @@ const { decode } = tooling("@jridgewell/sourcemap-codec");
 const constants = readFileSync(join(tag, "src/server/lib/trace/constants.ts"), "utf8");
 const tree = (code) => parse(code, { ecmaVersion: "latest", locations: true });
 const bundles = {};
+
+function matchedSourceHints(final, captured, mappings) {
+  const originalDigests = new Set((captured?.sourcesContent ?? []).filter((content) => typeof content === "string").map((content) => hash(content)));
+  const sources = new Set(final.sourcesContent.map((content, index) => typeof content === "string" && originalDigests.has(hash(content)) ? index : -1));
+  return (line, from, to) => {
+    const segments = mappings[line - 1] ?? [];
+    const preceding = segments.findLast(([column]) => column < from);
+    const following = segments.find(([column]) => column >= to);
+    const index = preceding?.[1];
+    return index !== undefined && following?.[1] === index && sources.has(index);
+  };
+}
 
 for (const [profile, spec] of Object.entries(replayJobs)) {
   const output = capture && join(capture, profile);
@@ -36,10 +52,14 @@ for (const [profile, spec] of Object.entries(replayJobs)) {
     assertPublished(name, code, map);
     const ast = tree(code);
     const external = new Set(inventory.bundles[name].externalCalls.map(({ request }) => request));
-    const { unresolved } = generatedRanges(code, decode(JSON.parse(map).mappings), constants, ast, external);
+    const finalMap = JSON.parse(map);
+    const mappings = decode(finalMap.mappings);
+    const { unresolved } = generatedRanges(code, mappings, constants, ast, external);
     const final = factoryRequires(ast);
     let before = code;
     let inputs = final;
+    let capturedAst;
+    let capturedMap;
     if (output) {
       assert.equal(manifest.bundles[name].jsSha256, hash(code), `Manifest final JS differs: ${name}`);
       assert.equal(manifest.bundles[name].mapSha256, hash(map), `Manifest final map differs: ${name}`);
@@ -47,8 +67,13 @@ for (const [profile, spec] of Object.entries(replayJobs)) {
       before = readFileSync(path, "utf8");
       const evidence = manifest.beforeMinify.assets[name];
       assert.equal(hash(before), evidence.jsSha256, `Captured JS differs: ${name}`);
-      if (evidence.mapSha256 !== null) assert.equal(hash(readFileSync(path + ".map")), evidence.mapSha256, `Captured map differs: ${name}`);
-      inputs = factoryRequires(tree(before), true);
+      if (evidence.mapSha256 !== null) {
+        const captureBytes = readFileSync(path + ".map");
+        assert.equal(hash(captureBytes), evidence.mapSha256, `Captured map differs: ${name}`);
+        if (residual) capturedMap = JSON.parse(captureBytes);
+      }
+      capturedAst = tree(before);
+      inputs = factoryRequires(capturedAst, true);
     }
     const linked = correlateFactoryRequires(code, final, before, inputs, unresolved);
     const columns = linked.reduce((sum, { final: [, start, end] }) => sum + end - start, 0);
@@ -56,6 +81,15 @@ for (const [profile, spec] of Object.entries(replayJobs)) {
     bundles[name] = { jsSha256: hash(code), mapSha256: hash(map), pending, candidateOrLinkedColumns: columns,
       pendingAfterLink: capture ? pending - columns : pending,
       ranges: capture ? linked : linked.map(({ owner, target, interval, final }) => ({ owner, target, interval, final })) };
+    if (residual) {
+      const pieces = partitionResiduals(code, unresolved, linked, emittedFragments(ast, code), before,
+        emittedFragments(capturedAst, before, true), matchedSourceHints(finalMap, capturedMap, mappings));
+      const coverage = {};
+      for (const { category, span: [, from, to] } of pieces) coverage[category] = (coverage[category] ?? 0) + to - from;
+      assert.equal(Object.values(coverage).reduce((sum, count) => sum + count, 0), pending);
+      Object.assign(bundles[name], { coverage, unresolvedAfterClassification: pieces.filter((piece) => piece.unresolved)
+        .reduce((sum, { span: [, from, to] }) => sum + to - from, 0), pieces });
+    }
   }
 }
-console.log(JSON.stringify({ mode: capture ? "pre-minification-linked" : "candidates-only", bundles }, null, 2));
+console.log(JSON.stringify({ mode: residual ? "residual-classified" : capture ? "pre-minification-linked" : "candidates-only", bundles }, null, 2));
