@@ -16,6 +16,7 @@ import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
 import { runMarketAdmission } from "../../packages/server/src/market/market-admission.ts";
+import { createG1Admission } from "../../packages/server/src/session/g1-admission.ts";
 import type { G1SignerProvider } from "../../packages/server/src/session/g1-host.ts";
 
 const digest = (n: number) => toHex(n, { size: 32 });
@@ -141,7 +142,7 @@ function scenario(t: TestContext) {
   };
   const hosts: ReturnType<typeof createMarketHost>[] = [];
   t.after(async () => { await Promise.all(hosts.map((host) => host.stop())); });
-  const host = (env = environment, signer = provider) => {
+  const host = (env: Record<string, string> = environment, signer = provider) => {
     const app = createMarketHost(env, { transport, provider: signer, volumeRoot: directory });
     hosts.push(app);
     return app;
@@ -150,6 +151,105 @@ function scenario(t: TestContext) {
 }
 
 const cookie = (token: string) => "lapllace_market=" + token;
+
+const marketAdmission = {
+  LAPLACE_G2_ADMISSION_INSTANCE_ID: instanceId,
+  LAPLACE_G2_ADMISSION_KEY: Buffer.alloc(32, 9).toString("base64url"),
+  LAPLACE_G2_MAX_ACQUISITIONS: "1",
+  LAPLACE_G2_ACQUISITION_WINDOW_MS: "60000",
+};
+const marketSessions = origin + "/api/market-sessions";
+
+test("anonymous Market grants isolated seats atomically and replays only the original claim", async (t) => {
+  const { host, files, environment, switches } = scenario(t);
+  const env = { ...environment, ...marketAdmission };
+  const initial = host(env);
+  const challenge = () => {
+    const response = initial.sessions.get(new Request(marketSessions));
+    assert.equal(response.status, 204);
+    assert.match(response.headers.get("set-cookie") ?? "", /^lapllace_market_admission=.*; HttpOnly; SameSite=Strict; Secure$/);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  };
+  const first = challenge();
+  const second = challenge();
+  assert.equal(initial.sessions.get(new Request(marketSessions, { headers: { cookie: first } })).headers.get("set-cookie"), null);
+  assert.equal(initial.sessions.get(new Request(marketSessions, { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
+  assert.equal(switches.calls, 0);
+  assert.equal(readFileSync(files.database).length, 0);
+  const submit = (app: typeof initial, role: string, cookie: string, patch: Record<string, string> = {}) => app.sessions.post(new Request(marketSessions, {
+    method: "POST", headers: { origin, cookie, "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction", ...patch },
+    body: JSON.stringify({ role }),
+  }));
+  assert.equal((await submit(initial, "seller", first, { origin: "https://other.invalid" })).status, 403);
+  assert.equal((await submit(initial, "administrator", first)).status, 400);
+  const transfer = createG1Admission({ key: marketAdmission.LAPLACE_G2_ADMISSION_KEY, origin, publicInstanceIds: [instanceId],
+    maxAcquisitions: 1, windowMs: 60_000 }).challenge(new Request(origin + "/api/demo-sessions"));
+  const wrongScope = transfer.headers.get("set-cookie")!.split(";")[0].replace("lapllace_admission", "lapllace_market_admission");
+  assert.equal((await submit(initial, "seller", wrongScope)).status, 403);
+  assert.equal(switches.calls, 0);
+
+  const competitors = await Promise.all([submit(initial, "seller", first), submit(host(env), "seller", second)]);
+  assert.deepEqual(competitors.map(({ status }) => status).sort(), [201, 409]);
+  const [winning, losing] = competitors[0].status === 201 ? [first, second] : [second, first];
+  const success = competitors.find(({ status }) => status === 201)!;
+  const result = await success.json();
+  assert.deepEqual(Object.keys(result).sort(), ["expiresAt", "role", "source"]);
+  assert.deepEqual({ role: result.role, source: result.source }, { role: "seller", source: "real" });
+  assert.equal(success.headers.get("cache-control"), "no-store");
+  const sellerCookie = success.headers.get("set-cookie")!.split(";")[0];
+  assert.match(sellerCookie, /^lapllace_market=[A-Za-z0-9_-]{43}$/);
+  const reopened = host(env);
+  const replay = await submit(reopened, "seller", winning);
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), result);
+  assert.equal(replay.headers.get("set-cookie"), success.headers.get("set-cookie"));
+  assert.equal((await submit(reopened, "buyer", winning)).status, 409);
+  assert.equal((await submit(reopened, "buyer", losing + "; " + sellerCookie)).status, 409);
+  assert.equal((await submit(reopened, "buyer", losing)).status, 429);
+  {
+    using db = openDatabase(files.database);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 1);
+    db.exec("UPDATE local_market_public_claims SET admitted_at = 1");
+  }
+  const buyerResponse = await submit(reopened, "buyer", losing);
+  assert.equal(buyerResponse.status, 201);
+  const buyerCookie = buyerResponse.headers.get("set-cookie")!.split(";")[0];
+  assert.notEqual(buyerCookie, sellerCookie);
+  assert.deepEqual(await buyerResponse.json(), { ...result, role: "buyer" });
+  assert.equal(await reopened.issue(), null);
+  {
+    using db = openDatabase(files.database);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 1);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 2);
+    assert.ok(!readFileSync(files.database).includes(sellerCookie.slice("lapllace_market=".length)));
+    db.exec("UPDATE local_market_instances SET expires_at = 0");
+  }
+  assert.equal((await submit(host(env), "seller", winning)).status, 409);
+  assert.equal((await submit(host(env), "buyer", challenge())).status, 503);
+  assert.equal(switches.sends, 0);
+});
+
+test("anonymous Market fails closed without an eligible configured instance and preserves private issuance", async (t) => {
+  const { host, environment, switches } = scenario(t);
+  const env = { ...environment, ...marketAdmission };
+  const off = host();
+  assert.equal(off.sessions.get(new Request(marketSessions)).status, 503);
+  assert.equal(switches.calls, 0);
+  const post = (app: typeof off) => {
+    const challenge = app.sessions.get(new Request(marketSessions));
+    assert.equal(challenge.status, 204);
+    return app.sessions.post(new Request(marketSessions, { method: "POST", body: JSON.stringify({ role: "seller" }), headers: {
+      origin, "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction",
+      cookie: challenge.headers.get("set-cookie")!.split(";")[0],
+    } }));
+  };
+  assert.equal((await post(host({ ...env, LAPLACE_G2_ADMISSION_INSTANCE_ID: "reserved-other-instance" }))).status, 503);
+  assert.equal((await post(host(env, { resolveSigner: async () => null, async submit() { assert.fail("unexpected send"); } }))).status, 503);
+  const privateHost = host();
+  assert.ok(await privateHost.issue());
+  assert.equal((await post(host(env))).status, 503);
+});
+
 function headers(token: string, key = "market-pending", requestOrigin = origin, recover = false) {
   return { cookie: cookie(token), "content-type": "application/json", origin: requestOrigin,
     "Idempotency-Key": key, ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}) };

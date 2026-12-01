@@ -7,6 +7,8 @@ import type { MarketCursor } from "../../../chain/src/market-local.ts";
 import { transactionHashPattern } from "../transfer/action-state.ts";
 import { isRecoveryRequest, recoveryOriginMatches } from "../transfer/recovery-http.ts";
 import type { createLocalMarketRuntime } from "./market-runtime.ts";
+import { readAdmissionRequest } from "../session/g1-admission.ts";
+import type { G1Admission } from "../session/g1-admission.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
 
@@ -38,7 +40,7 @@ function error(status: number, action: string, code: Code, requestId: string = r
   const body: ApiError = {
     action, code, requestId, details,
     message: messages[code] ?? "A ação foi negada no snapshot de mercado.",
-    retryable: status === 503 || code === "TX_STATUS_UNKNOWN",
+    retryable: status === 429 || status === 503 || code === "TX_STATUS_UNKNOWN",
   };
   return json(body, status);
 }
@@ -67,6 +69,39 @@ export function localMarketCookie(token: string, expiresAt: number, secure = fal
     throw new Error("Invalid fixture capability");
   }
   return `${marketCookieName}=${token}; Path=${marketCookiePath}; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+}
+
+export function createMarketSessionHttp(admission: G1Admission | undefined, acquire: Runtime["acquirePublic"]) {
+  const action = "CREATE_MARKET_SESSION";
+  const unavailable = () => error(503, action, "SNAPSHOT_UNAVAILABLE");
+  return {
+    get(request: Request) {
+      return admission ? admission.challenge(request) : unavailable();
+    },
+    async post(request: Request) {
+      if (!admission) return unavailable();
+      if (!admission.acceptPost(request)) return error(403, action, "NOT_AUTHORIZED");
+      const input = await readAdmissionRequest(request);
+      if (!input || typeof input !== "object" || Object.keys(input).length !== 1 || !("role" in input) ||
+          (input.role !== "seller" && input.role !== "buyer")) return error(400, action, "INVALID_INPUT");
+      const role = input.role;
+      const authorized = admission.authorize(request);
+      const activeToken = capability(request);
+      if (!authorized || !activeToken && hasMarketCapability(request)) return error(403, action, "NOT_AUTHORIZED");
+      try {
+        const result = await acquire(admission.publicInstanceIds[0], role, authorized, activeToken);
+        if (result.kind === "forbidden") return error(403, action, "NOT_AUTHORIZED");
+        if (result.kind === "consumed") return error(409, action, "NOT_AUTHORIZED");
+        if (result.kind === "limited") return error(429, action, "SNAPSHOT_UNAVAILABLE");
+        if (result.kind !== "granted") return unavailable();
+        return Response.json({ role, expiresAt: String(Math.floor(result.expiresAt / 1000)), source: "real" }, {
+          status: 201, headers: { ...noStore, "Set-Cookie": localMarketCookie(result.token, result.expiresAt, true) },
+        });
+      } catch {
+        return unavailable();
+      }
+    },
+  };
 }
 
 function readCursor(encoded: string, sign: (encoded: string) => Buffer): MarketCursor | null {

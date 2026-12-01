@@ -257,6 +257,51 @@ async function issuePackagedPair(t: TestContext, environment: Record<string, str
   return { seller: token("seller"), buyer: token("buyer") };
 }
 
+async function claimAnonymousPair(t: TestContext, base: string, allowedOrigin: string, databasePath: string) {
+  const browser = await chromium.launch();
+  const seller = await browser.newContext();
+  const buyer = await browser.newContext();
+  t.after(() => browser.close());
+  const api = base.replace("127.0.0.1", "localhost");
+  const url = api + "market-sessions";
+  for (const context of [seller, buyer]) {
+    const challenge = await context.request.get(url);
+    assert.equal(challenge.status(), 204);
+    assert.equal(challenge.headers()["cache-control"], "no-store");
+    assert.ok(!(await context.cookies()).some(({ name }) => name === "lapllace_market"));
+  }
+  {
+    using db = openDatabase(databasePath);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 0);
+  }
+  // The local Next process is plain loopback HTTP. The APIRequestContexts send
+  // the HTTPS origin that the production reverse proxy would preserve.
+  const claim = (context: typeof seller, role: "seller" | "buyer") => context.request.post(url, {
+    data: { role }, headers: { origin: allowedOrigin, "X-Lapllace-Intent": "start-transaction" },
+  });
+  const accept = async (context: typeof seller, role: "seller" | "buyer") => {
+    const response = await claim(context, role);
+    assert.equal(response.status(), 201);
+    const { expiresAt, ...body } = await response.json();
+    assert.deepEqual(body, { role, source: "real" });
+    assert.match(expiresAt, /^\d+$/);
+    const cookie = (await context.cookies()).find(({ name }) => name === "lapllace_market");
+    assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Strict");
+    return { value: cookie.value, expiresAt };
+  };
+  const [sell, buy] = await Promise.all([accept(seller, "seller"), accept(buyer, "buyer")]);
+  assert.equal(sell.expiresAt, buy.expiresAt);
+  assert.ok(sell.value !== buy.value);
+  assert.equal((await claim(seller, "buyer")).status(), 409);
+  assert.ok((await accept(seller, "seller")).value === sell.value);
+  for (const context of [seller, buyer]) {
+    const page = await context.newPage();
+    assert.equal((await page.goto(api + "offers"))?.status(), 200);
+    assert.equal(await page.evaluate(() => document.cookie), "");
+  }
+  return { seller: sell.value, buyer: buy.value };
+}
+
 function marketActions(clock: bigint, expectedPolicy: { configHash: Hex; activationEpoch: string }) {
   return {
     offer: { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(clock + 3600n), expectedPolicy } },
@@ -567,7 +612,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
   const mixedPolicy = process.env.LAPLACE_TEST_P11_MIXED === "1";
-  const marketProfile = process.env.LAPLACE_TEST_G2_PROFILE_NEXT === "1";
+  const anonymousMarket = process.env.LAPLACE_TEST_G2_ANONYMOUS_NEXT === "1";
+  const marketProfile = anonymousMarket || process.env.LAPLACE_TEST_G2_PROFILE_NEXT === "1";
   if (marketProfile) assert.ok(packagedApp && !mixedPolicy, "G2 profile requires the staged runtime and its own fixture run");
   const convergence = mixedPolicy || marketProfile || process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
   const driverMode = process.env.LAPLACE_TEST_I20_DRIVER_NEXT === "1";
@@ -661,6 +707,9 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       LAPLACE_G2_MODE: "real", LAPLACE_G2_CONFIG_PATH: file("g2-config.json"), LAPLACE_G2_SIGNERS_PATH: file("g2-signers.json"),
       LAPLACE_G2_PUBLIC_ORIGIN: driverMode ? "https://localhost" : "https://fixture.invalid",
       LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 14).toString("base64url"), LAPLACE_SQLITE_PATH: databasePath, ...profileEnv,
+      ...(anonymousMarket ? { LAPLACE_G2_ADMISSION_INSTANCE_ID: instanceId,
+        LAPLACE_G2_ADMISSION_KEY: Buffer.alloc(32, 11).toString("base64url"),
+        LAPLACE_G2_MAX_ACQUISITIONS: "2", LAPLACE_G2_ACQUISITION_WINDOW_MS: "300000" } : {}),
     };
     const dependencies = { volumeRoot, transport };
     const operatorHost = createMarketHost(environment, dependencies);
@@ -709,11 +758,12 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const proxyPort = production ? await bind(proxy) : undefined;
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
   const upstream = "http://127.0.0.1:" + proxyPort;
-  const issued = marketProfile && market ? await issuePackagedPair(t, market.environment, volumeRoot, upstream) : undefined;
+  const issued = marketProfile && !anonymousMarket && market ? await issuePackagedPair(t, market.environment, volumeRoot, upstream) : undefined;
   if (issued) t.diagnostic("I20 staged: private capabilities issued on the shared journal");
   const start = () => startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream);
   let server = production ? await start() : undefined;
   let base = server?.base ?? await listen(t, host);
+  const anonymous = anonymousMarket && market ? await claimAnonymousPair(t, base, market.environment.LAPLACE_G2_PUBLIC_ORIGIN, databasePath) : undefined;
   if (driverMode) {
     assert.ok(market);
     await proveAdmissionDriver(t, base, market, databasePath, file, volumeRoot, upstream);
@@ -863,7 +913,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   assert.equal(submissions, 1);
   assert.equal(await client.getTransactionCount({ address: sender }), 1);
   if (market) {
-    const tokens = issued ?? market.capabilities?.tokens;
+    const tokens = anonymous ?? issued ?? market.capabilities?.tokens;
     assert.ok(tokens);
     const marketCookie = (role: "seller" | "buyer") => "lapllace_market=" + tokens[role];
     const mixed = (role: "seller" | "buyer") => cookie + "; " + marketCookie(role);

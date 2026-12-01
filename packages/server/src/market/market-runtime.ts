@@ -11,6 +11,7 @@ import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transf
 import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts";
 import { openLocalMarketStore } from "./market-store.ts";
 import type { MarketLimits } from "./market-store.ts";
+import type { PublicAcquisition } from "../session/g1-admission.ts";
 import { assertRehearsalDraft, checkRehearsalBinding, confirmRehearsalNonce, rehearsalLimits, rehearsalStep } from "../session/rehearsal.ts";
 import type { Rehearsal } from "../session/rehearsal.ts";
 import { verifyMarketRehearsal } from "./rehearsal-evidence.ts";
@@ -119,6 +120,19 @@ export function createLocalMarketRuntime({
       const store = openStore(true);
       try {
         return store.canIssue();
+      } finally {
+        store.close();
+      }
+    },
+
+    async acquirePublic(instanceId: string, role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null) {
+      if (instanceId !== binding.instanceId || binding.chainId !== "11155111" || !executionReady() || rehearsal && !rehearsal.open()) {
+        return { kind: "unavailable" as const };
+      }
+      await adapter.verify();
+      const store = openStore();
+      try {
+        return store.acquirePublic(role, acquisition, activeToken);
       } finally {
         store.close();
       }

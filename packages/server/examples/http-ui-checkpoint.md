@@ -10,6 +10,18 @@ Use o [contrato v1](../../../docs/interfaces-v1.md) para campos, códigos e esta
 
 Um GET da tentativa em `404` não reserva ação. Para oferecer retomada explícita, preserve a chave, o payload e o escopo da tentativa no cliente e envie `X-Lapllace-Intent: recover-action` no POST da mesma origem. Se a leitura indicar `SIGNED`, `BROADCAST` ou `UNKNOWN`, acompanhe o diário e o recibo pelo GET sem reenviar.
 
+## Admissão anônima G2
+
+1. A pessoa pode abrir `/mercado` e explorar a demonstração sem reservar vaga. O navegador faz `GET /api/market-sessions` para obter o challenge `lapllace_market_admission`. HTTP 204 e o cookie `HttpOnly`, `Secure` e `SameSite=Strict` ainda representam zero vagas consumidas.
+2. Quando a pessoa escolhe comprar ou vender, envie `POST /api/market-sessions` na mesma origem, com `Content-Type: application/json`, `X-Lapllace-Intent: start-transaction` e `{"role":"buyer"}` ou `{"role":"seller"}`. Exemplo de resposta 201: `{"role":"buyer","expiresAt":"1893456000","source":"real"}`. O `Set-Cookie` traz só a capacidade daquele papel em `lapllace_market`. A UI pode então fazer `GET /api/offers`.
+3. O primeiro papel reserva os recursos do par. O papel restante pode ser reivindicado por outro challenge durante a mesma janela. A validade dos dois papéis é comum, de até cinco minutos a partir da primeira reivindicação. Repita o mesmo POST com o mesmo challenge para recuperar a capacidade e a validade já emitidas. Use contextos de navegador independentes para cada papel. O challenge identifica o contexto, sem verificar identidade humana.
+
+As respostas usam `Cache-Control: no-store`. HTTP 400 indica papel/payload inválido, 403 indica intenção, origem ou challenge inválidos, 409 indica papel ocupado ou challenge incompatível/consumido, 429 indica quota por janela e 503 indica configuração indisponível, janela fechada ou instância esgotada. A oferta autenticada, recuperação, recibos e isolamento usam os contratos G2 já publicados.
+
+O operador fixa `LAPLACE_G2_ADMISSION_INSTANCE_ID` no ID único do manifesto aprovado para aquele link. Configure `LAPLACE_G2_ADMISSION_KEY` com 32 bytes em base64url injetados no host e use valor estável enquanto houver sessões. Configure `LAPLACE_G2_MAX_ACQUISITIONS` e `LAPLACE_G2_ACQUISITION_WINDOW_MS` para a quota de reivindicações por instância. `2` e `300000` permitem os dois papéis em cinco minutos. Os limites por ação, capital e gás são os do catálogo/host; a quota de admissão é independente. Os dois `keyRef` privados do catálogo apontam para signers dedicados, correspondentes aos endereços do manifesto. Monte o arquivo privado do provider em `LAPLACE_G2_SIGNERS_PATH` e mantenha-o fora do repositório, logs e configuração de cliente.
+
+Reserve a banca antes do ensaio por uma configuração disjunta, com host/link e manifesto/atores escolhidos pelo operador. O navegador usa as mesmas duas chamadas anônimas. O host só pode conceder papéis da instância que recebeu em configuração; o papel escolhido no POST não escolhe instância, banca ou perfil. Após expiração, a capacidade do par fica consumida naquele conjunto de recursos. O launcher continua disponível para emissão privada; uma emissão privada prévia não abre uma vaga anônima.
+
 Na referência `1cbfa55`, `PublicTransfer` já persiste a chave e o payload, mas os dois GETs em `handleCheckReceipt` ainda omitem o cabeçalho de escopo. A4 pode ligar `transfer` aos dois GETs e oferecer a ação explícita de retomada para `CREATED` ou 404. O teste HTTP cobre a ambiguidade com os dois cookies e a leitura restrita ao diário indicado.
 
 ## Perfil privado I20 no standalone local
