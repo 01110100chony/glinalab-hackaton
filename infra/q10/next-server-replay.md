@@ -1,4 +1,4 @@
-# Q10 · Replay Linux de App Page e App Route
+# Q10 · Replay Linux dos bundles de next-server
 
 O [workflow de diagnóstico](../../.github/workflows/q10-next-server-replay.yml) usa Ubuntu 24.04 x64, Node 24.14.1 e pnpm 10.33.0. O checkout público tem de estar no commit `54b876b6b161b0ecda19562eb264bec637e60d6d` da tag Next `v16.4.6`, com arquivos rastreados limpos. O [construtor](replay-next-server.mjs) verifica os SHA-256 do lockfile, patch do Rspack 1.6.7, configuração e plugins. Usa instalação com lock congelado e scripts desabilitados e verifica a versão do Rspack, do binding Linux e do carregador de mapas antes do build. [Receita upstream](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L2906-L2916) · [Lock upstream](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/pnpm-lock.yaml)
 
@@ -45,3 +45,16 @@ node infra/q10/correlate-next-server-emit.mjs "$installed_next" infra/q10/next-s
 Verifiquei todos os 191 registros de origem da recolha contra os dois archives com SHA fixado. O `modules.json` recolhido tem SHA-256 `7b50860624335b8cd6fbf1eb0864359e142c7e2aed80cc4010fa92efbd234b86`. As contagens da tabela são por caminho correlacionado no mapa final, enquanto `modules.json` registra pares módulo/fonte. A identidade de bytes e o aumento de correlação deixam os quatro resíduos gerados sob o gate físico.
 
 Na extensão para revisão por A1, o job `next_bundle_app_prod_turbo_experimental` usa `{turbo: true, bundleType: "app", experimental: true}` e retém App Page experimental. `next_bundle_pages_prod_turbo` usa `{turbo: true, bundleType: "pages"}` e retém Pages. Ambos preservam os entrypoints upstream completos durante a compilação. `app-route-turbo-experimental` e `pages-api-turbo` ficam fora do conjunto coletado, pois o tar de referência contém quatro arquivos. Os entrypoints extras e seus mapas de entrada existem no tar fonte pinado. [Job experimental](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L2951-L2962) · [Job Pages](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L3022-L3031)
+
+## Replay dos quatro bundles
+
+No candidato `566900b`, o job Linux reproduziu os quatro JS e seus mapas com hashes idênticos aos publicados. A1 verificou os hashes de `stats.json`, `modules.json`, JS e mapas contra os três manifestos do artefato, refez a comparação e obteve os mesmos resultados do runner. O SHA-256 do `comparison.json` é `2d57a22a7eef6d01e6ec4ff7ff46fd46d735d5f14153fd6b8dc312c6597140f1`. [Run Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46588918015)
+
+| Bundle | Fontes correlacionadas no mapa final |
+|---|---:|
+| App Page estável | 148 de 335 |
+| App Route | 38 de 161 |
+| App Page experimental | 148 de 335 |
+| Pages | 20 de 129 |
+
+O status dos quatro registros é `module-record-incomplete`. Os limites finitos de apresentação dos stats não aumentaram a contagem da recolha para os dois bundles já avaliados. Os intervalos gerados continuam sob o gate físico até que a origem seja demonstrada.
