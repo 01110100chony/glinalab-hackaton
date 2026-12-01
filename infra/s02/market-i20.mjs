@@ -1,12 +1,20 @@
 import { open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { keccak256, parseSignature, parseTransaction, recoverTransactionAddress, serializeTransaction, toFunctionSelector, toHex } from "viem";
+import { keccak256, parseSignature, parseTransaction, recoverTransactionAddress, serializeTransaction, toFunctionSelector, toHex, zeroHash } from "viem";
 import { equalHex, httpRpc, rpcNumber } from "./g1-register-groups.mjs";
-import { atHash, blockAt, buildPlan, call, canonical, chain, deploy, encodeStep, event, fee, i10Reserve, margin, need, observe, openingEstimates, tip } from "./market-i20-plan.mjs";
+import { atHash, blockAt, buildMigration, buildPlan, call, canonical, chain, deploy, encodeStep, event, fee, i10Reserve, margin,
+  migrationCaps, need, newSeller, observe, observeRestoration, openingEstimates, requireSeedPosition, seedAtoms, sellerGroup, tip } from "./market-i20-plan.mjs";
+import { checkSuspension, readRecovery, verifyNegativeFence } from "./market-i20-recovery.mjs";
 
 const hashPattern = /^0x[0-9a-f]{64}$/i;
 const deny = toFunctionSelector("EligibilityChanged()");
 const json = (value) => JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item, 2);
+const seedAmendment = {
+  planDigest: "0xf5ae16bd603609d876f2266616db84ba19e191e91d43d381dd717f7f5fe539c9",
+  seller: "0xB26Bb1511526631C5f36591495B567274661034b",
+  nonce: "0",
+  gas: 274482n,
+};
 export const isRevert = (step) => step.id === "negative-accept";
 
 function number(plan, path) {
@@ -24,20 +32,26 @@ export function decodeReviewed(input, digest) {
   need(hashPattern.test(digest) && equalHex(keccak256(input), digest), "Digest do plano difere da revisão.");
   const report = JSON.parse(Buffer.from(input).toString("utf8"));
   const { plan, state } = report;
-  need(plan?.status === "REVIEW_ONLY" && plan.adminBudgetAvailable === true && plan.feesUsable === true &&
+  need(plan?.schemaVersion === "2" && ["migration", "rehearsal"].includes(plan.phase) && plan.status === "REVIEW_ONLY" &&
+    plan.adminBudgetAvailable === true && plan.feesUsable === true &&
     Array.isArray(plan.steps) && new Set(plan.steps.map(step => step.id)).size === plan.steps.length,
   "Plano não disponível para revisão operacional.");
+  const seller = newSeller(plan.seller);
   const actors = ["admin", "seller", "buyer", "treasury"].map(role => {
     const row = state?.players?.[role];
-    need(row && equalHex(row.address, deploy[role]) && row.sequence.length === 3, "Ator do plano inválido.");
+    need(row && equalHex(row.address, role === "seller" ? seller : deploy[role]) && row.sequence.length === 3, "Ator do plano inválido.");
     const fields = role === "admin" ? ["nativeWei"] :
       ["nativeWei", "eur", "usd", "eurGroup", "usdGroup", "eurBaseAt", "usdBaseAt", "eurAllowance", "usdAllowance"];
     const actor = { ...row, ...Object.fromEntries(fields.map(key => [key, number(row, key)])),
       sequence: row.sequence.map((_, index) => number(row.sequence, index)) };
-    if (role !== "admin") actor.group = { ...row.group, validUntil: number(row.group, "validUntil") };
+    if (role !== "admin") {
+      actor.group = { ...row.group, validUntil: number(row.group, "validUntil") };
+      actor.wallet = { ...row.wallet, epoch: number(row.wallet, "epoch") };
+    }
     return [role, actor];
   });
-  const recomputed = buildPlan({ ...state, players: Object.fromEntries(actors), timestamp: number(state, "timestamp"),
+  const build = plan.phase === "migration" ? buildMigration : buildPlan;
+  const recomputed = build({ ...state, players: Object.fromEntries(actors), timestamp: number(state, "timestamp"),
     baseFee: number(state, "baseFee"), pendingBaseFee: number(state, "pendingBaseFee"),
     controls: { cycleStartsAt: number(state.controls, "cycleStartsAt"), economicWindowEnd: number(state.controls, "economicWindowEnd") },
     active: { configHash: state.active.configHash, activationEpoch: number(state.active, "activationEpoch") } });
@@ -71,6 +85,19 @@ export function rpcEnvelope(step) {
     ...Object.fromEntries(limits.map(key => [key, toHex(number(step, key))])) };
 }
 
+export function seedAuthorization(step, digest) {
+  if (step.id !== "seed-seller" || !equalHex(digest, seedAmendment.planDigest)) return { step, digest };
+  need(step.role === "buyer" && equalHex(step.from, deploy.buyer) && equalHex(step.to, deploy.eur) &&
+    step.nonce === seedAmendment.nonce && step.value === "0" && step.gas === String(migrationCaps.seed) &&
+    step.maxFeePerGas === String(fee) && step.maxPriorityFeePerGas === String(tip) &&
+    step.functionName === "transfer" && step.args.length === 2 &&
+    equalHex(step.args[0], seedAmendment.seller) && step.args[1] === seedAtoms, "Seed diverge da revisão autorizada.");
+  const gas = String(seedAmendment.gas);
+  const worstWei = String(seedAmendment.gas * fee);
+  return { step: { ...step, gas, worstWei },
+    digest: keccak256(toHex(`LapLlace/I20/seed-seller/v2:${seedAmendment.planDigest}:${gas}:${worstWei}`)) };
+}
+
 function signingEnvelope(step) {
   need(number(step, "nonce") <= BigInt(Number.MAX_SAFE_INTEGER), "Nonce fora do limite suportado.");
   return { type: "eip1559", chainId: Number(deploy.chainId), to: step.to, data: step.data, nonce: Number(step.nonce),
@@ -102,7 +129,7 @@ export function verifyNegativeSimulation(result, head) {
   return rpcNumber(callResult.gasUsed);
 }
 
-export async function previewStep(rpc, simulate, step, report, { recovery = false } = {}) {
+export async function previewStep(rpc, simulate, step, report) {
   const { head, timestamp, controls, active, players, baseFee, pendingBaseFee } = report;
   const tx = rpcEnvelope(step);
   await nonces(rpc, step, head);
@@ -114,6 +141,22 @@ export async function previewStep(rpc, simulate, step, report, { recovery = fals
   need(balance >= total, "Funding do ator ainda não cobre o teto da operação.");
   if (step.role === "buyer") need(balance >= total + i10Reserve, "Preserve a reserva I10.");
   if (step.id === "suspend-treasury") need(balance >= total + 100000n * fee, "Reserve o custo da restauração antes da suspensão.");
+  if (step.id === "link-seller") {
+    need(equalHex(players.seller.wallet.groupId, zeroHash) && players.seller.wallet.epoch === 0n &&
+      players.seller.nativeWei === 0n && players.seller.sequence.every(value => value === 0n), "Seller deixou de estar no estado inicial.");
+    requireSeedPosition(players, timestamp);
+  }
+  if (["seed-seller", "top-up-buyer-seed"].includes(step.id)) {
+    need(equalHex(players.seller.wallet.groupId, sellerGroup) && players.seller.wallet.epoch === 1n, "O vínculo novo do seller deve estar confirmado.");
+    requireSeedPosition(players, timestamp);
+  }
+  if (step.id === "top-up-buyer-seed") {
+    const shortage = i10Reserve + migrationCaps.seed * fee - players.buyer.nativeWei;
+    need(shortage === number(step, "value") && players.buyer.sequence.every(value => value === players.buyer.sequence[0]),
+      "Top-up deve corresponder à falta de gas atual do buyer, com nonce estável.");
+  }
+  if (step.id === "fund-seller") need(players.seller.eur === seedAtoms && !players.seller.wallet.suspended,
+    "Funding do seller depende do seed confirmado e saldo íntegro.");
   if (step.id !== "restore-treasury") {
     need(timestamp >= controls.cycleStartsAt && timestamp < controls.economicWindowEnd, "Janela econômica encerrada.");
   }
@@ -130,8 +173,6 @@ export async function previewStep(rpc, simulate, step, report, { recovery = fals
   }
   const treasurySuspended = players.treasury.wallet.suspended;
   need(treasurySuspended === (isRevert(step) || step.id === "restore-treasury"), "Suspensão da tesouraria diverge da etapa.");
-  if (recovery) need(step.id === "restore-treasury" && players.seller.sequence.every(value => value === players.seller.sequence[0]),
-    "Recuperação exige seller sem operação pendente.");
   let measured;
   if (isRevert(step)) {
     measured = verifyNegativeSimulation(await simulate(tx, head.number), head);
@@ -144,7 +185,7 @@ export async function previewStep(rpc, simulate, step, report, { recovery = fals
   await nonces(rpc, step, head);
   await chain(rpc);
   return { status: "READY_FOR_REVIEW", blockNumber: head.number, blockHash: head.hash, step, measuredGas: measured, marginGas: margin(measured),
-    signingHash: keccak256(serializeTransaction(signingEnvelope(step))), recovery };
+    signingHash: keccak256(serializeTransaction(signingEnvelope(step))) };
 }
 
 function transferProof(receipt, token, from, to, amount) {
@@ -158,9 +199,9 @@ async function verifyEffects(rpc, step, receipt, mined) {
     const parent = await blockAt(rpc, toHex(rpcNumber(receipt.blockNumber) - 1n));
     need(equalHex(parent?.hash, mined.parentHash), "Pai canônico do revert não confere.");
     const snapshot = async (block) => Promise.all([
-      ...["eur", "usd"].flatMap(token => [deploy.seller, deploy.buyer, deploy.treasury].map(actor =>
+      ...["eur", "usd"].flatMap(token => [step.from, deploy.buyer, deploy.treasury].map(actor =>
         call(rpc, token, "balanceOf", [actor], block))),
-      call(rpc, "eur", "allowance", [deploy.seller, deploy.market], block),
+      call(rpc, "eur", "allowance", [step.from, deploy.market], block),
       call(rpc, "usd", "allowance", [deploy.buyer, deploy.market], block),
       call(rpc, "market", "offerStatus", [a], block), call(rpc, "market", "proposalStatus", [a, b], block),
     ]);
@@ -193,21 +234,44 @@ async function verifyEffects(rpc, step, receipt, mined) {
   }
   if (step.functionName === "acceptProposal") {
     event(receipt, "market", "TradeSettled", args => args.offerId === a && args.proposalId === b && equalHex(args.termsHash, d) &&
-      equalHex(args.seller, deploy.seller) && equalHex(args.buyer, deploy.buyer) && equalHex(args.treasury, deploy.treasury) &&
+      equalHex(args.seller, step.from) && equalHex(args.buyer, deploy.buyer) && equalHex(args.treasury, deploy.treasury) &&
       args.baseAmountAtoms === 30000000n && args.sellerNetAtoms === 31693200n && args.treasuryAtoms === 646800n);
-    transferProof(receipt, "eur", deploy.seller, deploy.buyer, 30000000n);
-    transferProof(receipt, "usd", deploy.buyer, deploy.seller, 31693200n);
+    transferProof(receipt, "eur", step.from, deploy.buyer, 30000000n);
+    transferProof(receipt, "usd", deploy.buyer, step.from, 31693200n);
     transferProof(receipt, "usd", deploy.buyer, deploy.treasury, 646800n);
     const [offerStatus, proposalStatus, eurAllowance, usdAllowance] = await Promise.all([
       call(rpc, "market", "offerStatus", [a], mined), call(rpc, "market", "proposalStatus", [a, b], mined),
-      call(rpc, "eur", "allowance", [deploy.seller, deploy.market], mined), call(rpc, "usd", "allowance", [deploy.buyer, deploy.market], mined),
+      call(rpc, "eur", "allowance", [step.from, deploy.market], mined), call(rpc, "usd", "allowance", [deploy.buyer, deploy.market], mined),
     ]);
     need(offerStatus === 1 && proposalStatus === 3 && eurAllowance === 0n && usdAllowance === 0n, "Liquidação não encerrou oferta e allowances.");
   }
   if (step.functionName === "setWalletSuspended") {
     const change = event(receipt, "eligibility", "WalletSuspensionChanged", args => equalHex(args.wallet, a) && args.suspended === b);
     const wallet = await call(rpc, "eligibility", "walletState", [a], mined);
-    need(wallet.suspended === b && wallet.epoch === change.epoch, "Epoch da tesouraria diverge do evento.");
+    const parent = await blockAt(rpc, toHex(rpcNumber(receipt.blockNumber) - 1n));
+    need(equalHex(parent?.hash, mined.parentHash), "Pai da alteração da tesouraria não canônico.");
+    const before = await call(rpc, "eligibility", "walletState", [a], parent);
+    need(wallet.suspended === b && before.suspended === !b && wallet.epoch === change.epoch && wallet.epoch === before.epoch + 1n &&
+      equalHex(before.groupId, wallet.groupId), "Epoch da tesouraria diverge do evento e do pré-estado.");
+    return { walletEpoch: wallet.epoch, groupId: wallet.groupId, suspended: wallet.suspended };
+  }
+  if (step.id === "link-seller") {
+    event(receipt, "eligibility", "WalletLinked", args => equalHex(args.wallet, a) && equalHex(args.groupId, b));
+    const wallet = await call(rpc, "eligibility", "walletState", [a], mined);
+    need(equalHex(wallet.groupId, sellerGroup) && wallet.epoch === 1n && !wallet.suspended, "Recibo não confirma o novo vínculo.");
+  }
+  if (step.id === "seed-seller") {
+    transferProof(receipt, "eur", deploy.buyer, a, b);
+    const parent = await blockAt(rpc, toHex(rpcNumber(receipt.blockNumber) - 1n));
+    need(equalHex(parent?.hash, mined.parentHash), "Pai do seed não canônico.");
+    const balances = async (block) => Promise.all([
+      call(rpc, "eur", "balanceOf", [a], block), call(rpc, "eur", "balanceOf", [deploy.buyer], block),
+      call(rpc, "eur", "groupBalance", [sellerGroup], block),
+    ]);
+    const [before, after] = await Promise.all([balances(parent), balances(mined)]);
+    need(before[0] === 0n && after[0] === seedAtoms && before[1] - after[1] === seedAtoms &&
+      after[2] - before[2] === seedAtoms && after[1] >= 30000000n && after[2] <= 220000000n,
+    "Saldos do seed ou espaço para I10 divergem.");
   }
   if (!step.functionName) {
     const parent = await blockAt(rpc, toHex(rpcNumber(receipt.blockNumber) - 1n));
@@ -245,6 +309,30 @@ export async function checkReceipt(rpc, step, hash, head) {
     costWei: rpcNumber(receipt.gasUsed) * price, ...effects };
 }
 
+export async function proveMigration(rpc, seller, hashes, head) {
+  need(hashes.length === 2 && !equalHex(...hashes), "Informe os dois hashes distintos do vínculo e seed.");
+  const operations = [
+    { id: "link-seller", from: deploy.admin, to: deploy.eligibility, functionName: "linkWallet", args: [seller, sellerGroup], cap: migrationCaps.link },
+    { id: "seed-seller", from: deploy.buyer, to: deploy.eur, functionName: "transfer", args: [seller, seedAtoms], cap: migrationCaps.seed },
+  ];
+  const evidence = [];
+  for (const [i, operation] of operations.entries()) {
+    const hash = hashes[i];
+    need(hashPattern.test(hash), "Hash de vínculo ou seed malformado.");
+    const tx = await rpc("eth_getTransactionByHash", [hash]);
+    const cap = operation.id === "seed-seller" && tx && equalHex(seller, seedAmendment.seller) &&
+      rpcNumber(tx.nonce) === BigInt(seedAmendment.nonce) ? seedAmendment.gas : operation.cap;
+    need(tx && rpcNumber(tx.gas) <= cap, "Transação de migração ausente ou fora do teto.");
+    const step = { ...operation, data: encodeStep(operation), gas: String(rpcNumber(tx.gas)), nonce: String(rpcNumber(tx.nonce)),
+      maxFeePerGas: String(fee), maxPriorityFeePerGas: String(tip), value: "0" };
+    const receipt = await checkReceipt(rpc, step, hash, head);
+    need(receipt.status === "CONFIRMED", "Migração aguarda os dois recibos e duas confirmações.");
+    if (i) orderedReceipt(receipt, evidence[0].blockNumber);
+    evidence.push({ id: step.id, hash, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash, nonce: step.nonce, gas: step.gas });
+  }
+  return evidence;
+}
+
 function orderedReceipt(result, precedingBlock) {
   need(result.status !== "CONFIRMED" || rpcNumber(result.blockNumber) > rpcNumber(precedingBlock),
     "Cada operação deve suceder o bloco do último recibo confirmado.");
@@ -271,7 +359,65 @@ async function journal(path, digest, id) {
   }
 }
 
-export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery = false }) {
+async function verifyRecoverySuspension(rpc, plan, digest, recovery, path, head) {
+  const step = resolveStep(plan.steps.find(item => item.id === "suspend-treasury"), new Map());
+  const intent = await journal(path(step), digest, step.id);
+  need(intent && equalHex(intent.hash, recovery.suspensionHash), "Restauração exige o intento e recibo da suspensão aprovada.");
+  const suspension = await checkReceipt(rpc, step, intent.hash, head);
+  need(suspension.status === "CONFIRMED" && equalHex(suspension.blockHash, recovery.suspensionBlockHash) &&
+    suspension.walletEpoch === number(plan, "treasuryEpoch") + 1n && suspension.walletEpoch === BigInt(recovery.suspendedEpoch),
+  "A suspensão não está confirmada no bloco e epoch da autorização.");
+  return suspension;
+}
+
+async function recoveryContext(rpc, plan, digest, recovery, path, report, suspension) {
+  checkSuspension(recovery, suspension, report.players.treasury.wallet, number(plan, "treasuryEpoch"));
+  const negative = plan.steps.find(item => isRevert(item));
+  const intent = await journal(path(negative), digest, negative.id);
+  let proposal;
+  let expected;
+  if (recovery.negativeHash) {
+    const prior = new Map();
+    for (const id of ["negative-offer", "negative-proposal"]) {
+      const step = resolveStep(plan.steps.find(item => item.id === id), prior);
+      const proof = await journal(path(step), digest, id);
+      need(proof, "Fence exige a oferta e proposta negativas registradas.");
+      const result = await checkReceipt(rpc, step, proof.hash, report.head);
+      need(result.status === "CONFIRMED" && rpcNumber(result.blockNumber) < rpcNumber(suspension.blockNumber),
+        "Oferta e proposta precisam ser canônicas e anteriores à suspensão.");
+      prior.set(id, result);
+    }
+    const step = resolveStep(negative, prior);
+    proposal = await call(rpc, "market", "getProposal", step.args.slice(0, 2), report.head);
+    need(equalHex(proposal.terms.termsHash, step.args[3]) && equalHex(proposal.buyer, deploy.buyer), "Termos canônicos do fence divergem.");
+    expected = rpcEnvelope(step);
+  }
+  const disposition = await verifyNegativeFence(rpc, { recovery, intent, seller: plan.seller, expected, proposal,
+    head: report.head, suspension, nonce: number(negative, "nonce") });
+  await canonical(rpc, report.head);
+  return disposition;
+}
+
+async function fenceRecord(path, recovery, directory) {
+  try {
+    await persist(path, { digest: recovery.digest, roundDigest: recovery.roundDigest, negativeHash: recovery.negativeHash }, directory);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const saved = JSON.parse(await readFile(path, "utf8"));
+    need(equalHex(saved.digest, recovery.digest), "Fence já pertence a outra autorização.");
+  }
+}
+
+async function noFence(path, message) {
+  try {
+    await readFile(path);
+    throw new Error(message);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+
+export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery }) {
   const dir = await realpath(directory);
   need(["preview", "assemble", "submit", "check"].includes(mode) && (!recovery || id === "restore-treasury"), "Modo de operação inválido.");
   const index = plan.steps.findIndex(step => step.id === id);
@@ -279,29 +425,65 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   const path = step => join(dir, `${step.from.toLowerCase()}-${step.nonce}.intent.json`);
   const prior = new Map();
   let precedingBlock = plan.anchor.number;
+  const fencePath = join(dir, `${digest.slice(2)}.negative-accept.fence.json`);
+  const fenced = "Aceite negativo bloqueado pelo fence durável de restauração.";
+  if (id === "negative-accept" && mode !== "check") await noFence(fencePath, fenced);
+  if (id === "restore-treasury" && mode !== "check" && !recovery) {
+    await noFence(fencePath, "Use a autorização de restauração já vinculada ao fence.");
+  }
   await chain(rpc);
   await canonical(rpc, plan.anchor);
   const head = await blockAt(rpc, "latest");
-  for (const previous of plan.steps.slice(0, index)) {
+  let suspension;
+  if (recovery) {
+    suspension = await verifyRecoverySuspension(rpc, plan, digest, recovery, path, head);
+    precedingBlock = suspension.blockNumber;
+  }
+  for (const previous of recovery ? [] : plan.steps.slice(0, index)) {
     const intent = await journal(path(previous), digest, previous.id);
-    if (recovery && isRevert(previous) && !intent) continue;
     const result = intent && await checkReceipt(rpc, resolveStep(previous, prior), intent.hash, head);
     need(result?.status === "CONFIRMED", `Aguardando recibo e efeitos de ${previous.id}.`);
     prior.set(previous.id, orderedReceipt(result, precedingBlock));
     precedingBlock = result.blockNumber;
   }
-  const step = resolveStep(plan.steps[index], prior);
+  const authorization = seedAuthorization(resolveStep(plan.steps[index], prior), digest);
+  const { step } = authorization;
   const intentPath = path(step);
-  const existing = await journal(intentPath, digest, id);
+  const authorizationDigest = recovery?.digest ?? authorization.digest;
+  const existing = await journal(intentPath, authorizationDigest, id);
   if (mode === "check") {
-    return existing ? orderedReceipt(await checkReceipt(rpc, step, existing.hash, head), precedingBlock) : { status: "NO_INTENT" };
+    if (!existing) return { status: "NO_INTENT" };
+    const result = orderedReceipt(await checkReceipt(rpc, step, existing.hash, head), precedingBlock);
+    if (!recovery || result.status !== "CONFIRMED") return result;
+    need(result.walletEpoch === suspension.walletEpoch + 1n && equalHex(result.groupId, suspension.groupId),
+      "Restauração não confirma a transição do epoch autorizado.");
+    return { ...result, status: "TREASURY_RESTORED", rehearsalStatus: "NOT_ADJUDICATED" };
   }
   need(!existing, "Intento já existe. Reconcilie com check.");
-  const report = await observe(rpc, { restoring: step.id === "restore-treasury" });
-  need(equalHex(report.active.configHash, plan.policy.configHash) && report.active.activationEpoch === BigInt(plan.policy.activationEpoch),
-    "Política mudou desde a revisão do plano.");
-  const preview = await previewStep(rpc, simulate, step, report, { recovery });
+  const report = recovery ? await observeRestoration(rpc) : await observe(rpc, {
+    seller: plan.seller, migrating: plan.phase === "migration", restoring: step.id === "restore-treasury",
+  });
+  if (!recovery && plan.migration && index === 0) {
+    const evidence = await proveMigration(rpc, plan.seller, plan.migration.map(item => item.hash), report.head);
+    need(json(evidence) === json(plan.migration), "Provas do vínculo e seed mudaram.");
+  }
+  if (!recovery) {
+    need(equalHex(report.active.configHash, plan.policy.configHash) && report.active.activationEpoch === BigInt(plan.policy.activationEpoch),
+      "Política mudou desde a revisão do plano.");
+    const nextBuyer = plan.steps.slice(index).find(item => item.role === "buyer");
+    const lastBuyer = plan.steps.findLast(item => item.role === "buyer");
+    const buyerNonce = nextBuyer ? number(nextBuyer, "nonce") : number(lastBuyer, "nonce") + 1n;
+    need(report.players.buyer.sequence.every(value => value === buyerNonce), "Nonce do buyer mudou fora da rodada exclusiva I20.");
+    if (id === "suspend-treasury" || id === "restore-treasury") {
+      const epoch = number(plan, "treasuryEpoch") + (id === "restore-treasury" ? 1n : 0n);
+      need(report.players.treasury.wallet.epoch === epoch, "Epoch da tesouraria mudou desde a revisão do plano.");
+    }
+  }
+  const disposition = recovery && await recoveryContext(rpc, plan, digest, recovery, path, report, suspension);
+  const preview = await previewStep(rpc, simulate, step, report);
+  if (recovery) Object.assign(preview, { disposition, rehearsalStatus: "NOT_ADJUDICATED" });
   if (mode === "preview") return preview;
+  if (recovery) await fenceRecord(fencePath, recovery, dir);
   const payload = (await readFile(input, "utf8")).trim();
   if (mode === "assemble") need(/^0x[0-9a-f]{130}$/i.test(payload), "Assinatura precisa ter 65 bytes.");
   else need(/^0x02(?:[0-9a-f]{2})+$/i.test(payload), "Use um envelope EIP-1559 serializado.");
@@ -314,11 +496,21 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
     try { await handle.writeFile(`${raw}\n`); } finally { await handle.close(); }
     return { status: "ASSEMBLED", hash };
   }
-  const intent = { digest, hash, step: id, status: "UNKNOWN" };
+  const intent = { digest: authorizationDigest, hash, step: id, status: "UNKNOWN" };
   await persist(intentPath, intent, dir);
   try {
     await chain(rpc);
     await nonces(rpc, step, report.head);
+    if (id === "negative-accept") await noFence(fencePath, fenced);
+    if (id === "restore-treasury" && !recovery) await noFence(fencePath, "Use a autorização de contingência vinculada ao fence.");
+    if (recovery) {
+      const current = await observeRestoration(rpc);
+      await canonical(rpc, { number: suspension.blockNumber, hash: suspension.blockHash });
+      await recoveryContext(rpc, plan, digest, recovery, path, current, suspension);
+      await nonces(rpc, step, current.head);
+      need(current.baseFee + tip <= fee && current.pendingBaseFee + tip <= fee &&
+        current.players.admin.nativeWei >= fee * number(step, "gas"), "Taxa ou saldo mudou na restauração.");
+    }
     need(equalHex(await rpc("eth_sendRawTransaction", [raw]), hash), "Hash devolvido diverge.");
     return { ...intent, status: "SUBMITTED" };
   } catch { return intent; }
@@ -344,22 +536,27 @@ function validatedSimulator(endpoint) {
 if (import.meta.main) {
   try {
     const [mode, directory, planFile, digest, id, ...remaining] = process.argv.slice(2);
-    const recovery = remaining.includes("--recover");
-    const inputs = remaining.filter(value => value !== "--recover");
+    const flagIndex = remaining.indexOf("--recover");
+    const inputs = flagIndex < 0 ? remaining : remaining.slice(0, flagIndex);
+    const recoveryArgs = flagIndex < 0 ? [] : remaining.slice(flagIndex + 1);
     const endpoint = process.env.SEPOLIA_RPC_URL;
     const rpc = httpRpc(endpoint, mode, process.env.SEPOLIA_ARCHIVE_RPC_URL);
     if (mode === "plan") {
-      need(!directory, "Uso: market-i20.mjs plan");
-      const state = await observe(rpc);
-      const plan = buildPlan(state);
+      need(directory && !id && !remaining.length && Boolean(planFile) === Boolean(digest), "Uso: market-i20.mjs plan <seller> [<link-hash> <seed-hash>]");
+      const migration = !planFile;
+      const state = await observe(rpc, { seller: directory, migrating: migration });
+      if (!migration) state.migration = await proveMigration(rpc, state.players.seller.address, [planFile, digest], state.head);
+      const plan = (migration ? buildMigration : buildPlan)(state);
       console.log(json({ state, plan, openingEstimates: await openingEstimates(rpc, plan) }));
     } else {
-      need(directory && planFile && digest && id && inputs.length === (["assemble", "submit"].includes(mode) ? 1 : 0),
-        "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover]");
+      need(directory && planFile && digest && id && inputs.length === (["assemble", "submit"].includes(mode) ? 1 : 0) &&
+        (flagIndex < 0 || (id === "restore-treasury" && recoveryArgs.length === 2)),
+      "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover <autorização> <digest>]");
       const plan = decodeReviewed(await readFile(planFile), digest);
+      const recovery = recoveryArgs.length ? readRecovery(await readFile(recoveryArgs[0]), recoveryArgs[1], digest) : undefined;
       const result = await operate(rpc, validatedSimulator(endpoint), { mode, directory, plan, digest, id, recovery, input: inputs[0] });
       console.log(json(result));
-      if (!["READY_FOR_REVIEW", "ASSEMBLED", "SUBMITTED", "CONFIRMED"].includes(result.status)) process.exitCode = 2;
+      if (!["READY_FOR_REVIEW", "ASSEMBLED", "SUBMITTED", "CONFIRMED", "TREASURY_RESTORED"].includes(result.status)) process.exitCode = 2;
     }
   } catch (error) {
     console.error(error.code === "EEXIST" ? "Arquivo exclusivo já existe. Preserve e reconcilie." :
