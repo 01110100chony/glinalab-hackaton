@@ -1,146 +1,185 @@
-import {
-  decodePairsMask,
-  formatBpsPercent,
-  formatDurationPtBr,
-} from "../integration/atoms";
-import type { TransferSessionState } from "../integration/transferGateway";
-import { StatusPill } from "../ui/StatusPill";
+"use client";
+
+import type { PolicyConfigJson, UIntDec } from "@lapllace/contracts-api";
+import { decodePairsMask, formatBpsPercent, formatDurationPtBr } from "../integration/atoms";
+import { ArrowUpRightIcon, ChevronDownIcon } from "../ui/Icons";
 import styles from "./ActivePolicyView.module.css";
 
 interface ActivePolicyViewProps {
-  session: TransferSessionState;
+  policyConfig: PolicyConfigJson;
+  activationEpoch: UIntDec;
+  configHash: string | null;
+  sourceLabel: string;
+  footnote: string;
+  deployedLinks?: ReadonlyArray<{ label: string; href: string }>;
 }
 
-const MATRIX_CODES = [0, 1, 2, 3] as const;
-const MATRIX_NAMES: Record<number, string> = {
-  0: "0 · Unknown",
-  1: "1 · Jurisdição A",
-  2: "2 · Jurisdição B",
-  3: "3 · Jurisdição C",
-};
+const HEADERS = ["0 · Desc.", "1 · A", "2 · B", "3 · C"] as const;
+const ROW_LABELS = ["0 · Desconhecida", "1 · Jurisdição A", "2 · Jurisdição B", "3 · Jurisdição C"] as const;
 
-export function ActivePolicyView({ session }: ActivePolicyViewProps) {
-  const { policy } = session;
-  const cells = decodePairsMask(policy.config.pairsMask);
+export function ActivePolicyView({
+  policyConfig,
+  activationEpoch,
+  configHash,
+  sourceLabel,
+  footnote,
+  deployedLinks,
+}: ActivePolicyViewProps) {
+  const cells = decodePairsMask(policyConfig.pairsMask);
+  const eurCap = formatBpsPercent(policyConfig.eur.capBps);
+  const usdCap = formatBpsPercent(policyConfig.usd.capBps);
+  const lockLabel = formatDurationPtBr(policyConfig.eur.lockDurationSeconds).split(" (")[0];
+
+  const rows = [0, 1, 2, 3].map((fromCode) =>
+    cells.filter((cell) => cell.fromCode === fromCode),
+  );
 
   return (
-    <div className={styles.stack} data-testid="active-policy-view">
-      <section aria-labelledby="policy-summary-heading" className={styles.panel}>
-        <div className={styles.header}>
-          <div>
-            <p className={styles.eyebrow}>Política ativa · Leitura das fixtures v1</p>
-            <h2 id="policy-summary-heading" className={styles.title}>
-              Regras vigentes de transferência
-            </h2>
-          </div>
-          <StatusPill tone="info" label={`Formato v${policy.config.formatVersion} · Epoch ${policy.activationEpoch}`} />
+    <section className={styles.section} aria-label="Política vigente" data-testid="policy-section">
+      <div className={styles.headerRow}>
+        <div>
+          <p className={styles.kicker}>Política vigente</p>
+          <h1 className={styles.title}>Regras claras.</h1>
+        </div>
+        <p className={styles.sourceMeta}>{sourceLabel}</p>
+      </div>
+
+      <div className={styles.metricsGrid}>
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Concentração</span>
+          <strong className={`${styles.metricValue} tabular-nums`}>{eurCap}</strong>
+          <p className={styles.metricDesc}>
+            Teto por grupo sobre a oferta fixa (EURf {eurCap} · USDf {usdCap}).
+          </p>
         </div>
 
-        <p className={styles.lead}>
-          Todas as transferências positivas (diretas ou delegadas via <code>transferFrom</code>) passam pelo mesmo avaliador determinístico. Estes parâmetros vêm da fixture canônica <code>policy-v1.json</code>.
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Carência</span>
+          <strong className={`${styles.metricValue} tabular-nums`}>{lockLabel}</strong>
+          <p className={styles.metricDesc}>
+            Prazo mínimo rígido após habilitação do grupo no ativo.
+          </p>
+        </div>
+
+        <div className={styles.metricItem}>
+          <span className={styles.kicker}>Rotas</span>
+          <strong className={styles.metricValue}>A ↔ B</strong>
+          <p className={styles.metricDesc}>
+            A → A e B → B também permitidas; jurisdição C bloqueada nesta política.
+          </p>
+        </div>
+      </div>
+
+      <div className={styles.block}>
+        <h2 className={styles.blockTitle}>Matriz direcional de jurisdições</h2>
+        <p className={styles.blockDesc}>
+          Cada transferência valida o par origem → destino na política ativa.
         </p>
 
-        <div className={styles.cardsGrid}>
-          <article className={styles.ruleCard}>
-            <h3>Ativo EURf</h3>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Teto de concentração</dt>
-                <dd className="tabular-nums">
-                  {formatBpsPercent(policy.config.eur.capBps)} ({policy.config.eur.capBps} bps)
-                </dd>
-              </div>
-              <div>
-                <dt>Carência rígida</dt>
-                <dd className="tabular-nums">
-                  {formatDurationPtBr(policy.config.eur.lockDurationSeconds)}
-                </dd>
-              </div>
-            </dl>
-          </article>
-
-          <article className={styles.ruleCard}>
-            <h3>Ativo USDf</h3>
-            <dl className={styles.kv}>
-              <div>
-                <dt>Teto de concentração</dt>
-                <dd className="tabular-nums">
-                  {formatBpsPercent(policy.config.usd.capBps)} ({policy.config.usd.capBps} bps)
-                </dd>
-              </div>
-              <div>
-                <dt>Carência rígida</dt>
-                <dd className="tabular-nums">
-                  {formatDurationPtBr(policy.config.usd.lockDurationSeconds)}
-                </dd>
-              </div>
-            </dl>
-          </article>
-
-          <article className={styles.ruleCard}>
-            <h3>Separação de conceitos</h3>
-            <ul className={styles.conceptList}>
-              <li>
-                <strong>Carência (7 dias) vs. Penalidade (30 dias):</strong> taxa comercial nunca antecipa a carência rígida do ativo.
-              </li>
-              <li>
-                <strong>Elegibilidade vs. Allowance:</strong> autorizar gasto ERC-20 não aprova o participante nem suas carteiras no Registry.
-              </li>
-              <li>
-                <strong>Concentração por grupo:</strong> saldos de múltiplas carteiras do mesmo <code>groupId</code> são somados antes de checar o teto.
-              </li>
-            </ul>
-          </article>
-        </div>
-      </section>
-
-      <section aria-labelledby="jurisdiction-matrix-heading" className={styles.panel}>
-        <div className={styles.header}>
-          <div>
-            <p className={styles.eyebrow}>Matriz direcional · allowedPairsMask = {policy.config.pairsMask}</p>
-            <h2 id="jurisdiction-matrix-heading" className={styles.title}>
-              Pares de jurisdição permitidos (4×4)
-            </h2>
-          </div>
-        </div>
-
-        <div className={styles.matrixScroll}>
-          <table className={styles.matrixTable}>
-            <caption className="visually-hidden">
-              Permissões origem (linhas) para destino (colunas) conforme bitmask allowedPairsMask={policy.config.pairsMask}
-            </caption>
+        <div className={styles.matrixWrap}>
+          <table className={styles.matrix} data-testid="jurisdiction-matrix">
             <thead>
               <tr>
                 <th scope="col">Origem \ Destino</th>
-                {MATRIX_CODES.map((col) => (
+                {HEADERS.map((col) => (
                   <th key={col} scope="col">
-                    {MATRIX_NAMES[col]}
+                    {col}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {MATRIX_CODES.map((row) => (
-                <tr key={row}>
-                  <th scope="row">{MATRIX_NAMES[row]}</th>
-                  {MATRIX_CODES.map((col) => {
-                    const cell = cells.find((c) => c.fromCode === row && c.toCode === col)!;
-                    return (
-                      <td key={col}>
-                        <StatusPill
-                          tone={cell.allowed ? "ok" : "danger"}
-                          label={cell.allowed ? "Permitido" : "Bloqueado"}
-                          compact
-                        />
-                      </td>
-                    );
-                  })}
+              {rows.map((rowCells, fromIndex) => (
+                <tr key={ROW_LABELS[fromIndex]}>
+                  <th scope="row">{ROW_LABELS[fromIndex]}</th>
+                  {rowCells.map((cell) => (
+                    <td
+                      key={`${cell.fromCode}-${cell.toCode}`}
+                      className={cell.allowed ? styles.cellAllowed : styles.cellBlocked}
+                    >
+                      {cell.allowed ? "✓ Permitida" : "— Bloqueada"}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
-    </div>
+      </div>
+
+      <div className={styles.principlesGrid}>
+        <div className={styles.principle}>
+          <h2 className={styles.blockTitle}>O grupo inteiro entra na conta.</h2>
+          <p className={styles.blockDesc}>
+            Somamos os saldos de todas as carteiras vinculadas ao mesmo grupo antes de verificar o
+            limite de concentração. Criar novas carteiras não aumenta a margem.
+          </p>
+        </div>
+
+        <div className={styles.principle}>
+          <h2 className={styles.blockTitle}>Carência, taxa comercial e allowance são distintos.</h2>
+          <p className={styles.blockDesc}>
+            Allowance autoriza gasto ERC-20; habilitação vem do registro de elegibilidade. A
+            penalidade comercial do mercado secundário nunca antecipa a carência rígida de 7 dias.
+          </p>
+        </div>
+      </div>
+
+      {deployedLinks && deployedLinks.length > 0 ? (
+        <div className={styles.linksRow} aria-label="Evidências públicas na Sepolia">
+          {deployedLinks.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.proofLink}
+            >
+              <span>{link.label}</span>
+              <ArrowUpRightIcon size={14} />
+            </a>
+          ))}
+        </div>
+      ) : null}
+
+      <details className={styles.disclosure} data-testid="policy-technical-disclosure">
+        <summary className={styles.disclosureSummary}>
+          <span>Parâmetros técnicos da política</span>
+          <ChevronDownIcon size={15} className={styles.chevron} />
+        </summary>
+        <dl className={styles.techList}>
+          <div className={styles.techItem}>
+            <dt>Versão do formato</dt>
+            <dd>v{policyConfig.formatVersion}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>Época de ativação</dt>
+            <dd>{activationEpoch}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>allowedPairsMask</dt>
+            <dd>{policyConfig.pairsMask}</dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>EURf capBps / carência</dt>
+            <dd>
+              {policyConfig.eur.capBps} bps / {policyConfig.eur.lockDurationSeconds} s
+            </dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>USDf capBps / carência</dt>
+            <dd>
+              {policyConfig.usd.capBps} bps / {policyConfig.usd.lockDurationSeconds} s
+            </dd>
+          </div>
+          <div className={styles.techItem}>
+            <dt>Hash de configuração (configHash)</dt>
+            <dd>{configHash ?? "Indisponível em simulação local"}</dd>
+          </div>
+        </dl>
+      </details>
+
+      <p className={styles.footnote}>{footnote}</p>
+    </section>
   );
 }

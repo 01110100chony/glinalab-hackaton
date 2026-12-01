@@ -1,142 +1,150 @@
 "use client";
 
-import type { Asset } from "@lapllace/contracts-api";
-import { formatAtomsParts, formatBpsPercent } from "../integration/atoms";
-import type {
-  FixtureCondition,
-  PreflightResponse,
-  RecipientOption,
-  TransferSessionState,
-} from "../integration/transferGateway";
-import { MonetaryAmount } from "../ui/MonetaryAmount";
-import { StatusPill } from "../ui/StatusPill";
+import { useCallback, useId } from "react";
+import type { Asset, UIntDec } from "@lapllace/contracts-api";
+import { formatAtomsParts } from "../integration/atoms";
+import { ArrowRightIcon, ChevronDownIcon, CloseIcon } from "../ui/Icons";
 import { useModalDialog } from "../ui/useModalDialog";
 import styles from "./ConfirmTransferDialog.module.css";
 
 interface ConfirmTransferDialogProps {
   open: boolean;
-  session: TransferSessionState;
   asset: Asset;
-  amountAtoms: string;
-  recipient: RecipientOption;
-  condition: FixtureCondition;
-  preflight: PreflightResponse | null;
+  amountAtoms: UIntDec;
+  senderDisplay: string;
+  recipientDisplay: string;
+  policyContext: string;
+  sourceLabel: string;
+  networkLabel: string;
+  confirmLabel?: string;
+  note?: string;
+  submitting?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 export function ConfirmTransferDialog({
   open,
-  session,
   asset,
   amountAtoms,
-  recipient,
-  condition,
-  preflight,
+  senderDisplay,
+  recipientDisplay,
+  policyContext,
+  sourceLabel,
+  networkLabel,
+  confirmLabel = "Confirmar envio",
+  note = "As quatro regras serão revalidadas no momento do envio. Nenhuma ação ocorre antes da sua confirmação.",
+  submitting = false,
   onCancel,
   onConfirm,
 }: ConfirmTransferDialogProps) {
-  const dialogRef = useModalDialog({
-    open,
-    onClose: (returnValue) => {
+  const titleId = useId();
+  const handleClose = useCallback(
+    (returnValue: string) => {
       if (returnValue === "confirm") {
         onConfirm();
       } else {
         onCancel();
       }
     },
-  });
+    [onCancel, onConfirm],
+  );
 
-  if (!preflight) return null;
+  const dialogRef = useModalDialog({ open, onClose: handleClose });
+  const parts = formatAtomsParts(amountAtoms);
 
   return (
     <dialog
       ref={dialogRef}
       className={styles.dialog}
-      aria-labelledby="confirm-transfer-title"
+      aria-labelledby={titleId}
+      data-testid="confirm-transfer-dialog"
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Confirmação explícita · Fixture S01</p>
-          <h1 id="confirm-transfer-title" className={styles.title}>
-            Revisar transferência fictícia
-          </h1>
+          <p className={styles.kicker}>Revisão</p>
+          <h2 id={titleId} className={styles.title}>
+            Confira o movimento.
+          </h2>
         </div>
-        <StatusPill tone="ok" label="Pré-verificação aprovada" compact />
+        <button
+          type="button"
+          className={styles.closeBtn}
+          onClick={() => dialogRef.current?.close("cancel")}
+          aria-label="Fechar revisão"
+        >
+          <CloseIcon size={16} />
+        </button>
       </div>
 
       <div className={styles.body}>
-        <p className={styles.intro}>
-          Confira os dados da operação antes de concluir a simulação em{" "}
-          <strong>{session.mode === "development-fixture" ? "modo fixture local (S01)" : "testnet"}</strong>.
-          Ativos EURf e USDf não possuem valor monetário.
-        </p>
+        <div className={styles.amountBlock}>
+          <div className={`${styles.amountDisplay} tabular-nums`}>
+            {parts.compact}
+            <span className={styles.amountUnit}>{asset}</span>
+          </div>
+          <p className={`${styles.exactLine} tabular-nums`}>
+            Valor exato: {parts.full} {asset}
+          </p>
+        </div>
 
-        <dl className={styles.summaryGrid}>
-          <div>
-            <dt>Ativo e quantidade</dt>
-            <dd>
-              <MonetaryAmount atoms={amountAtoms} asset={asset} emphasize />
-            </dd>
+        <dl className={styles.list}>
+          <div className={styles.row}>
+            <dt>De</dt>
+            <dd>{senderDisplay}</dd>
           </div>
-          <div>
-            <dt>Payload em atoms (10⁻⁶)</dt>
-            <dd className="tabular-nums">
-              <code>{amountAtoms}</code>
-            </dd>
+          <div className={styles.row}>
+            <dt>Para</dt>
+            <dd>{recipientDisplay}</dd>
           </div>
-          <div>
-            <dt>Origem</dt>
-            <dd>
-              {session.participant.displayName} ({session.participant.groupId} ·{" "}
-              {session.participant.jurisdictionLabel})
-            </dd>
+          <div className={styles.row}>
+            <dt>Política verificada</dt>
+            <dd>{policyContext}</dd>
           </div>
-          <div>
-            <dt>Destinatário</dt>
-            <dd>
-              {recipient.displayName} ({recipient.groupId} · {recipient.jurisdictionLabel})
-            </dd>
+          <div className={styles.row}>
+            <dt>Fonte da consulta</dt>
+            <dd>{sourceLabel}</dd>
           </div>
-          <div>
-            <dt>Concentração projetada</dt>
-            <dd className="tabular-nums">
-              {formatBpsPercent(preflight.concentration.afterPercentBps)} de{" "}
-              {formatBpsPercent(preflight.concentration.capBps)} (
-              {formatAtomsParts(preflight.concentration.afterAtoms).full} {asset})
-            </dd>
-          </div>
-          <div>
-            <dt>Política consultada</dt>
-            <dd className="tabular-nums">
-              Epoch {preflight.activationEpoch} · {preflight.requestId}
-            </dd>
+          <div className={styles.row}>
+            <dt>Rede</dt>
+            <dd>{networkLabel}</dd>
           </div>
         </dl>
 
-        {condition === "tx-timeout-unknown" || condition === "tx-reverted" ? (
-          <p className={styles.simAlert}>
-            <strong>Simulação de borda ativa:</strong>{" "}
-            {condition === "tx-timeout-unknown"
-              ? "o envio simulará timeout após broadcast (estado UNKNOWN para reconciliação)."
-              : "o envio simulará reversão na execução final (MINED_REVERT), mantendo saldos intactos."}
+        <details className={styles.disclosure}>
+          <summary className={styles.disclosureSummary}>
+            <span>Detalhes técnicos</span>
+            <ChevronDownIcon size={15} className={styles.chevron} />
+          </summary>
+          <p className={styles.techCode}>
+            Quantidade em atoms (10^-6): {amountAtoms}
           </p>
-        ) : null}
+        </details>
+
+        <p className={styles.note}>{note}</p>
       </div>
 
-      <form method="dialog" className={styles.footer}>
+      <div className={styles.footer}>
         <button
-          type="submit"
-          value="cancel"
+          type="button"
+          className={styles.cancelBtn}
           autoFocus
-          className={styles.cancelButton}
+          onClick={() => dialogRef.current?.close("cancel")}
+          data-testid="confirm-cancel-btn"
         >
-          Cancelar
+          Voltar
         </button>
-        <button type="submit" value="confirm" className={styles.confirmButton}>
-          Confirmar transferência
+        <button
+          type="button"
+          className={styles.confirmBtn}
+          disabled={submitting}
+          onClick={() => dialogRef.current?.close("confirm")}
+          data-testid="confirm-submit-btn"
+        >
+          <span>{confirmLabel}</span>
+          <ArrowRightIcon size={15} />
         </button>
-      </form>
+      </div>
     </dialog>
   );
 }
