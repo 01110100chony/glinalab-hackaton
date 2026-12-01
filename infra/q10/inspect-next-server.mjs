@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { generatedRanges } from "./next-generated-ranges.mjs";
 import reviewed from "./reviewed-components.json" with { type: "json" };
 
 const pinned = {
@@ -58,7 +59,7 @@ assert.equal(acorn, "8.19.0");
 const codec = tooling("@jridgewell/sourcemap-codec/package.json").version;
 assert.equal(codec, "1.6.0");
 
-function externalCalls(code, lines, sourceNames, fromFile) {
+function externalCalls(code, lines, sourceNames, fromFile, tree) {
   const from = createRequire(fromFile);
   const calls = [];
   function visit(node) {
@@ -97,7 +98,7 @@ function externalCalls(code, lines, sourceNames, fromFile) {
       else visit(child);
     }
   }
-  visit(parse(code, { ecmaVersion: "latest", locations: true }));
+  visit(tree);
   return calls.sort((a, b) => (a.request ?? a.expression).localeCompare(b.request ?? b.expression, "en"));
 }
 
@@ -163,6 +164,8 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
     }
     source.in.push(name);
   }
+  const tree = parse(code, { ecmaVersion: "latest", locations: true });
+  const calls = externalCalls(code, lines, paths, physical, tree);
   bundles[name] = {
     sha256: expectedCode,
     sourceMapSha256: expectedMap,
@@ -174,8 +177,10 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
       count: tagPaths.length,
       sha256: sha256(JSON.stringify(tagPaths.sort(([a], [b]) => a.localeCompare(b, "en")))),
       unmappedSegments: lines.reduce((sum, line) => sum + line.filter((segment) => segment.length === 1).length, 0),
+      generatedRanges: generatedRanges(code, lines, readFileSync(join(tag, "src/server/lib/trace/constants.ts"), "utf8"),
+        tree, new Set(calls.map(({ request }) => request).filter((request) => request !== null))),
     } }),
-    externalCalls: externalCalls(code, lines, paths, physical),
+    externalCalls: calls,
   };
 }
 if (runtimeEvidence) {

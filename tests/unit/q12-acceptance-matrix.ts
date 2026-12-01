@@ -100,6 +100,7 @@ function evaluate(entry: EvidenceCase) {
   assert.notEqual(contextA.leaseAlias, contextB.leaseAlias);
   assert.notEqual(contextA.wallet, contextB.wallet);
   assert.equal(contextB.foreignPrivateStatus, 404);
+  if (contextA.foreignPrivateStatus !== undefined) assert.equal(contextA.foreignPrivateStatus, 404);
   const publicReceipt = receipt
     ? { hash: receipt.hash, blockHash: receipt.blockHash, blockNumber: receipt.blockNumber, status: receipt.status } : null;
   for (const context of [contextA, contextB]) {
@@ -143,6 +144,7 @@ function evaluate(entry: EvidenceCase) {
   if (id.startsWith("I10")) {
     assert.ok(entry.transfer);
     const { token, from, to, amountAtoms, delegated } = entry.transfer;
+    if (!delegated) assert.equal(contextA.wallet, from, "I10 sender must be the wallet of context A");
     assert.ok(ledger.has(key(token, from)) && ledger.has(key(token, to)));
     assert.ok(before.walletEpochs[from] && before.walletEpochs[to]);
     if (success) {
@@ -156,6 +158,8 @@ function evaluate(entry: EvidenceCase) {
   } else {
     assert.ok(terms && receipt && before.offer && after.offer);
     const { seller, buyer, treasury, baseToken, quoteToken, baseAtoms, sellerNetAtoms, spreadAtoms, penaltyAtoms, totalBuyerAtoms, consentedEpochs } = terms;
+    assert.equal(contextA.wallet, seller, "I20 seller must be the wallet of context A");
+    assert.equal(contextB.wallet, buyer, "I20 buyer must be the wallet of context B");
     assert.notEqual(baseToken, quoteToken);
     assert.equal(new Set([seller, buyer, treasury]).size, 3);
     assert.equal(atoms(totalBuyerAtoms), atoms(sellerNetAtoms) + atoms(spreadAtoms) + atoms(penaltyAtoms));
@@ -199,7 +203,8 @@ function evaluate(entry: EvidenceCase) {
   }
   return entry.origin === "sepolia" && chain.id === "11155111"
     && Boolean(receipt) && (success ? Boolean(entry.refresh) : Boolean(entry.uiDenial) && entry.revertEvidence === "chain-outside-ui")
-    && contextA.browserObserved === true && contextB.browserObserved === true;
+    && contextA.browserObserved === true && contextB.browserObserved === true
+    && contextA.foreignPrivateStatus === 404;
 }
 
 export function verifyMatrix(input: { candidateSha: string; cases: EvidenceCase[] }) {
