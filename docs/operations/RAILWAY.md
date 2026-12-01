@@ -67,6 +67,8 @@ A verificação SSH de 01/12 encontrou `/data` com proprietário `0:0` e modo `7
 
 O volume está disponível no runtime do serviço. Execute a verificação de disco no contêiner em execução. [Volumes do Railway](https://docs.railway.com/volumes)
 
+Os [templates de runtime](../../packages/server/examples/README.md) documentam configuração offline inicial e perfis autenticados de ensaio. O harness aceita o diretório de stage pelo `LAPLACE_TEST_STANDALONE_ROOT` e usa o launcher da própria extração. No Windows Turbopack com Anvil, os sete casos de G1/G2/G3 passaram. O ensaio com atores e signers aprovados fica para o host promovido.
+
 ## Ativação de G1
 
 Após o aceite de S02, publique a configuração somente no runtime aprovado. Fixe o SHA-256 dos bytes do manifesto G1 verificado e o catálogo privado com as instâncias, endereços e referências opacas de chaves. Provisione o SQLite como arquivo regular diretamente em `/data` e grave o identificador de volume em `/data/.lapllace-g1-volume`. Preserve o identificador e o banco nos reinícios. Inicialize um arquivo vazio somente ao provisionar um volume novo aprovado. A composição real verifica a identidade do volume e mantém o serviço bloqueado quando o arquivo desaparece ou é substituído.
