@@ -52,7 +52,7 @@ export function ConcentrationIndicator({
   const scaleText = `${scalePct}%`;
 
   return (
-    <div className={styles.root} data-testid="concentration-indicator">
+    <div className={styles.root} data-testid="concentration-indicator" data-build-layer="leaf">
       <div className={styles.header}>
         <span>{groupLabel}</span>
         <strong

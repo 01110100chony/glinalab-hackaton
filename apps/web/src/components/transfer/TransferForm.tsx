@@ -25,7 +25,7 @@ interface TransferFormProps {
   onChangeCondition: (condition: FixtureCondition) => void;
   onPrimarySubmit: () => void;
   onConsultOnly: () => void;
-  assemblyTarget?: string;
+  buildLayers?: boolean;
 }
 
 const CONDITION_OPTIONS: ReadonlyArray<{ value: FixtureCondition; label: string }> = [
@@ -70,8 +70,9 @@ export function TransferForm({
   onChangeCondition,
   onPrimarySubmit,
   onConsultOnly,
-  assemblyTarget,
+  buildLayers = true,
 }: TransferFormProps) {
+  const layerAttr = (kindName: "frame" | "text" | "leaf") => (buildLayers ? kindName : undefined);
   const selectedRecipient =
     recipients.find((item) => item.role === recipientRole) ?? recipients[0];
   const balanceParts = formatAtomsParts(availableBalanceAtoms);
@@ -90,14 +91,23 @@ export function TransferForm({
       onSubmit={handleSubmit}
       noValidate
       aria-label="Composição da transferência"
-      data-assembly-target={assemblyTarget}
+      data-build-layer={layerAttr("frame")}
     >
       <div className={styles.topRow}>
-        <label htmlFor="transfer-amount-input" className={styles.fieldLabel}>
+        <label
+          htmlFor="transfer-amount-input"
+          className={styles.fieldLabel}
+          data-build-layer={layerAttr("text")}
+        >
           Quanto deseja enviar?
         </label>
 
-        <div className={styles.assetToggle} role="group" aria-label="Ativo fictício">
+        <div
+          className={styles.assetToggle}
+          role="group"
+          aria-label="Ativo fictício"
+          data-build-layer={layerAttr("leaf")}
+        >
           {(["EURf", "USDf"] as const).map((option) => (
             <button
               key={option}
@@ -114,7 +124,7 @@ export function TransferForm({
         </div>
       </div>
 
-      <div className={styles.amountWrap}>
+      <div className={styles.amountWrap} data-build-layer={layerAttr("frame")}>
         <input
           ref={amountInputRef}
           id="transfer-amount-input"
@@ -131,7 +141,11 @@ export function TransferForm({
           aria-describedby={amountError ? "transfer-amount-error" : "transfer-amount-help"}
           data-testid="amount-input"
         />
-        <span className={styles.amountSuffix} aria-hidden="true">
+        <span
+          className={styles.amountSuffix}
+          aria-hidden="true"
+          data-build-layer={layerAttr("text")}
+        >
           {asset}
         </span>
       </div>
@@ -141,20 +155,29 @@ export function TransferForm({
           {amountError}
         </p>
       ) : (
-        <p id="transfer-amount-help" className={`${styles.helperLine} tabular-nums`}>
+        <p
+          id="transfer-amount-help"
+          className={`${styles.helperLine} tabular-nums`}
+          data-build-layer={layerAttr("text")}
+        >
           Disponível nesta simulação: {balanceParts.compact} {asset}
         </p>
       )}
 
       <div className={styles.recipientBlock}>
-        <label htmlFor="recipient-select" className={styles.fieldLabel}>
+        <label
+          htmlFor="recipient-select"
+          className={styles.fieldLabel}
+          data-build-layer={layerAttr("text")}
+        >
           Destinatário
         </label>
 
-        <div className={styles.recipientRow}>
+        <div className={styles.recipientRow} data-build-layer={layerAttr("frame")}>
           <span
             className={`${styles.avatar} ${recipientWarning ? styles.avatarWarn : ""}`}
             aria-hidden="true"
+            data-build-layer={layerAttr("leaf")}
           >
             {initials}
           </span>
@@ -175,7 +198,11 @@ export function TransferForm({
           </select>
         </div>
 
-        <p className={styles.recipientDetail} data-testid="recipient-detail">
+        <p
+          className={styles.recipientDetail}
+          data-testid="recipient-detail"
+          data-build-layer={layerAttr("text")}
+        >
           Grupo {selectedRecipient.groupId} · {selectedRecipient.jurisdictionLabel}
         </p>
       </div>
@@ -192,7 +219,7 @@ export function TransferForm({
         </button>
 
         <div className={styles.secondaryRow}>
-          <p className={styles.stepNote}>
+          <p className={styles.stepNote} data-build-layer={layerAttr("text")}>
             <LockIcon size={13} />
             <span>O envio exige uma confirmação separada.</span>
           </p>
@@ -209,7 +236,11 @@ export function TransferForm({
         </div>
       </div>
 
-      <details className={styles.edgeDisclosure} data-testid="edge-simulator-disclosure">
+      <details
+        className={styles.edgeDisclosure}
+        data-testid="edge-simulator-disclosure"
+        data-build-layer={layerAttr("leaf")}
+      >
         <summary className={styles.edgeSummary}>
           <span className={styles.edgeSummaryLeft}>
             <SlidersIcon size={14} />
