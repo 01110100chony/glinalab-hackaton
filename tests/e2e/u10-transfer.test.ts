@@ -137,11 +137,17 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     await expect(opening).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Regras à vista.");
 
-    // Replay explícito + pular animação por Escape sem afetar cookies
+    // Replay explícito + pular animação por Escape sem afetar cookies nem deixar clip-path residual
     await page.getByTestId("opening-replay-btn").click();
     await expect(page.getByTestId("assembly-skip")).toBeVisible();
+    await expect(opening.locator('canvas[data-assembly-phase="assembling"]')).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);
+    await expect(opening.locator("[data-swarm-hide]")).toHaveCount(0);
+    const lingeringClips = await opening.locator("[data-build-layer]").evaluateAll((els) =>
+      els.filter((el) => (el as HTMLElement).style.clipPath !== "").length,
+    );
+    expect(lingeringClips).toBe(0);
     expect(await context.cookies()).toHaveLength(0);
 
     // Entrar na operação

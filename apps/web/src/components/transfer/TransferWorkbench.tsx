@@ -694,8 +694,10 @@ export function TransferWorkbench({
         <div ref={transferStageRef} className={styles.transferStage}>
           <div className={styles.pageHeader}>
             <div>
-              <p className={styles.kicker}>Operações / {asset}</p>
-              <h1 className={styles.pageTitle} data-assembly-target="0">
+              <p className={styles.kicker} data-build-layer="text">
+                Operações / {asset}
+              </p>
+              <h1 className={styles.pageTitle} data-build-layer="text">
                 Transferir.
               </h1>
             </div>
@@ -703,17 +705,17 @@ export function TransferWorkbench({
             <div
               className={styles.balances}
               aria-label="Saldos disponíveis"
-              data-assembly-target="3"
+              data-build-layer="frame"
               data-testid="header-balances"
             >
-              <div className={styles.balanceItem}>
+              <div className={styles.balanceItem} data-build-layer="leaf">
                 <span className={styles.balanceLabel}>Disponível</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-eur">
                   {eurParts.compact}
                   <span className={styles.balanceUnit}>EURf</span>
                 </strong>
               </div>
-              <div className={styles.balanceItem}>
+              <div className={styles.balanceItem} data-build-layer="leaf">
                 <span className={styles.balanceLabel}>Disponível</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-usd">
                   {usdParts.compact}
@@ -742,7 +744,7 @@ export function TransferWorkbench({
               onChangeCondition={handleChangeCondition}
               onPrimarySubmit={handlePrimarySubmit}
               onConsultOnly={() => void runPreflight(false)}
-              assemblyTarget="1"
+              buildLayers={true}
             />
 
             <RuleVerdict
@@ -756,20 +758,20 @@ export function TransferWorkbench({
               concentration={
                 showConcentration && preflight
                   ? {
-                      groupLabel: `Grupo de destino (${preflight.concentration.recipientGroupId})`,
-                      beforePercentBps: preflight.concentration.beforePercentBps,
-                      afterPercentBps: preflight.concentration.afterPercentBps,
-                      capBps: preflight.concentration.capBps,
-                      exceedsCap: preflight.concentration.exceedsCap,
-                      known: true,
-                    }
+                    groupLabel: `Grupo de destino (${preflight.concentration.recipientGroupId})`,
+                    beforePercentBps: preflight.concentration.beforePercentBps,
+                    afterPercentBps: preflight.concentration.afterPercentBps,
+                    capBps: preflight.concentration.capBps,
+                    exceedsCap: preflight.concentration.exceedsCap,
+                    known: true,
+                  }
                   : null
               }
               rules={compactRules}
               onOpenEvidence={openCurrentEvidence}
               evidenceDisabled={evidenceDisabled}
               evidenceLabel={evidenceLabel}
-              assemblyTarget="2"
+              buildLayers={true}
             />
           </div>
 
@@ -778,7 +780,6 @@ export function TransferWorkbench({
             rootRef={transferStageRef}
             active={activeSection === "transfer"}
             onceKey="lapllace-workspace-assembly-v1"
-            revealWithClipPath={false}
           />
         </div>
       ) : null}

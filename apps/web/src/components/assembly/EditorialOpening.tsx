@@ -36,15 +36,17 @@ export function EditorialOpening({
     >
       <div className={styles.heroGrid}>
         <div className={styles.heroCopy}>
-          <span className={styles.kicker}>Mercado permissionado</span>
-          <h1 className={styles.headline} data-assembly-target="0">
+          <span className={styles.kicker} data-build-layer="text">
+            Mercado permissionado
+          </span>
+          <h1 className={styles.headline} data-build-layer="text">
             Ativos em
             <br />
             movimento.
             <br />
             <em>Regras à vista.</em>
           </h1>
-          <p className={styles.subtitle}>
+          <p className={styles.subtitle} data-build-layer="text">
             Transferências claras. Regras explicáveis. Evidência em cada etapa.
           </p>
 
@@ -72,16 +74,16 @@ export function EditorialOpening({
         </div>
 
         <div className={styles.stage}>
-          <div className={styles.dotField} aria-hidden="true" />
-          <div className={styles.previewCard} data-assembly-target="1">
-            <div className={styles.previewHead}>
+          <div className={styles.dotField} aria-hidden="true" data-build-layer="leaf" />
+          <div className={styles.previewCard} data-build-layer="frame">
+            <div className={styles.previewHead} data-build-layer="text">
               <span>Transferência</span>
               <span className="tabular-nums">EURf / 01</span>
             </div>
-            <div className={`${styles.previewValue} tabular-nums`} data-assembly-target="2">
+            <div className={`${styles.previewValue} tabular-nums`} data-build-layer="text">
               30,00<span className={styles.previewUnit}>EURf</span>
             </div>
-            <div className={styles.previewRoute} data-assembly-target="3">
+            <div className={styles.previewRoute} data-build-layer="leaf">
               <span className={styles.party}>
                 <span className={styles.avatar} aria-hidden="true">
                   AN
@@ -96,20 +98,22 @@ export function EditorialOpening({
                 </span>
               </span>
             </div>
-            <div className={styles.previewFoot}>
+            <div className={styles.previewFoot} data-build-layer="text">
               <ScanLineIcon size={15} />
               <span>Regras e evidências no mesmo lugar</span>
             </div>
           </div>
-          <p className={styles.caption}>Composição ilustrativa / nenhum envio é realizado</p>
+          <p className={styles.caption} data-build-layer="text">
+            Composição ilustrativa / nenhum envio é realizado
+          </p>
         </div>
       </div>
 
-      <div className={styles.openingFooter}>
-        <span>01 / Preparar</span>
-        <span>02 / Verificar e revisar</span>
-        <span>03 / Acompanhar</span>
-        <span>{environmentFootNote}</span>
+      <div className={styles.openingFooter} data-build-layer="frame">
+        <span data-build-layer="text">01 / Preparar</span>
+        <span data-build-layer="text">02 / Verificar e revisar</span>
+        <span data-build-layer="text">03 / Acompanhar</span>
+        <span data-build-layer="text">{environmentFootNote}</span>
       </div>
 
       <LapLaceAssembly
@@ -117,7 +121,6 @@ export function EditorialOpening({
         rootRef={sectionRef}
         active={active}
         onceKey="lapllace-intro-assembly-v1"
-        revealWithClipPath={true}
         onPhaseChange={setPhase}
       />
     </section>
