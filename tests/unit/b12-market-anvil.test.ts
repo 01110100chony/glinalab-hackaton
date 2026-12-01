@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,6 +15,8 @@ import { foundry } from "viem/chains";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
 import { marketLensAbi } from "../../packages/chain/src/abi/lens.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
+import type { LocalMarketBinding } from "../../packages/chain/src/market-local.ts";
+import { openDatabase } from "../../packages/server/src/database.ts";
 import { localMarketCookie } from "../../packages/server/src/market/market-http.ts";
 import { createLocalMarketRuntime } from "../../packages/server/src/market/market-runtime.ts";
 import { createDemoHttp } from "../../packages/server/src/session/demo-http.ts";
@@ -58,7 +60,8 @@ async function startAnvil(t: TestContext) {
     if (child.exitCode === null) child.kill();
     await exited;
   });
-  const transport = http(`http://127.0.0.1:${port}`, { retryCount: 0, timeout: 2_000 });
+  const url = `http://127.0.0.1:${port}`;
+  const transport = http(url, { retryCount: 0, timeout: 2_000 });
   const client = createPublicClient({ chain: foundry, transport, cacheTime: 0, ccipRead: false });
   for (let attempt = 0; attempt < 50; attempt++) {
     if (launchError) throw launchError;
@@ -66,7 +69,7 @@ async function startAnvil(t: TestContext) {
     const id = await client.getChainId().catch(() => null);
     if (id !== null) {
       assert.equal(id, chainId);
-      return { client, transport };
+      return { client, transport, url };
     }
     await delay(100);
   }
@@ -108,11 +111,65 @@ function bytecode(contract: string): Hex {
   return (JSON.parse(readFileSync(file, "utf8")) as { bytecode: { object: Hex } }).bytecode.object;
 }
 
+async function startPolicyNext(t: TestContext, config: {
+  databasePath: string; url: string; binding: LocalMarketBinding; lens: { address: Address; codeHash: Hex }; reorgMarker: string;
+}) {
+  const reserved = createServer();
+  const port = await listen(reserved);
+  await close(reserved);
+  const binding = { ...config.binding, deploymentBlock: String(config.binding.deploymentBlock) };
+  const preload = Buffer.from(`
+    import { existsSync } from "node:fs";
+    import { createMarketHttp } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/market/market-http.ts"))};
+    import { createLocalMarketRuntime } from ${JSON.stringify(import.meta.resolve("../../packages/server/src/market/market-runtime.ts"))};
+    import { custom, http } from ${JSON.stringify(import.meta.resolve("viem"))};
+    const config = ${JSON.stringify({ ...config, binding })};
+    config.binding.deploymentBlock = BigInt(config.binding.deploymentBlock);
+    const upstream = http(config.url, { retryCount: 0 })({}).request;
+    const transport = custom({ async request(input) {
+      if (!["eth_chainId", "eth_call", "eth_getCode", "eth_getBlockByNumber"].includes(input.method)) {
+        throw new Error("Unexpected P11 RPC method");
+      }
+      if (["eth_call", "eth_getCode"].includes(input.method) && !input.params[1]?.requireCanonical) {
+        throw new Error("P11 requires canonical pinned state");
+      }
+      const result = await upstream(input);
+      if (input.method === "eth_getBlockByNumber" && input.params[0] !== "latest" && existsSync(config.reorgMarker)) {
+        return { ...result, hash: "0x" + "ab".repeat(32) };
+      }
+      return result;
+    } }, { retryCount: 0 });
+    const runtime = createLocalMarketRuntime({
+      ...config, transport, limits: {},
+      prepare() { throw new Error("P11 must not prepare"); },
+      submit() { throw new Error("P11 must not submit"); },
+    });
+    globalThis.lapllaceG2Host = { http: createMarketHttp({ runtime, cursorKey: Buffer.alloc(32, 8) }) };
+  `).toString("base64");
+  const child = spawn(process.execPath, ["--import", "data:text/javascript;base64," + preload,
+    "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    cwd: new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
+    env: { ...process.env, LAPLACE_G1_MODE: "offline", LAPLACE_G2_MODE: "offline", NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  let launchError: Error | undefined;
+  child.once("error", (error) => { launchError = error; });
+  const exited = new Promise((resolve) => child.once("close", resolve));
+  t.after(async () => { child.kill(); await exited; });
+  const base = "http://127.0.0.1:" + port;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (launchError) throw launchError;
+    if (child.exitCode !== null) throw new Error("Production Next stopped");
+    if (await fetch(base + "/api/health").then((response) => response.ok, () => false)) return base;
+    await delay(250);
+  }
+  throw new Error("Production Next did not bind");
+}
+
 test("I20 loopback: HTTP market executes three on-chain legs and a separately mined revocation revert", {
   skip: !artifacts && "Set LAPLACE_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
   timeout: 120_000,
 }, async (t) => {
-  const { client, transport } = await startAnvil(t);
+  const { client, transport, url } = await startAnvil(t);
   const rpc = client.transport.request;
   const [operator, seller, buyer, treasury, reserve] = await rpc({ method: "eth_accounts" }) as Address[];
   assert.ok(operator && seller && buyer && treasury && reserve);
@@ -166,19 +223,20 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
   };
   const dir = mkdtempSync(join(tmpdir(), "lapllace-anvil-market-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const databasePath = join(dir, "market.sqlite");
+  const lensTarget = await target(lens);
+  const binding = {
+    chainId: "31337", instanceId: "i20-anvil",
+    manifestHash: `0x${createHash("sha256").update(JSON.stringify([market, eur, usd, policies])).digest("hex")}`,
+    deploymentBlock: deployment.blockNumber,
+    market: await target(market), policyRegistry: await target(policies),
+    tokens: { EURf: await target(eur), USDf: await target(usd) }, actors: { seller, buyer }, treasury,
+  } satisfies LocalMarketBinding;
   let revokeBeforeSend = false;
   let loseAck = false;
   let sends = 0;
   const runtime = createLocalMarketRuntime({
-    databasePath: join(dir, "market.sqlite"), transport, limits,
-    lens: await target(lens),
-    binding: {
-      chainId: "31337", instanceId: "i20-anvil",
-      manifestHash: `0x${createHash("sha256").update(JSON.stringify([market, eur, usd, policies])).digest("hex")}`,
-      deploymentBlock: deployment.blockNumber,
-      market: await target(market), policyRegistry: await target(policies),
-      tokens: { EURf: await target(eur), USDf: await target(usd) }, actors: { seller, buyer }, treasury,
-    },
+    databasePath, transport, limits, lens: lensTarget, binding,
     async prepare(role, draft) {
       assert.equal(draft.from, role === "seller" ? seller : buyer);
       const gas = await client.estimateGas({ account: draft.from, to: draft.to, data: draft.data }) * 12n / 10n;
@@ -288,6 +346,43 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
   assert.equal(impact.cases[0].candidate.material.code, "TRANSFER_RESTRICTED");
   assert.deepEqual(impact.cases[0].candidate.administrative, { code: "POLICY_CHANGED", requiresReconsent: true });
   assert.equal(sends, 4);
+  const productionNext = process.env.LAPLACE_TEST_P11_NEXT === "1";
+  let productionImpact: Awaited<ReturnType<typeof startPolicyNext>> | undefined;
+  if (productionNext) {
+    const reorgMarker = join(dir, "simulate-reorg");
+    productionImpact = await startPolicyNext(t, { databasePath, url, binding, lens: lensTarget, reorgMarker });
+    const cookie = localMarketCookie(session.tokens.seller, session.expiresAt).split(";")[0];
+    const policyRequest = (body: unknown, capability?: string) => fetch(productionImpact + "/api/policy-impact", {
+      method: "POST", headers: { "Content-Type": "application/json", ...(capability ? { cookie: capability } : {}) }, body: JSON.stringify(body),
+    });
+    const journalBefore = readFileSync(databasePath);
+    const [sellerNonce, buyerNonce] = await Promise.all([
+      client.getTransactionCount({ address: seller }), client.getTransactionCount({ address: buyer }),
+    ]);
+    const noCookie = await policyRequest(impactInput);
+    assert.equal(noCookie.status, 401);
+    assert.equal((await policyRequest({ ...impactInput, blockNumber: "1" }, cookie)).status, 400);
+    const observed = await policyRequest(impactInput, cookie);
+    assert.equal(observed.status, 200);
+    assert.equal(observed.headers.get("cache-control"), "no-store");
+    assert.equal(observed.headers.get("set-cookie"), null);
+    const report = await observed.json();
+    const block = await client.getBlock({ blockNumber: BigInt(report.snapshot.blockNumber) });
+    assert.equal(report.snapshot.blockHash, block.hash);
+    assert.equal(report.snapshot.blockTimestamp, String(block.timestamp));
+    assert.equal(report.humanReviewRequired, true);
+    assert.deepEqual(report.cases, impact.cases);
+    writeFileSync(reorgMarker, "");
+    const forked = await policyRequest(impactInput, cookie);
+    assert.equal(forked.status, 503);
+    assert.equal((await forked.json()).code, "SNAPSHOT_UNAVAILABLE");
+    rmSync(reorgMarker);
+    assert.deepEqual(readFileSync(databasePath), journalBefore, "P11 changed the journal or quota");
+    assert.deepEqual(await Promise.all([
+      client.getTransactionCount({ address: seller }), client.getTransactionCount({ address: buyer }),
+    ]), [sellerNonce, buyerNonce]);
+    assert.equal(sends, 4);
+  }
   await httpCall("buyer", "demo-actions", 403, first.action, "different-actor");
   const wrongTerms = { ...first.action, args: { ...first.action.args, expectedTermsHash: toHex(123n, { size: 32 }) } };
   const denied = await httpCall("seller", "demo-actions", 422, wrongTerms, "wrong-terms");
@@ -351,8 +446,32 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
     allowed: false, code: "ELIGIBILITY_CHANGED",
   });
   assert.equal(sends, 10);
+  if (productionImpact) {
+    // The fixture creates a valid Market witness with a seller outside the capability binding.
+    const policy = { configHash: expectedPolicy.configHash as Hex, activationEpoch: BigInt(expectedPolicy.activationEpoch) };
+    const foreignOffer = await receipt(await wallet.writeContract({ account: reserve, abi: marketAbi, address: market,
+      functionName: "createOffer", args: [1_000_000n, BigInt(expires), policy] }));
+    assert.equal(foreignOffer.status, "success");
+    const foreignProposal = await receipt(await wallet.writeContract({ account: buyer, abi: marketAbi, address: market,
+      functionName: "createProposal", args: [3n, 1_078_000n, BigInt(proposalExpires), policy] }));
+    assert.equal(foreignProposal.status, "success");
+    const rejected = await fetch(productionImpact + "/api/policy-impact", { method: "POST",
+      headers: { "Content-Type": "application/json", cookie: localMarketCookie(session.tokens.seller, session.expiresAt).split(";")[0] },
+      body: JSON.stringify({ ...impactInput, cases: [{ offerId: "3", proposalId: "3" }] }),
+    });
+    assert.equal(rejected.status, 503);
+    assert.equal((await rejected.json()).code, "SNAPSHOT_UNAVAILABLE");
+    // Expiration is checked from the shared journal even when the Next worker remains up.
+    using database = openDatabase(databasePath);
+    database.exec("UPDATE local_market_instances SET expires_at = 0");
+    const expired = await fetch(productionImpact + "/api/policy-impact", { method: "POST",
+      headers: { "Content-Type": "application/json", cookie: `lapllace_market=${session.tokens.seller}` },
+      body: JSON.stringify(impactInput),
+    });
+    assert.equal(expired.status, 401);
+  }
   const tip = await client.getBlock();
-  t.diagnostic(JSON.stringify({ network: "anvil-loopback", chainId, deploymentBlock: String(deployment.blockNumber), market,
+  t.diagnostic(JSON.stringify({ network: "anvil-loopback", productionNextPolicy: productionNext, chainId, deploymentBlock: String(deployment.blockNumber), market,
     blockGasLimit: String(tip.gasLimit), termsHash: first.proposal.terms.termsHash, steps,
     legs: legs.map(({ token, from, to, value }) => ({ token, from, to, amountAtoms: String(value) })),
     balancesAfterSettlement: book.balances,
