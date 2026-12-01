@@ -82,7 +82,7 @@ async function freePort() {
 }
 
 const fixtureArtifact = process.env.I20_CLEANUP_ANVIL_ARTIFACT;
-test("Anvil read-only fixture preserves balances, supply and group buckets after canonical cleanup", {
+test("Anvil read-only fixture settles three legs and preserves positions during negative cleanup", {
   skip: !fixtureArtifact && "Point I20_CLEANUP_ANVIL_ARTIFACT at Foundry I20CleanupTest.json",
   timeout: 120000,
 }, async (t) => {
@@ -111,10 +111,14 @@ test("Anvil read-only fixture preserves balances, supply and group buckets after
   }
   assert.equal(network, "0x7a69");
   const local = "0x000000000000000000000000000000000000beef";
-  const result = await rpc("eth_call", [{ to: local, data: toFunctionSelector("proveCleanup()"), gas: "0x1c9c380" },
+  const simulate = signature => rpc("eth_call", [{ to: local, data: toFunctionSelector(signature), gas: "0x1c9c380" },
     "latest", { [local]: { code: artifact.deployedBytecode.object } }]);
+  const [settlementGas] = decodeAbiParameters([{ type: "uint256" }], await simulate("proveSettlement()"));
+  assert.ok(settlementGas > 0n);
+  const result = await simulate("proveCleanup()");
   const underCall = decodeAbiParameters(Array.from({ length: 3 }, () => ({ type: "uint256" })), result);
   assert.ok(underCall.every(value => value > 0n));
   assert.equal(await rpc("eth_getCode", [local, "latest"]), "0x");
-  t.diagnostic(JSON.stringify({ network: "anvil-loopback", signedOrSent: false, innerGas: underCall.map(String) }));
+  t.diagnostic(JSON.stringify({ network: "anvil-loopback", signedOrSent: false, settlementGas: String(settlementGas),
+    innerGas: underCall.map(String) }));
 });

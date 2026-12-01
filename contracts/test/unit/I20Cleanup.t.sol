@@ -108,6 +108,43 @@ contract I20CleanupTest {
         return keccak256(abi.encode(values));
     }
 
+    function proveSettlement() external returns (uint256 settleGas) {
+        Fixture memory f = _setup();
+        uint256 id = f.seller.offer(f.market, f.active, f.expiry);
+        uint256 proposal = f.buyer.propose(f.market, id, f.active, f.expiry);
+        bytes32 terms = f.market.getProposal(id, proposal).terms.termsHash;
+        f.seller.approve(f.eur, f.market, LOT);
+        f.buyer.approve(f.usd, f.market, GROSS);
+        uint256 sellerUsd = f.usd.balanceOf(address(f.seller));
+        uint256 buyerEur = f.eur.balanceOf(address(f.buyer));
+        uint256 buyerUsd = f.usd.balanceOf(address(f.buyer));
+        uint256 treasuryUsd = f.usd.balanceOf(f.treasury);
+        uint256 start = gasleft();
+        f.seller.accept(f.market, id, proposal, f.active, terms);
+        settleGas = start - gasleft();
+        require(f.eur.balanceOf(address(f.seller)) == 0 && f.eur.balanceOf(address(f.buyer)) == buyerEur + LOT);
+        require(f.usd.balanceOf(address(f.seller)) == sellerUsd + 31_693_200);
+        require(f.usd.balanceOf(address(f.buyer)) == buyerUsd - GROSS);
+        require(f.usd.balanceOf(f.treasury) == treasuryUsd + 646_800);
+        require(f.eur.allowance(address(f.seller), address(f.market)) == 0);
+        require(f.usd.allowance(address(f.buyer), address(f.market)) == 0);
+        require(f.market.offerStatus(id) == MarketBook.OfferStatus.Settled);
+        require(f.market.proposalStatus(id, proposal) == MarketBook.ProposalStatus.Settled);
+    }
+
+    function _verifyBlocked(Fixture memory f, uint256 id, uint256 proposal, bytes32 terms, bytes32 before) private {
+        try f.seller.accept(f.market, id, proposal, f.active, terms) {
+            revert("old consent unexpectedly settled");
+        } catch (bytes memory reason) {
+            require(bytes4(reason) == Market.EligibilityChanged.selector);
+        }
+        require(f.market.offerStatus(id) == MarketBook.OfferStatus.Open);
+        require(f.market.proposalStatus(id, proposal) == MarketBook.ProposalStatus.Live);
+        require(f.eur.allowance(address(f.seller), address(f.market)) == LOT);
+        require(f.usd.allowance(address(f.buyer), address(f.market)) == GROSS);
+        require(_positions(f) == before);
+    }
+
     function proveCleanup() external returns (uint256 cancelGas, uint256 eurGas, uint256 usdGas) {
         Fixture memory f = _setup();
         uint256 id = f.seller.offer(f.market, f.active, f.expiry);
@@ -117,23 +154,19 @@ contract I20CleanupTest {
         f.buyer.approve(f.usd, f.market, GROSS);
         bytes32 before = _positions(f);
         f.registry.setWalletSuspended(f.treasury, true);
+        EligibilityRegistry.WalletState memory treasury = f.registry.walletState(f.treasury);
+        require(treasury.epoch == 2 && treasury.suspended);
+        _verifyBlocked(f, id, proposal, terms, before);
         f.registry.setWalletSuspended(f.treasury, false);
-        require(f.registry.walletState(f.treasury).epoch == 3);
+        treasury = f.registry.walletState(f.treasury);
+        require(treasury.epoch == 3 && !treasury.suspended);
+        _verifyBlocked(f, id, proposal, terms, before);
 
-        try f.seller.accept(f.market, id, proposal, f.active, terms) {
-            revert("old consent unexpectedly settled");
-        } catch (bytes memory reason) {
-            require(bytes4(reason) == Market.EligibilityChanged.selector);
-        }
         try f.buyer.cancel(f.market, id) {
             revert("buyer cancelled seller offer");
         } catch (bytes memory reason) {
             require(bytes4(reason) == MarketBook.Unauthorized.selector);
         }
-        require(f.market.offerStatus(id) == MarketBook.OfferStatus.Open);
-        require(f.eur.allowance(address(f.seller), address(f.market)) == LOT);
-        require(f.usd.allowance(address(f.buyer), address(f.market)) == GROSS);
-
         uint256 start = gasleft();
         f.seller.cancel(f.market, id);
         cancelGas = start - gasleft();
@@ -154,5 +187,9 @@ contract I20CleanupTest {
     function testCleanupAfterRestorePreservesPositionsAndRejectsOtherSeller() external {
         (uint256 cancelGas, uint256 eurGas, uint256 usdGas) = this.proveCleanup();
         require(cancelGas > 0 && eurGas > 0 && usdGas > 0);
+    }
+
+    function testSettlementWithExactApprovalsExecutesAllThreeLegs() external {
+        require(this.proveSettlement() > 0);
     }
 }
