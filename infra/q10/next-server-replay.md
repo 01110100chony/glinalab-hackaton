@@ -8,10 +8,10 @@ O artefato diagnóstico contém `stats.json`, `modules.json`, `emit-manifest.jso
 
 ## Uma execução após revisão de A1
 
-Com o workflow integrado à branch padrão e a ref revisada publicada, dispare uma vez e use o único run retornado para inspecionar o resumo e baixar o artefato `q10-next-server-emit-<run_id>`.
+Com a ref revisada publicada, dispare uma vez pelo workflow de experimentos já registrado. Use o run retornado para inspecionar o resumo e baixar o artefato `q10-next-server-emit-<run_id>`.
 
 ```sh
-gh workflow run q10-next-server-replay.yml --ref <ref-revisada>
+gh workflow run q10-build-experiment.yml --ref <ref-revisada> -f experiment=next-server-replay
 ```
 
 Estimativa inicial de 5–15 minutos de runner Linux, sujeita ao download e ao cache de dependências upstream. O teto do job é 20 minutos, com 10 para instalação e seis para captura/comparação. Retenção do artefato de três dias. O fluxo tem permissões de leitura, checkout sem persistir credenciais e depende apenas de fontes públicas.

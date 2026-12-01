@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -15,6 +15,15 @@ const executable = join(runtime, "apps/web/server.js");
 const host = "127.0.0.1";
 const scratch = await mkdtemp(join(tmpdir(), "lapllace-runtime-smoke-"));
 const database = join(scratch, "probe.sqlite");
+const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]
+  .map((key) => [key, process.env[key]])
+  .filter(([, value]) => value !== undefined));
+Object.assign(env, {
+  LOCALAPPDATA: scratch,
+  NEXT_TELEMETRY_DISABLED: "1",
+  HOSTNAME: host,
+  LAPLACE_SQLITE_PATH: database,
+});
 
 async function withRuntime(check) {
   const lease = createServer().listen(0, host);
@@ -23,18 +32,8 @@ async function withRuntime(check) {
   await new Promise((resolve, reject) => lease.close((error) => error ? reject(error) : resolve()));
   const origin = `http://${host}:${port}`;
 
-  const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]
-    .map((key) => [key, process.env[key]])
-    .filter(([, value]) => value !== undefined));
-  Object.assign(env, {
-    LOCALAPPDATA: scratch,
-    NEXT_TELEMETRY_DISABLED: "1",
-    HOSTNAME: host,
-    PORT: String(port),
-    LAPLACE_SQLITE_PATH: database,
-  });
   const child = spawn(process.execPath, [executable], {
-    cwd: runtime, env, stdio: ["ignore", "inherit", "inherit"], windowsHide: true,
+    cwd: runtime, env: { ...env, PORT: String(port) }, stdio: ["ignore", "inherit", "inherit"], windowsHide: true,
   });
   const closed = once(child, "close");
   try {
@@ -93,6 +92,14 @@ async function verifyMarketOffline(origin) {
 }
 
 try {
+  const launcher = join(runtime, "apps/web/run-market-admission.mjs");
+  const admission = spawnSync(process.execPath, [launcher, "--check", join(scratch, "operator-output")], {
+    cwd: runtime, env, encoding: "utf8", timeout: 5000, windowsHide: true,
+  });
+  assert.ifError(admission.error);
+  assert.equal(admission.status, 1);
+  assert.equal(admission.stdout.trim(), "unavailable", "Operador sem perfil precisa recusar a admissão.");
+  assert.deepEqual(await readdir(scratch), [], "A admissão recusada deixou arquivos locais.");
   await withRuntime(async (origin) => {
     const index = await fetch(origin + "/", { signal: AbortSignal.timeout(5000) });
     assert.equal(index.status, 200);

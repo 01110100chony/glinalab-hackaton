@@ -8,6 +8,8 @@ A [reconciliação desta rodada](docs/evidence/d09-integration-review.md) regist
 
 No checkpoint de 01/12, a [CI de `056defb`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46583480967) aprovou `offline` e `licenses`. O [verificador de recibo negativo I10](infra/s02/i10-negative-receipt.md) entrou em `5997952`. A evidência física de Q10 e o [roteiro Q21](infra/q10-matriz-i10-i20.md) foram atualizados em `e304223`. As 19 verificações focadas desses dois deltas passaram. O ensaio em Sepolia, a atribuição residual de `next-server` e as sessões humanas Q21 permanecem pendentes.
 
+O [funding do seller](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#envelope-pós-seed-revisado) foi confirmado no bloco 12.248.281. O financiamento do buyer no nonce 28 aguarda preflight completo com RPC de arquivo. O [cenário diferencial G3](docs/handoff/A4-G1-G2-G3.md#cenário-g3-para-validar-no-navegador-local) entrou em `858ea54`. Q10 ganhou o comparador de bytes e fontes em `e2288e3`. O replay Linux e a atribuição física ainda são necessários. [CI de `07e9826`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46584325686)
+
 | ID | Dependências | Sessão responsável | Estado | Aceite e saída | Verificação | Corte |
 |---|---|---|---|---|---|---|
 | S00 P0 | — | A1+A5 | review | workspace compila; scripts falham corretamente; inventário de dependências e versão Node | `npm ci`; depois `npm run build` | N |

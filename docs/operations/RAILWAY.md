@@ -17,6 +17,8 @@ node scripts/smoke-web-runtime.mjs .local/railway-runtime
 
 O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os avisos de licença, os links internos e o inventário. O commit final deve incluir os avisos revisados com a evidência Q10. Uma instalação completa de `node_modules` no serviço inclui componentes que o pacote standalone deixa de fora. Use o processo Node com o diretório de runtime como raiz e o comando `node apps/web/server.js`.
 
+O mesmo pacote inclui `apps/web/run-market-admission.mjs` para a admissão privada de I20. O smoke chama `--check` sem perfil e exige `unavailable`, código 1 e ausência de arquivos. Com o perfil aprovado e um destino novo em diretório privado, `--check` verifica a prontidão sem reservar sessões. `--issue` usa o emissor e o SQLite do host para gerar os arquivos privados de cada ator. O launcher é um comando local separado do servidor HTTP.
+
 | Ajuste do serviço | Valor |
 |---|---|
 | Bind | `HOSTNAME=0.0.0.0` e `PORT` fornecido pelo Railway |

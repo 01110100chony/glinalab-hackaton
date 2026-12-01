@@ -41,6 +41,10 @@ O planejador reabriu os dois recibos da migração no snapshot canônico 12.248.
 
 O proprietário autorizou somente os dois fundings acima. A carteira administrativa assina no keystore, com taxa máxima de 100.000.016 wei/gas e prioridade máxima de 100.000.000. A segunda operação exige o primeiro recibo canônico. Os créditos preservam a reserva I10. Para as 14 etapas, os tetos de taxa somam 1.315.718.410.514.912 wei, incluindo taxas dos atores cobertas pelos créditos. O débito administrativo bruto de referência, incluindo os dois créditos e a reserva para suspensão e restauração, sobe para 1.198.988.913.651.968 wei. Oferta, proposta, aceite, suspensão, restauração e limpeza dependem de autorizações próprias. Os fundings não habilitam o runtime.
 
+O operador reconciliou `fund-seller` na Sepolia no bloco 12.248.281, hash `0x361ad57b10c2e7b3ddcb3db717a6015325f5488946c1f430d836314e72636ee4`. O recibo confirmou `status=1`, 204.600 gas, custo de 20.460.001.636.800 wei e aumento de 598.309.095.729.440 wei no saldo nativo do seller entre os dois blocos canônicos. O débito administrativo foi 618.769.097.366.240 wei, dentro do teto. [Transação Sepolia](https://sepolia.etherscan.io/tx/0x959e41101233b57d4d026bc601fdeac62b005269eda58aaccf97defc0d15646b)
+
+`fund-buyer` é a próxima operação autorizada. O preflight completo depende das leituras EIP-1898 por hash. Na sessão de A1, os RPCs públicos recusaram essas leituras ou limitaram a consulta. Preserve o nonce 28, o digest e os limites acima ao repetir com o RPC de arquivo autorizado.
+
 ## Autonomia de ensaio · corte incremental
 
 Use o [provider atual](../../packages/server/src/session/g1-signer-provider.ts) com os signers dedicados no runtime e mantenha o operador administrativo separado. O provider hoje valida a Sepolia, o endereço, o saldo, as taxas e o gas. Os handlers enumeram ações e usam idempotência e quota no SQLite. A autorização de ensaio acrescenta uma janela explícita com manifesto, capacidades, ordem, ações e argumentos aprovados, limites por passo e teto do lote. O agente chama as rotas já existentes. A1 usa o mesmo diário para verificar recibo e próximo passo.

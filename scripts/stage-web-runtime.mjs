@@ -26,6 +26,9 @@ if (process.argv.length !== 3) {
 const destination = resolve(process.argv[2]);
 if (!outside(standalone, destination)) throw new Error("Escolha um destino fora do build.");
 await stat(join(standalone, "apps/web/server.js"));
+if (!(await stat(join(standalone, "apps/web/.next/server/instrumentation.js"))).isFile()) {
+  throw new Error("O standalone precisa da entrada Node para admissão privada.");
+}
 await stat(join(app, ".next/static"));
 await mkdir(destination);
 
@@ -39,6 +42,8 @@ await cp(standalone, destination, {
       && !name.endsWith(".map");
   },
 });
+
+await cp(join(repo, "scripts/run-market-admission.mjs"), join(destination, "apps/web/run-market-admission.mjs"));
 
 await cp(join(app, ".next/static"), join(destination, "apps/web/.next/static"), {
   recursive: true,
