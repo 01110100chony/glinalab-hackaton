@@ -217,7 +217,7 @@ export function buildMigration(observed) {
     policy: observed.active, buyerTopUp, i10Reserve, ...budget(observed, steps), steps };
 }
 
-export function buildPlan(observed) {
+export function buildPlan(observed, renewal) {
   const { players, controls, active, timestamp } = observed;
   const expiresAt = min(timestamp + 86400n, [controls.economicWindowEnd, ...phaseRoles.map(role =>
     players[role].group.validUntil)].reduce(min));
@@ -238,8 +238,12 @@ export function buildPlan(observed) {
   const buyerCap = fee * (2n * (costs.proposal + costs.approve)) + i10Reserve;
   const fundingValue = (role, cap) => cap > players[role].nativeWei ? cap - players[role].nativeWei : 0n;
   const actorFunding = { seller: fundingValue("seller", sellerCap), buyer: fundingValue("buyer", buyerCap) };
-  for (const role of ["seller", "buyer"]) {
-    if (actorFunding[role]) add(`fund-${role}`, "admin", role, null, [], costs.funding, { value: actorFunding[role] });
+  if (renewal) {
+    need(!actorFunding.seller && !actorFunding.buyer, "A renovação exige reservas integrais e não pode gerar funding.");
+  } else {
+    for (const role of ["seller", "buyer"]) {
+      if (actorFunding[role]) add(`fund-${role}`, "admin", role, null, [], costs.funding, { value: actorFunding[role] });
+    }
   }
   for (const round of ["positive", "negative"]) {
     add(`${round}-offer`, "seller", "market", "createOffer", [lot, expiresAt, active], costs.offer);
@@ -254,7 +258,7 @@ export function buildPlan(observed) {
   add("restore-treasury", "admin", "eligibility", "setWalletSuspended", [deploy.treasury, false], costs.suspend);
   return { schemaVersion: "2", phase: "rehearsal", status: "REVIEW_ONLY", anchor: observed.head, seller,
     migration: observed.migration, treasuryEpoch: players.treasury.wallet.epoch, expiresAt, policy: active, lot, rate, gross, net, treasuryFee,
-    sellerCap, buyerCap, i10Reserve, actorFunding, ...budget(observed, steps), steps };
+    sellerCap, buyerCap, i10Reserve, actorFunding, ...budget(observed, steps), steps, ...(renewal && { renewal }) };
 }
 
 export async function openingEstimates(rpc, plan) {

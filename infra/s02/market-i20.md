@@ -40,6 +40,26 @@ Uma saída `FUNDING_RECONCILED_REVIEW_ONLY` abre a revisão do operador existent
 
 O planejamento negativo prepara uma segunda oferta, proposta e approvals exatos antes da suspensão. O aceite negativo reserva **52.111.408.337.824 wei** do seller. Suspensão e restauração reservam **10.000.001.600.000 wei** cada do administrador, em fases separadas do aceite. A contingência usa o hash da suspensão e o hash do aceite se existir. Acione somente com o fence e a autorização descritos abaixo. A conferência de funding produz evidência de leitura e não habilita envio, runtime, suspensão ou restauração.
 
+### Renovar uma janela expirada em que a negociação não começou
+
+Mantenha o runtime drenado e os signers em exclusão, confirme com os custodientes que não existem envelopes comerciais assinados fora do diário e use o mesmo diário privado dos fundings. Após o vencimento on-chain da janela original, use o modo de leitura:
+
+```powershell
+node infra/s02/market-i20.mjs renew $intentDir $originalFile $originalDigest |
+  Set-Content -LiteralPath $renewedFile -Encoding utf8NoBOM
+if ($LASTEXITCODE -ne 0) { throw 'Renovação recusada' }
+```
+
+O comando exige os dois intentos do digest original, os recibos confirmados em ordem e a prova histórica dos créditos, além dos recibos de vínculo e seed. Recusa arquivo de intenção, envelope montado ou fence de negociação, nonce divergente em snapshot/latest/pending, allowance para o Market, mudança de posição, política, epochs ou economia. Se o funding do buyer ainda estiver sem recibo, a renovação fica indisponível. O modo `renew` não modifica o diário.
+
+O JSON separa `plan.renewal` (digest e referências canônicas do original), `settledFunding` (créditos e taxas já observados) e `state.players` (posições pós-funding). O orçamento e os passos novos excluem funding. A janela é de até 24 h a partir do novo snapshot, limitada pela economia e pela validade dos grupos. Os nonces do seller e buyer permanecem os não utilizados do original. O primeiro nonce administrativo vem depois dos dois fundings confirmados.
+
+A1 revisa os bytes e obtém autorização própria para o novo digest. Use o mesmo operador e diretório em cada `preview`, `assemble`, `submit` e `check`, sempre com `--original $originalFile` ao final. O operador reabre os dois recibos pelo diário do digest original. A restauração em contingência combina `--recover` com `--original` nesta ordem. A validade antiga continua governando o envelope antigo. A restauração de tesouraria já suspensa continua disponível no fluxo de contingência.
+
+```powershell
+node infra/s02/market-i20.mjs preview $intentDir $renewedFile $renewedDigest positive-offer --original $originalFile
+```
+
 Use o mesmo diretório persistente privado por toda a operação. A1 confere o digest dos bytes e a autorização explícita da fase antes de preview, assinatura e envio. O operador usa Sepolia, EIP-1559, valor e destinatário congelados e exclusão pelo remetente/nonce.
 
 ```powershell
