@@ -1,14 +1,42 @@
 import { connection } from "next/server";
+import type { WorkspaceSection } from "../components/shell/AppShell";
 import { TransferWorkbench } from "../components/transfer/TransferWorkbench";
+import { PublicTransfer } from "../components/integration/PublicTransfer";
 
-export default async function Home() {
+interface HomeProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function parseInitialSection(value: string | string[] | undefined): WorkspaceSection {
+  if (
+    value === "intro" ||
+    value === "transfer" ||
+    value === "market" ||
+    value === "activity" ||
+    value === "rules"
+  ) {
+    return value;
+  }
+  return "transfer";
+}
+
+export default async function Home({ searchParams }: HomeProps) {
   await connection();
-  if (process.env.NODE_ENV !== "development" && process.env.LAPLACE_TEST_FIXTURES !== "1") {
+  const params = await searchParams;
+  const initialSection = parseInitialSection(params.view);
+  const fixturePublicSurface =
+    process.env.LAPLACE_TEST_FIXTURES === "1" && params.surface === "public";
+
+  if (
+    fixturePublicSurface ||
+    process.env.LAPLACE_TEST_FIXTURES !== "1" ||
+    process.env.LAPLACE_G1_MODE === "real"
+  ) {
     return (
-      <main>
-        <h1>LapLlace</h1>
-        <p>A demonstração de transferências está em preparação.</p>
-      </main>
+      <PublicTransfer
+        operational={process.env.LAPLACE_G1_MODE === "real" || fixturePublicSurface}
+        initialSection={initialSection}
+      />
     );
   }
 
@@ -22,5 +50,10 @@ export default async function Home() {
     condition: "normal",
   });
 
-  return <TransferWorkbench initialSnapshot={{ session, initialPreflight }} />;
+  return (
+    <TransferWorkbench
+      initialSnapshot={{ session, initialPreflight }}
+      initialSection={initialSection}
+    />
+  );
 }

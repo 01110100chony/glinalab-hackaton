@@ -33,7 +33,7 @@ const policy = { configHash: hash(8), activationEpoch: 1n };
 const expectedPolicy = { configHash: policy.configHash, activationEpoch: "1" };
 const termsHash = hash(9);
 const terms = {
-  grossQuoteAtoms: 100n, spreadAtoms: 2n, penaltyAtoms: 3n, sellerNetAtoms: 98n, totalBuyerAtoms: 103n,
+  grossQuoteAtoms: 100n, spreadAtoms: 2n, penaltyAtoms: 3n, sellerNetAtoms: 95n, totalBuyerAtoms: 100n,
   economicsVersion: 1n, economicsHash: hash(10), economicWindowEnd: 180n,
   sellerEpochs: { groupEpoch: 1n, walletEpoch: 1n }, buyerEpochs: { groupEpoch: 2n, walletEpoch: 1n },
   treasuryEpochs: { groupEpoch: 3n, walletEpoch: 1n }, termsHash,
@@ -162,7 +162,7 @@ async function setup(t: TestContext) {
             case "balanceOf": result = stage < 3 ? 150n : 49n; break;
             case "allowance":
               assert.equal(args?.[1], market);
-              result = stage < 3 ? 103n : 0n;
+              result = stage < 3 ? 100n : 0n;
               break;
             default: assert.fail(functionName);
           }
@@ -216,11 +216,12 @@ test("C21 book and acceptance share the fixture deployment, price memory, terms 
   assert.equal(book.offers[0].state, "OPEN");
   assert.equal(book.proposals[0].state, "LIVE");
   assert.deepEqual(book.history.map((item) => item.event), ["OfferCreated", "ProposalCreated"]);
-  assert.deepEqual(book.balances.buyer.USDf, { balanceAtoms: "150", allowanceAtoms: "103" });
-  const proposal = book.proposals[0].data as { terms: { termsHash: string; grossQuoteAtoms: string; totalBuyerAtoms: string } };
+  assert.deepEqual(book.balances.buyer.USDf, { balanceAtoms: "150", allowanceAtoms: "100" });
+  const proposal = book.proposals[0].data as { terms: { termsHash: string; grossQuoteAtoms: string; sellerNetAtoms: string; totalBuyerAtoms: string } };
   assert.equal(proposal.terms.termsHash, termsHash);
   assert.equal(proposal.terms.grossQuoteAtoms, "100");
-  assert.equal(proposal.terms.totalBuyerAtoms, "103");
+  assert.equal(proposal.terms.sellerNetAtoms, "95");
+  assert.equal(proposal.terms.totalBuyerAtoms, "100");
 
   fixture.deny("AllowanceTooLow");
   const denied = await runtime.execute(seller, "accept-1", accept);
@@ -280,14 +281,14 @@ test("uses the C21 ABI and fixed Market spender or actor for every v1 write", as
     [{ action: "WITHDRAW_PROPOSAL", args: ids }, "buyer", "withdrawProposal"],
     [{ action: "REJECT_PROPOSAL", args: ids }, "seller", "rejectProposal"],
     [{ action: "CANCEL_OFFER", args: { offerId: "1" } }, "seller", "cancelOffer"],
-    [{ action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "103" } }, "buyer", "approve"],
+    [{ action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "100" } }, "buyer", "approve"],
   ] as const) {
     const call = adapter.plan(input, actor);
     assert.ok(call.ok);
     const { functionName: encoded, args } = decodeFunctionData({ abi: call.abi, data: call.data });
     assert.equal(encoded, functionName);
     assert.equal(call.target, functionName === "approve" ? usd : market);
-    if (functionName === "approve") assert.deepEqual(args, [market, 103n]);
+    if (functionName === "approve") assert.deepEqual(args, [market, 100n]);
   }
   wrongChain();
   await assert.rejects(createLocalMarketRuntime(config).issue(), /snapshot unavailable/);

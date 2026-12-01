@@ -9,10 +9,10 @@ A leitura PublicNode em `12247713` (`0x3627e27dce1ddf4849c84560b48e707afb96363cf
 | Passo | Ator e nonce no snapshot | Destino e efeito | Gas observado | Limite e custo máximo |
 | --- | --- | --- | ---: | ---: |
 | `link-seller` | admin 26 | Registry · `linkWallet(seller, grupoB)` | 240.796 na simulação A1; 243.874 no estimate isolado | 304.843 · 30.484.304.877.488 wei |
-| `seed-seller` | buyer 0 | EURf · `transfer(seller, 60000000)` | 216.698 na simulação A1 | 275.000 · 27.500.004.400.000 wei |
+| `seed-seller` | buyer 0 | EURf · `transfer(seller, 60000000)` | 216.698 na simulação A1 | 270.873 · 27.087.304.333.968 wei |
 | Controle I10 | buyer atual após seed | EURf · aprovado passivo, 30 EURf | 118.790 na simulação A1 | Reserva I10 acima, em autorização própria |
 
-A simulação de A1 em `12247683` usou validação ativa. O seed ainda precisa de estimativa própria depois do recibo canônico do link. A margem mínima da simulação é 270.873 gas; o envelope propõe 275.000 e o preview exige 25% sobre o estimate real. A taxa dos dois passos é 100.000.016 wei/gas com prioridade de 100.000.000. O plano não requer top-up do buyer antes do seed no snapshot. Se o saldo baixar abaixo da reserva I10 mais o teto do seed, recalcule o déficit. Um eventual `top-up-buyer-seed` tem teto referencial de 259.239 gas, nonce administrativo seguinte e só pode ser executado com link confirmado, custódia e autorização. Se a igualdade de nonces, taxas ou margem divergir, replaneje e revise o digest.
+A simulação de A1 em `12247683` usou validação ativa. O seed exige estimativa própria após o recibo canônico do link. O limite autorizado é 270.873 gas e o preview exige que a estimativa real com 25% de margem caiba nesse teto. A taxa dos dois passos é 100.000.016 wei/gas com prioridade de 100.000.000. O lote aprovado tem apenas vínculo e seed. Se o saldo baixar abaixo da reserva I10 mais o teto do seed, um top-up exige outro envelope e autorização. Se a igualdade de nonces, taxas ou margem divergir, replaneje e revise o digest.
 
 ```powershell
 node infra/s02/market-i20.mjs plan $seller | Set-Content -LiteralPath $migrationFile -Encoding utf8NoBOM
@@ -24,7 +24,7 @@ O envelope da rodada fixa o seller e os dois recibos, incluindo hash, bloco, non
 
 ## Rodada, tetos e operação por recibo
 
-O funding do seller vem depois da custódia, vínculo e seed e reserva **596.445.395.431.248 wei**. O buyer fica com no mínimo **269.475.995.600.000 wei** após o seed no teto; para completar a reserva de uso e I10, o top-up projetado é de até **534.662.209.093.296 wei**. Recalcule com o recibo real. O débito administrativo máximo projetado da rodada é **1.202.955.416.020.192 wei**, incluindo os valores transferidos, gastos de funding, suspensão e restauração. A migração de dois passos tem teto de **57.984.309.277.488 wei** somando ambos os atores. Os nonces projetados para a rodada sem top-up da migração são admin 27–30, seller 0–5 e buyer 1–4. Use o arquivo v2 pós-seed para os nonces, limites e argumentos finais.
+O funding do seller vem depois da custódia, vínculo e seed e reserva **596.445.395.431.248 wei**. O buyer fica com no mínimo **269.888.695.666.032 wei** após o seed no teto. Para completar a reserva de uso e I10, o top-up projetado é de até **534.249.509.027.264 wei**. Recalcule com o recibo real. O débito administrativo máximo projetado da rodada é **1.202.542.715.954.160 wei**, incluindo os valores transferidos, gastos de funding, suspensão e restauração. A migração de dois passos tem teto autorizado de **57.571.609.211.456 wei** somando os atores. Os nonces projetados para a rodada sem top-up da migração são admin 27–30, seller 0–5 e buyer 1–4. Use o arquivo v2 pós-seed para os nonces, limites e argumentos finais.
 
 Tetos de referência por operação herdados da rodada simulada: funding 259.239; oferta 2.084.358; proposta 3.057.429; approval 170.378; aceite positivo 933.867; suspensão e restauração 100.000 cada; aceite negativo 521.114. Os approvals são exatos, 30.000.000 átomos EURf e 32.340.000 átomos USDf. IDs e `termsHash` vêm dos eventos e getters canônicos. Reestime com o novo seller e o estado de cada passo. O resultado legado de simulação da rodada antecede a troca de seller.
 

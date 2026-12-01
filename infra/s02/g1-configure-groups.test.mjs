@@ -48,7 +48,7 @@ const fakeTokens = ["EURf", "USDf"].map((id, asset) => {
     id, asset, order: 20 + asset, supply: 1000000000n, runtimeHash: viem.keccak256(tokenCode), wallets,
     aggregates: new Map(wallets.map(({ groupId, amount }) => [groupId, amount])),
     creation: viem.getContractAddress({ from: administrator, nonce: BigInt(nonce) }),
-    envelope: { ...linkedEnvelope, nonce, to: null, data: asset === 0 ? "0x6010" : "0x6011", gas: "15429394" },
+    envelope: { ...linkedEnvelope, nonce, to: null, data: asset === 0 ? "0x6010" : "0x6011", gas: asset === 0 ? "15547074" : "15245058" },
   };
 });
 const fakeFunding = {
@@ -56,7 +56,7 @@ const fakeFunding = {
   envelope: { ...linkedEnvelope, nonce: 24, to: links[0].wallet, value: "296976000000000", data: "0x", gas: "259239" },
 };
 mock.module("./g1-finalize-plan.mjs", {
-  namedExports: { finalizationCap: 3378815493094240n, finalizePlan: () => ({ tokens: fakeTokens, funding: fakeFunding }) },
+  namedExports: { finalizationCap: 3402113596821936n, finalizePlan: () => ({ tokens: fakeTokens, funding: fakeFunding }) },
 });
 const { runFinalization } = await import("./g1-finalize.mjs");
 const registered = { approved: false, jurisdiction: 0, validUntil: 0n, epoch: 1n };
@@ -140,6 +140,14 @@ async function setup(t, link = false) {
     else {
       state.fundingBlock = state.head;
       state.fundingBalance = BigInt(envelope.value);
+      receipt.logs.push({
+        ...block, transactionHash: hash, removed: false, address: "0xfffffffffffffffffffffffffffffffffffffffe",
+        topics: [
+          "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+          viem.padHex(envelope.from, { size: 32 }), viem.padHex(envelope.to, { size: 32 }),
+        ],
+        data: toHex(BigInt(envelope.value), { size: 32 }),
+      });
     }
     state.txs.set(hash, tx);
     state.receipts.set(hash, receipt);
@@ -396,8 +404,22 @@ test("duas criações isoladas e funding dependem dos vínculos e produzem prova
   state.initialBalance = 0n;
   await assert.rejects(run("submit", fakeFunding, rawFixture(fakeFunding.envelope, { value: 1n })), /assinatura ou o envelope/);
   await run("submit", fakeFunding, rawFixture(fakeFunding.envelope));
-  mineFinal(fakeFunding);
+  const fundingReceipt = mineFinal(fakeFunding);
   state.head++;
+  const [fundingLog] = fundingReceipt.logs;
+  for (const logs of [
+    [], [fundingLog, fundingLog], [{ ...fundingLog, address: policy.address }],
+    [{ ...fundingLog, removed: true }], [{ ...fundingLog, transactionHash: zeroId }],
+    [{ ...fundingLog, blockHash: zeroId }], [{ ...fundingLog, blockNumber: "0x1" }],
+    [{ ...fundingLog, topics: [zeroId, ...fundingLog.topics.slice(1)] }],
+    [{ ...fundingLog, topics: [fundingLog.topics[0], zeroId, fundingLog.topics[2]] }],
+    [{ ...fundingLog, topics: [...fundingLog.topics.slice(0, 2), zeroId] }],
+    [{ ...fundingLog, data: zeroId }],
+  ]) {
+    fundingReceipt.logs = logs;
+    await assert.rejects(run("check", fakeFunding), /Log nativo do funding/);
+  }
+  fundingReceipt.logs = [fundingLog];
   state.fundingBalance--;
   await assert.rejects(run("check", fakeFunding), /saldo do funding/);
   state.fundingBalance++;

@@ -1,0 +1,211 @@
+import { resolve } from "node:path";
+import { versions } from "node:process";
+import type { Transport } from "viem";
+import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
+import type { MarketActor } from "../../../chain/src/market-local.ts";
+import type { LensTarget } from "../../../chain/src/policy-comparison.ts";
+import { rpcTransport, readConfiguration } from "../session/g1-configuration.ts";
+import { bindVolume, resolveSigners } from "../session/g1-host.ts";
+import type { G1SignerProvider } from "../session/g1-host.ts";
+import { createG1Scheduler } from "../session/g1-scheduler.ts";
+import { createLocalG1SignerProvider } from "../session/g1-signer-provider.ts";
+import { readRehearsal } from "../session/rehearsal.ts";
+import { createMarketHttp } from "./market-http.ts";
+import { exactRecord, marketPositiveInteger, parseMarketManifest } from "./market-manifest.ts";
+import { createLocalMarketRuntime } from "./market-runtime.ts";
+
+if (!versions.node || typeof window !== "undefined") throw new Error("Market host is server-only");
+
+type Environment = Readonly<Record<string, string | undefined>>;
+type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvider; volumeRoot?: string; lens?: LensTarget }>;
+type Runtime = ReturnType<typeof createLocalMarketRuntime>;
+type Configured = {
+  status: "ready";
+  runtime: Runtime;
+  http: ReturnType<typeof createMarketHttp>;
+  provisionExecution: () => Promise<boolean>;
+  rehearsal: boolean;
+};
+type Unavailable = { status: "blocked" | "offline"; code?: string };
+type State = Configured | Unavailable;
+const unavailable = createMarketHttp();
+const blocked = (code: string) => ({ status: "blocked" as const, code });
+const roles = ["seller", "buyer"] as const;
+const keyRef = /^key:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
+  const lens = deps.lens && Object.freeze({ ...deps.lens });
+  let setup: Promise<State> | undefined;
+  let startup: Promise<State> | undefined;
+  let receiptRuntime: Pick<Runtime, "reconcile"> | undefined;
+  let volumeLost = false;
+  let running = false;
+
+  async function configure(): Promise<State> {
+    if (!env.LAPLACE_G2_MODE || env.LAPLACE_G2_MODE === "offline") return { status: "offline" };
+    if (env.LAPLACE_G2_MODE !== "real") return blocked("INVALID_MODE");
+    let config: ReturnType<typeof readConfiguration>;
+    let binding: ReturnType<typeof parseMarketManifest>;
+    let refs: Record<MarketActor, string>;
+    let cursorKey: Buffer;
+    let origin: string;
+    let maxBidRateMicros: bigint;
+    let rehearsal: ReturnType<typeof readRehearsal>;
+    try {
+      config = readConfiguration(env.LAPLACE_G2_CONFIG_PATH ?? "");
+      binding = parseMarketManifest(config.manifestBytes, config.expectedSha256);
+      rehearsal = readRehearsal("g2", env.LAPLACE_G2_REHEARSAL_PATH, env.LAPLACE_G2_REHEARSAL_SHA256);
+      const catalog = exactRecord(config.privateCatalog, ["instanceId", "keyRefs", "maxBidRateMicros"]);
+      const rawRefs = exactRecord(catalog.keyRefs, roles);
+      if (catalog.instanceId !== binding.instanceId || typeof rawRefs.seller !== "string" || typeof rawRefs.buyer !== "string" ||
+          rawRefs.seller === rawRefs.buyer || !roles.every((role) => keyRef.test(String(rawRefs[role])))) {
+        return blocked("INVALID_CATALOG");
+      }
+      refs = { seller: rawRefs.seller, buyer: rawRefs.buyer };
+      maxBidRateMicros = marketPositiveInteger(catalog.maxBidRateMicros);
+      const encoded = env.LAPLACE_G2_CURSOR_KEY ?? "";
+      cursorKey = Buffer.from(encoded, "base64url");
+      origin = env.LAPLACE_G2_PUBLIC_ORIGIN ?? "";
+      if (cursorKey.length !== 32 || cursorKey.toString("base64url") !== encoded ||
+          new URL(origin).origin !== origin || !origin.startsWith("https://")) return blocked("INVALID_CONFIG");
+    } catch {
+      return blocked("MANIFEST_OR_CONFIG_UNAVAILABLE");
+    }
+
+    let volume: ReturnType<typeof bindVolume>;
+    try {
+      const db = env.LAPLACE_SQLITE_PATH ?? "";
+      if (!db || resolve(db) !== db) return blocked("VOLUME_UNAVAILABLE");
+      volume = bindVolume(deps.volumeRoot ?? "/data", db, config.volumeId);
+    } catch {
+      return blocked("VOLUME_UNAVAILABLE");
+    }
+    const assertStorage = () => {
+      if (volumeLost) throw new Error("Market volume unavailable");
+      try {
+        volume.checkVolume();
+      } catch {
+        volumeLost = true;
+        throw new Error("Market volume changed");
+      }
+    };
+
+    let transport: Transport;
+    try {
+      transport = deps.transport ?? rpcTransport(env.LAPLACE_G2_RPC_URL ?? "");
+      await createLocalMarketAdapter(transport, binding).verify();
+    } catch {
+      return blocked("CHAIN_BINDING_UNAVAILABLE");
+    }
+
+    let execution: { signers: Awaited<ReturnType<typeof resolveSigners>>; provider: G1SignerProvider } | undefined;
+    const runtime = createLocalMarketRuntime({
+      binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
+      lens, rehearsal,
+      executionReady: () => Boolean(execution),
+      capacity: { maxAmountAtoms: config.maxAmountAtoms, maxBidRateMicros, maxActions: config.maxActions, windowMs: config.windowMs },
+      prepare: (role, draft, limits, beforeSign) => {
+        if (!execution) throw new Error("Market signer unavailable");
+        return execution.signers[roles.indexOf(role)].prepare(draft, limits, beforeSign);
+      },
+      submit: (bytes) => {
+        if (!execution) throw new Error("Market signer unavailable");
+        return execution.provider.submit(bytes);
+      },
+    });
+    async function provisionExecution() {
+      if (rehearsal && !rehearsal.open()) return false;
+      const provider = deps.provider ?? (env.LAPLACE_G2_SIGNERS_PATH ?
+        createLocalG1SignerProvider(env.LAPLACE_G2_SIGNERS_PATH, transport, config.fees.maxCostWei) : undefined);
+      if (!provider || typeof provider.submit !== "function") return false;
+      try {
+        const signers = await resolveSigners(provider, roles.map((role) => ({
+          chainId: binding.chainId, instanceId: binding.instanceId, address: binding.actors[role], keyRef: refs[role],
+        })));
+        if (signers.some((signer, index) => signer.address.toLowerCase() !== binding.actors[roles[index]].toLowerCase())) return false;
+        execution = { signers, provider };
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
+      provisionExecution, rehearsal: Boolean(rehearsal) };
+  }
+
+  const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
+    setup ??= configure().catch(() => blocked("CONFIG_UNAVAILABLE"));
+
+  async function start(): Promise<State> {
+    const host = await configured();
+    if (host.status !== "ready") return host;
+    try {
+      host.runtime.checkStorage();
+    } catch {
+      return blocked("VOLUME_UNAVAILABLE");
+    }
+    receiptRuntime = host.runtime;
+    return await host.provisionExecution() || host.rehearsal ? host : blocked("SIGNER_UNAVAILABLE");
+  }
+
+  const state = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
+    startup ??= start().catch(() => blocked("CONFIG_UNAVAILABLE"));
+
+  async function reconcileOnce() {
+    if (running) return { status: "busy" as const };
+    running = true;
+    try {
+      const host = await state();
+      if (!receiptRuntime || volumeLost) {
+        return host.status === "ready" ? blocked("VOLUME_UNAVAILABLE") : { status: host.status, code: host.code };
+      }
+      const observation = await receiptRuntime.reconcile();
+      return { status: "scanned" as const, kind: observation.kind };
+    } catch {
+      return volumeLost ? blocked("VOLUME_UNAVAILABLE") : { status: "retry" as const };
+    } finally {
+      running = false;
+    }
+  }
+
+  const scheduler = createG1Scheduler({ reconcileOnce });
+  let scheduled = false;
+  async function httpForRequest() {
+    const host = await state();
+    if (receiptRuntime && !volumeLost && !scheduled) {
+      scheduled = true;
+      scheduler.start();
+    }
+    return host.status === "ready" ? host.http : unavailable;
+  }
+
+  return {
+    http: {
+      async policyImpact(request: Request) {
+        // The verified read path never starts the execution bootstrap or scheduler.
+        const host = lens ? await configured() : null;
+        return (host?.status === "ready" ? host.http : unavailable).policyImpact(request);
+      },
+      getOffers: async (request: Request) => (await httpForRequest()).getOffers(request),
+      preflight: async (request: Request) => (await httpForRequest()).preflight(request),
+      postAction: async (request: Request) => (await httpForRequest()).postAction(request),
+      getAttempt: async (request: Request) => (await httpForRequest()).getAttempt(request),
+      getTransaction: async (request: Request, hash: string) => (await httpForRequest()).getTransaction(request, hash),
+    },
+    async status() {
+      const host = await state();
+      return host.status === "ready" ? { status: host.status } : { status: host.status, code: host.code };
+    },
+    // Trusted controller only. Each returned bearer capability is issued to
+    // exactly one actor vault/context. There is no public role-selection route.
+    async issue(ttlMs?: number) {
+      const host = await state();
+      return host.status === "ready" ? host.runtime.issue(ttlMs) : null;
+    },
+    reconcileOnce,
+    stop: () => scheduler.stop(),
+  };
+}
+
+const state = globalThis as typeof globalThis & { lapllaceG2Host?: ReturnType<typeof createMarketHost> };
+export const defaultMarketHost = state.lapllaceG2Host ??= createMarketHost();

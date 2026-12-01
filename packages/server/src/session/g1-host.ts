@@ -1,14 +1,15 @@
 import { lstatSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { versions } from "node:process";
-import { http } from "viem";
 import type { Transport } from "viem";
 import { createDemoHttp } from "./demo-http.ts";
+import { createG1Admission } from "./g1-admission.ts";
 import { createG1Runtime } from "./g1-runtime.ts";
 import type { G1ExecutionConfig, G1SignerBinding } from "./g1-runtime.ts";
 import { createLocalG1SignerProvider } from "./g1-signer-provider.ts";
 import { readOperatorFile } from "./operator-file.ts";
-import { parseG1Json } from "./verify-g1-manifest.ts";
+import { readConfiguration, rpcTransport } from "./g1-configuration.ts";
+import { readRehearsal } from "./rehearsal.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("G1 host composition is server-only");
 
@@ -31,55 +32,10 @@ type HostState =
 
 const defaultVolume = "/data";
 const volumeFile = ".lapllace-g1-volume";
-const fileLimit = 1024 * 1024;
 const hostBlocked = (code: BlockCode) => ({ status: "blocked" as const, code });
 const unavailableHttp = createDemoHttp({ g1: createG1Runtime({ mode: "unavailable", databasePath: "" }) });
 
-function fields(value: unknown, keys: readonly string[]) {
-  if (value === null || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).length !== keys.length || !keys.every((key) => Object.hasOwn(value, key))) {
-    throw new Error("Invalid G1 host configuration fields");
-  }
-  return value as Record<string, unknown>;
-}
-
-function uint256(value: unknown) {
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,77})$/.test(value)) throw new Error("Invalid G1 limit");
-  const number = BigInt(value);
-  if (number >= 1n << 256n) throw new Error("Invalid G1 limit");
-  return number;
-}
-
-function readConfiguration(path: string) {
-  const config = fields(parseG1Json(readOperatorFile(path, 16384)), [
-    "schemaVersion", "catalogPath", "manifestPath", "manifestSha256", "volumeId", "limits",
-  ]);
-  const { catalogPath, manifestPath, manifestSha256, volumeId } = config;
-  if (config.schemaVersion !== "1" || typeof catalogPath !== "string" || typeof manifestPath !== "string" ||
-      typeof manifestSha256 !== "string" || !/^[a-fA-F0-9]{64}$/.test(manifestSha256) ||
-      typeof volumeId !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(volumeId)) throw new Error("Invalid G1 host configuration");
-
-  const input = fields(config.limits, [
-    "maxGas", "maxFeePerGas", "maxPriorityFeePerGas", "maxCostWei", "maxAmountAtoms", "maxActions", "windowMs",
-  ]);
-  const fees = {
-    maxGas: uint256(input.maxGas), maxFeePerGas: uint256(input.maxFeePerGas),
-    maxPriorityFeePerGas: uint256(input.maxPriorityFeePerGas), maxCostWei: uint256(input.maxCostWei),
-  };
-  const maxAmountAtoms = uint256(input.maxAmountAtoms);
-  const { maxActions, windowMs } = input;
-  if (fees.maxGas === 0n || fees.maxFeePerGas === 0n || fees.maxCostWei === 0n || maxAmountAtoms === 0n ||
-      fees.maxPriorityFeePerGas > fees.maxFeePerGas || typeof maxActions !== "number" ||
-      !Number.isSafeInteger(maxActions) || maxActions <= 0 || typeof windowMs !== "number" ||
-      !Number.isSafeInteger(windowMs) || windowMs <= 0) throw new Error("Invalid G1 host limits");
-
-  return {
-    volumeId, expectedSha256: manifestSha256, fees, maxAmountAtoms, maxActions, windowMs,
-    manifestBytes: readOperatorFile(manifestPath, fileLimit), privateCatalog: parseG1Json(readOperatorFile(catalogPath, fileLimit)),
-  };
-}
-
-function bindVolume(rootPath: string, path: string, volumeId: string) {
+export function bindVolume(rootPath: string, path: string, volumeId: string) {
   if (!isAbsolute(rootPath) || !isAbsolute(path)) throw new Error("Absolute volume and database required");
   const root = resolve(rootPath);
   const databasePath = resolve(path);
@@ -100,13 +56,7 @@ function bindVolume(rootPath: string, path: string, volumeId: string) {
   } };
 }
 
-function rpcTransport(value: string) {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("Invalid G1 RPC transport");
-  return http(url.href, { retryCount: 0, timeout: 5000, fetchOptions: { redirect: "error" } });
-}
-
-async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
+export async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
@@ -133,6 +83,20 @@ export function createG1Host(environment: Environment = process.env, dependencie
   const rpcUrl = environment.LAPLACE_G1_RPC_URL;
   const sqlitePath = environment.LAPLACE_SQLITE_PATH;
   const secretPath = environment.LAPLACE_G1_SIGNERS_PATH;
+  let admission: ReturnType<typeof createG1Admission> | undefined;
+  if (mode === "real") {
+    try {
+      admission = createG1Admission({
+        key: environment.LAPLACE_G1_ADMISSION_KEY ?? "",
+        origin: environment.LAPLACE_G1_PUBLIC_ORIGIN ?? "",
+        publicInstanceIds: (environment.LAPLACE_G1_PUBLIC_INSTANCE_IDS ?? "").split(","),
+        maxAcquisitions: Number(environment.LAPLACE_G1_MAX_ACQUISITIONS ?? ""),
+        windowMs: Number(environment.LAPLACE_G1_ACQUISITION_WINDOW_MS ?? ""),
+      });
+    } catch {
+      // The public acquisition path stays closed with an incomplete policy.
+    }
+  }
   const { signerProvider: injectedProvider, volumeRoot = defaultVolume, pageSize = 5 } = dependencies;
   let startup: Promise<HostState> | undefined;
   let volumeLost = false;
@@ -143,18 +107,20 @@ export function createG1Host(environment: Environment = process.env, dependencie
       http: createDemoHttp({ g1: createG1Runtime({ mode, databasePath: sqlitePath ?? "./data/demo-sessions.sqlite" }) }),
     };
     if (mode !== "real") return hostBlocked("INVALID_MODE");
-    if ((injectedProvider && (typeof injectedProvider.resolveSigner !== "function" || typeof injectedProvider.submit !== "function")) ||
-        (!injectedProvider && !secretPath)) {
+    if (injectedProvider && (typeof injectedProvider.resolveSigner !== "function" || typeof injectedProvider.submit !== "function")) {
       return hostBlocked("PROVIDER_UNAVAILABLE");
     }
-    if (!configPath || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 25) return hostBlocked("CONFIG_UNAVAILABLE");
+    if (!configPath || !admission || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 25) return hostBlocked("CONFIG_UNAVAILABLE");
 
     let config: ReturnType<typeof readConfiguration>;
+    let rehearsal: ReturnType<typeof readRehearsal>;
     try {
       config = readConfiguration(configPath);
+      rehearsal = readRehearsal("g1", environment.LAPLACE_G1_REHEARSAL_PATH, environment.LAPLACE_G1_REHEARSAL_SHA256);
     } catch {
       return hostBlocked("CONFIG_UNAVAILABLE");
     }
+    if (!rehearsal && !injectedProvider && !secretPath) return hostBlocked("PROVIDER_UNAVAILABLE");
     let volume: ReturnType<typeof bindVolume>;
     try {
       volume = bindVolume(volumeRoot, sqlitePath ?? "", config.volumeId);
@@ -178,12 +144,21 @@ export function createG1Host(environment: Environment = process.env, dependencie
       }
     }
     const { privateCatalog, manifestBytes, expectedSha256, fees, maxAmountAtoms, maxActions, windowMs } = config;
-    const signerProvider = injectedProvider ?? createLocalG1SignerProvider(secretPath!, transport, fees.maxCostWei);
+    const signerProvider = injectedProvider ?? (secretPath ?
+      createLocalG1SignerProvider(secretPath, transport, fees.maxCostWei) : undefined);
     const runtime = createG1Runtime({
-      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, assertStorage: checkVolume,
+      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume, rehearsal,
       async execution(bindings) {
-        const signers = await resolveSigners(signerProvider, bindings);
-        return { signers, submit: signerProvider.submit.bind(signerProvider), fees, maxAmountAtoms, maxActions, windowMs };
+        const policy = { fees, maxAmountAtoms, maxActions, windowMs };
+        if (signerProvider && (!rehearsal || rehearsal.open())) {
+          try {
+            const signers = await resolveSigners(signerProvider, bindings);
+            return { signers, submit: signerProvider.submit.bind(signerProvider), ...policy };
+          } catch (error) {
+            if (!rehearsal) throw error;
+          }
+        }
+        return { signers: [], async submit() { throw new Error("Dedicated signer unavailable"); }, ...policy };
       },
     });
     const status = await runtime.startupStatus();
@@ -212,8 +187,17 @@ export function createG1Host(environment: Environment = process.env, dependencie
   let cursor = 0;
   let running = false;
   return {
+    async issueRehearsal() {
+      const ready = await state();
+      return ready.status === "ready" ? ready.runtime.issueRehearsal() : null;
+    },
     http: {
+      getDemoAdmission(request: Request) {
+        if (admission) return admission.challenge(request);
+        return new Response(null, { status: mode === "offline" ? 204 : 503, headers: { "Cache-Control": "no-store" } });
+      },
       createDemoSession: async (request: Request) => (await httpForRequest()).createDemoSession(request),
+      getAttempt: async (request: Request) => (await httpForRequest()).getAttempt(request),
       preflight: async (request: Request) => (await httpForRequest()).preflight(request),
       postAction: async (request: Request) => (await httpForRequest()).postAction(request),
       getTransaction: async (request: Request, hash: string) => (await httpForRequest()).getTransaction(request, hash),

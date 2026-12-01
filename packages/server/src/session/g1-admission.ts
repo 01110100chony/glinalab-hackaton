@@ -1,0 +1,113 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const instancePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const cookieName = "lapllace_admission";
+const path = "/api/demo-sessions";
+const lifetimeSeconds = 86_400;
+const headers = { "Cache-Control": "no-store" };
+
+const digest = (input: string) => createHash("sha256").update(input).digest("hex");
+
+export type PublicAcquisition = Readonly<{
+  visitorHash: string;
+  token: string;
+  expiresAt: number;
+  maxAcquisitions: number;
+  windowMs: number;
+}>;
+
+function sameOrigin(request: Request, publicOrigin: string, requireOrigin: boolean) {
+  const site = request.headers.get("sec-fetch-site");
+  const origin = request.headers.get("origin");
+  return (!site || site === "same-origin") &&
+    (origin === null ? !requireOrigin : origin === publicOrigin);
+}
+
+export async function readAdmissionRequest(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const limit = 1024;
+  const data = new Uint8Array(limit);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(0, length)));
+      if (length + value.length > limit) {
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      data.set(value, length);
+      length += value.length;
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export function createG1Admission(configuration: {
+  key: string; origin: string; publicInstanceIds: readonly string[]; maxAcquisitions: number; windowMs: number;
+}) {
+  const { maxAcquisitions, windowMs, publicInstanceIds, origin } = configuration;
+  const secret = Buffer.from(configuration.key, "base64url");
+  if (new URL(origin).origin !== origin || !origin.startsWith("https://") ||
+      !tokenPattern.test(configuration.key) || secret.toString("base64url") !== configuration.key ||
+      !Number.isSafeInteger(maxAcquisitions) || maxAcquisitions < 1 ||
+      !Number.isSafeInteger(windowMs) || windowMs < 1 || !publicInstanceIds.length ||
+      new Set(publicInstanceIds).size !== publicInstanceIds.length || publicInstanceIds.some((id) => !instancePattern.test(id))) {
+    throw new Error("Invalid G1 admission policy");
+  }
+  const publicIds = Object.freeze([...publicInstanceIds]);
+  const mac = (domain: string, value: string) => createHmac("sha256", secret).update(domain + "\0" + value).digest();
+
+  function visitor(request: Request) {
+    const entries = (request.headers.get("cookie") ?? "").split(";").map((value) => value.trim())
+      .filter((entry) => entry.startsWith(cookieName + "="));
+    if (entries.length !== 1) return null;
+    const token = entries[0].slice(cookieName.length + 1);
+    const format = /^(v1\.[A-Za-z0-9_-]{43}\.([1-9][0-9]{0,11}))\.([A-Za-z0-9_-]{43})$/.exec(token);
+    if (!format) return null;
+    const [, payload, expiry, encoded] = format;
+    const remaining = Number(expiry) - Math.floor(Date.now() / 1000);
+    const signature = Buffer.from(encoded, "base64url");
+    if (remaining <= 0 || remaining > lifetimeSeconds || signature.toString("base64url") !== encoded ||
+        !timingSafeEqual(signature, mac("challenge", payload))) return null;
+    return { payload, expiresAt: Number(expiry) * 1000 };
+  }
+
+  return {
+    publicInstanceIds: publicIds,
+    origin,
+
+    acceptPost(request: Request) {
+      return request.method === "POST" && !new URL(request.url).search && sameOrigin(request, origin, true) &&
+        request.headers.get("x-lapllace-intent") === "start-transaction" &&
+        /^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? "");
+    },
+
+    // GET issues only a browser capability. It never opens the pool or consumes capacity.
+    challenge(request: Request) {
+      if (request.method !== "GET" || new URL(request.url).search || !sameOrigin(request, origin, false)) {
+        return new Response(null, { status: 403, headers });
+      }
+      if (visitor(request)) return new Response(null, { status: 204, headers });
+      const expiry = Math.floor(Date.now() / 1000) + lifetimeSeconds;
+      const payload = `v1.${randomBytes(32).toString("base64url")}.${expiry}`;
+      const cookie = `${cookieName}=${payload}.${mac("challenge", payload).toString("base64url")}; Path=${path}; Max-Age=${lifetimeSeconds}; HttpOnly; SameSite=Strict; Secure`;
+      return new Response(null, { status: 204, headers: { ...headers, "Set-Cookie": cookie } });
+    },
+
+    authorize(request: Request): PublicAcquisition | null {
+      const visit = visitor(request);
+      return visit ? {
+        visitorHash: digest(visit.payload), token: mac("lease", visit.payload).toString("base64url"),
+        expiresAt: visit.expiresAt, maxAcquisitions, windowMs,
+      } : null;
+    },
+  };
+}
+
+export type G1Admission = ReturnType<typeof createG1Admission>;

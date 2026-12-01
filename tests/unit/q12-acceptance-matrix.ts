@@ -19,6 +19,10 @@ type Context = {
   browserObserved?: boolean; foreignPrivateStatus?: number;
 };
 type Pending = { state: string; requestAlias: string; hash: string; nonce: string };
+type UiDenial = {
+  origin: "eth_call"; allowed: false; blockNumber: string; blockHash: string;
+  configHash: string; activationEpoch: string; reason: string; uiSubmissions: 0;
+};
 export type EvidenceCase = {
   id: string; origin: string; chain: { id: string; manifestHash: string }; contextA: Context; contextB: Context;
   before: State; after: State; receipt: Receipt | null; clientOutcome: string;
@@ -29,6 +33,8 @@ export type EvidenceCase = {
     consentedEpochs: Epochs;
   };
   refresh?: { first: Pending; reloaded: Pending; rpcSubmissions: number };
+  uiDenial?: UiDenial;
+  revertEvidence?: "chain-outside-ui";
 };
 
 const digest = /^0x(?!0{64}$)[a-f0-9]{64}$/u;
@@ -94,6 +100,7 @@ function evaluate(entry: EvidenceCase) {
   assert.notEqual(contextA.leaseAlias, contextB.leaseAlias);
   assert.notEqual(contextA.wallet, contextB.wallet);
   assert.equal(contextB.foreignPrivateStatus, 404);
+  if (contextA.foreignPrivateStatus !== undefined) assert.equal(contextA.foreignPrivateStatus, 404);
   const publicReceipt = receipt
     ? { hash: receipt.hash, blockHash: receipt.blockHash, blockNumber: receipt.blockNumber, status: receipt.status } : null;
   for (const context of [contextA, contextB]) {
@@ -116,10 +123,28 @@ function evaluate(entry: EvidenceCase) {
   const success = id.endsWith("allowed") || id.endsWith("settled");
   if (receipt) receiptEvidence(receipt, before, after, success);
   else assert.equal(id, "I10-denied", "Only an I10 preflight-only denial may lack a receipt");
+  if (entry.uiDenial) {
+    const denial = entry.uiDenial;
+    assert.ok(!success, "A denial cannot describe a successful case");
+    assert.equal(entry.clientOutcome, "PREFLIGHT_DENIED");
+    assert.equal(denial.origin, "eth_call");
+    assert.equal(denial.allowed, false);
+    assert.equal(denial.uiSubmissions, 0, "The denied UI must not submit");
+    assert.ok(typeof denial.reason === "string" && denial.reason.trim().length);
+    assert.equal(denial.blockNumber, before.blockNumber);
+    assert.equal(denial.blockHash, before.blockHash);
+    assert.equal(denial.configHash, before.policy.configHash);
+    assert.equal(denial.activationEpoch, before.policy.activationEpoch);
+  }
+  if (entry.revertEvidence !== undefined) {
+    assert.ok(!success && receipt, "An external revert requires a mined receipt");
+    assert.equal(entry.revertEvidence, "chain-outside-ui");
+  }
 
   if (id.startsWith("I10")) {
     assert.ok(entry.transfer);
     const { token, from, to, amountAtoms, delegated } = entry.transfer;
+    if (!delegated) assert.equal(contextA.wallet, from, "I10 sender must be the wallet of context A");
     assert.ok(ledger.has(key(token, from)) && ledger.has(key(token, to)));
     assert.ok(before.walletEpochs[from] && before.walletEpochs[to]);
     if (success) {
@@ -127,12 +152,14 @@ function evaluate(entry: EvidenceCase) {
       assert.deepEqual(receipt.legs, [{ token, from, to, amountAtoms, spendAllowance: delegated }]);
       assert.equal(entry.clientOutcome, "MINED_SUCCESS");
     } else {
-      assert.equal(entry.clientOutcome, receipt ? "MINED_REVERT" : "PREFLIGHT_DENIED");
+      if (!entry.uiDenial) assert.equal(entry.clientOutcome, receipt ? "MINED_REVERT" : "PREFLIGHT_DENIED");
       assert.deepEqual(receipt?.legs ?? [], []);
     }
   } else {
     assert.ok(terms && receipt && before.offer && after.offer);
     const { seller, buyer, treasury, baseToken, quoteToken, baseAtoms, sellerNetAtoms, spreadAtoms, penaltyAtoms, totalBuyerAtoms, consentedEpochs } = terms;
+    assert.equal(contextA.wallet, seller, "I20 seller must be the wallet of context A");
+    assert.equal(contextB.wallet, buyer, "I20 buyer must be the wallet of context B");
     assert.notEqual(baseToken, quoteToken);
     assert.equal(new Set([seller, buyer, treasury]).size, 3);
     assert.equal(atoms(totalBuyerAtoms), atoms(sellerNetAtoms) + atoms(spreadAtoms) + atoms(penaltyAtoms));
@@ -159,7 +186,7 @@ function evaluate(entry: EvidenceCase) {
     } else {
       assert.notDeepEqual(before.walletEpochs, consentedEpochs);
       assert.deepEqual(before.offer, after.offer);
-      assert.equal(entry.clientOutcome, "MINED_REVERT");
+      if (!entry.uiDenial) assert.equal(entry.clientOutcome, "MINED_REVERT");
       assert.equal(receipt.settledEvents, 0);
       assert.deepEqual(receipt.legs, []);
     }
@@ -175,8 +202,9 @@ function evaluate(entry: EvidenceCase) {
     assert.equal(rpcSubmissions, 1);
   }
   return entry.origin === "sepolia" && chain.id === "11155111"
-    && Boolean(receipt) && (!success || Boolean(entry.refresh))
-    && contextA.browserObserved === true && contextB.browserObserved === true;
+    && Boolean(receipt) && (success ? Boolean(entry.refresh) : Boolean(entry.uiDenial) && entry.revertEvidence === "chain-outside-ui")
+    && contextA.browserObserved === true && contextB.browserObserved === true
+    && contextA.foreignPrivateStatus === 404;
 }
 
 export function verifyMatrix(input: { candidateSha: string; cases: EvidenceCase[] }) {

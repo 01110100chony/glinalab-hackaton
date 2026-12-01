@@ -1,3 +1,4 @@
+import { fixtureAdmission, fixtureAdmissionEnv, fixtureAdmissionHeaders, fixtureChallenge } from "../fixtures/g1-admission.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
@@ -162,6 +163,7 @@ function setup(t: TestContext, rpcChainId = "0xaa36a7") {
   return {
     config: {
       mode: "real" as const, databasePath, privateCatalog, manifestBytes, expectedSha256, transport,
+      admission: fixtureAdmission([first.instance.instanceId, second.instance.instanceId]),
       execution: {
         signers: [first, second].map(({ instance }) => ({
           instanceId: instance.instanceId, address: instance.accounts.sender.address, keyRef: instance.accounts.sender.keyRef,
@@ -181,7 +183,8 @@ function setup(t: TestContext, rpcChainId = "0xaa36a7") {
 
 function post(path: string, data: unknown, cookie?: string) {
   return new Request("https://demo.test/api/" + path, {
-    method: "POST", body: JSON.stringify(data), headers: cookie ? { cookie } : {},
+    method: "POST", body: JSON.stringify(data),
+    headers: path.startsWith("demo-sessions") ? fixtureAdmissionHeaders(cookie ?? fixtureChallenge()) : cookie ? { cookie } : {},
   });
 }
 
@@ -223,6 +226,11 @@ test("shares verification and admission across the G1 routes and reconciles afte
   assert.equal(unknown.status, 202);
   assert.equal(response.code, "TX_STATUS_UNKNOWN");
   assert.deepEqual(response.details, { status: "UNKNOWN", txHash });
+  const lookup = (owner: string) => http.getAttempt(new Request("https://demo.test/api/demo-actions", {
+    headers: { cookie: owner, "Idempotency-Key": "attempt" },
+  }));
+  assert.equal((await (await lookup(cookie)).json()).txHash, txHash);
+  assert.equal((await lookup(anotherCookie)).status, 404);
   assert.equal((await runtime.postAction(action(cookie, "attempt"))).status, 202);
   assert.deepEqual(counters(), { sends: 1, preparations: 1 });
   assert.equal(seedConfirmationReads(), 1);
@@ -317,7 +325,7 @@ function setupHost(t: TestContext, rpcChainId?: string) {
   };
   const file = { schemaVersion: "1", catalogPath, manifestPath, manifestSha256: config.expectedSha256, volumeId, limits };
   writeFileSync(configPath, JSON.stringify(file));
-  const env = { LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: configPath, LAPLACE_G1_RPC_URL: privateUrl, LAPLACE_SQLITE_PATH: databasePath };
+  const env = { ...fixtureAdmissionEnv([first.instance.instanceId, second.instance.instanceId]), LAPLACE_G1_MODE: "real", LAPLACE_G1_CONFIG_PATH: configPath, LAPLACE_G1_RPC_URL: privateUrl, LAPLACE_SQLITE_PATH: databasePath };
   const provisioned: string[] = [];
   const signerProvider = {
     async resolveSigner(binding: G1SignerBinding) {
@@ -484,13 +492,17 @@ test("host checks the volume again after a request body finishes", async (t) => 
   let release!: () => void;
   const started = new Promise<void>((resolve) => { start = resolve; });
   const bodyMayFinish = new Promise<void>((resolve) => { release = resolve; });
-  const request = post("demo-sessions", requestBody);
-  const original = request.json.bind(request);
-  request.json = async () => {
-    start();
-    await bodyMayFinish;
-    return original();
-  };
+  const request = new Request("https://demo.test/api/demo-sessions", {
+    method: "POST", headers: fixtureAdmissionHeaders(fixtureChallenge()), duplex: "half",
+    body: new ReadableStream({
+      async pull(controller) {
+        start();
+        await bodyMayFinish;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(requestBody)));
+        controller.close();
+      },
+    }, { highWaterMark: 0 }),
+  } as RequestInit & { duplex: "half" });
   const response = host.http.createDemoSession(request);
   await started;
   unlinkSync(markerPath);
@@ -499,4 +511,94 @@ test("host checks the volume again after a request body finishes", async (t) => 
   assert.deepEqual(await host.status(), { status: "blocked", code: "VOLUME_UNAVAILABLE" });
   using database = openDatabase(databasePath);
   assert.equal(database.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 0);
+});
+
+const admissionUrl = "https://demo.test/api/demo-sessions";
+
+function acquire(host: ReturnType<typeof createG1Host>, cookie: string, headers?: HeadersInit, body = JSON.stringify(requestBody)) {
+  return host.http.createDemoSession(new Request(admissionUrl, {
+    method: "POST", headers: headers ?? fixtureAdmissionHeaders(cookie), body,
+  }));
+}
+
+function getChallenge(host: ReturnType<typeof createG1Host>, headers?: HeadersInit) {
+  return host.http.getDemoAdmission(new Request(admissionUrl, { headers }));
+}
+
+function browser(host: ReturnType<typeof createG1Host>) {
+  const challenge = getChallenge(host, { "sec-fetch-site": "same-origin" });
+  assert.equal(challenge.status, 204);
+  assert.equal(challenge.headers.get("cache-control"), "no-store");
+  const cookie = challenge.headers.get("set-cookie");
+  assert.match(cookie ?? "", /^lapllace_admission=v1\..*; Path=\/api\/demo-sessions; Max-Age=86400; HttpOnly; SameSite=Strict; Secure$/);
+  return cookie!.split(";")[0];
+}
+
+test("automatic challenge is read-only and real acquisition requires intent, exact origin and bounded JSON", async (t) => {
+  const { env, deps, databasePath, calls } = setupHost(t);
+  const host = createG1Host(env, deps);
+  assert.equal(getChallenge(host, { "sec-fetch-site": "cross-site" }).status, 403);
+  const cap = browser(host);
+  assert.equal(getChallenge(host, { cookie: cap }).headers.get("set-cookie"), null);
+  assert.deepEqual(calls, []);
+  assert.equal(readFileSync(databasePath).length, 0);
+  for (const headers of [
+    { ...fixtureAdmissionHeaders(cap), origin: "https://foreign.test" },
+    { ...fixtureAdmissionHeaders(cap), origin: "https://demo.test.evil" },
+    { ...fixtureAdmissionHeaders(cap), "sec-fetch-site": "same-site" },
+    { ...fixtureAdmissionHeaders(cap), "x-lapllace-intent": "preview" },
+    { ...fixtureAdmissionHeaders(cap), "content-type": "text/plain" },
+  ]) assert.equal((await acquire(host, cap, headers)).status, 400);
+  assert.equal((await acquire(host, cap, undefined, " ".repeat(1025) + JSON.stringify(requestBody))).status, 400);
+  for (const invalid of ["", cap + "X", cap + "; " + cap]) assert.equal((await acquire(host, invalid)).status, 403);
+  using db = openDatabase(databasePath);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 0);
+});
+
+test("concurrent retry and restart reproduce the original HttpOnly lease without consuming another slot", async (t) => {
+  const { env, deps, databasePath } = setupHost(t);
+  const host = createG1Host(env, deps);
+  const cap = browser(host);
+  const [one, two] = await Promise.all([acquire(host, cap), acquire(host, cap)]);
+  const original = await session(one);
+  assert.equal(await session(two), original);
+  const reopened = createG1Host(env, deps);
+  // The browser kept only the pre-issued capability when the first POST was interrupted.
+  assert.equal(await session(await acquire(reopened, cap)), original);
+  assert.equal(await session(await acquire(reopened, cap + "; " + original)), original);
+  const other = browser(reopened);
+  const preflight = post("preflight", transfer, other);
+  assert.equal((await reopened.http.preflight(preflight)).status, 401);
+  assert.equal((await acquire(reopened, other + "; " + original)).status, 409);
+  const foreign = await session(await acquire(reopened, other));
+  assert.notEqual(foreign, original);
+  using db = openDatabase(databasePath);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_public_admissions").get()?.total, 2);
+  const stored = JSON.stringify(db.prepare("SELECT * FROM demo_public_admissions").all());
+  assert.equal(stored.includes(cap.split("=")[1]), false);
+  assert.equal(stored.includes(original.split("=")[1]), false);
+  db.exec("UPDATE demo_leases SET expires_at = 0");
+  const expired = await acquire(createG1Host(env, deps), cap);
+  assert.equal(expired.status, 409);
+  assert.equal(expired.headers.get("set-cookie"), null);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_real_instances").get()?.total, 2);
+});
+
+test("fresh identities share a durable rolling quota and cannot consume the reserved partition", async (t) => {
+  const { env, deps, databasePath } = setupHost(t);
+  const policy = {
+    ...env, LAPLACE_G1_PUBLIC_INSTANCE_IDS: first.instance.instanceId,
+    LAPLACE_G1_MAX_ACQUISITIONS: "1", LAPLACE_G1_ACQUISITION_WINDOW_MS: "60000",
+  };
+  const host = createG1Host(policy, deps);
+  const [a, b] = [browser(host), browser(host)];
+  const responses = await Promise.all([acquire(host, a), acquire(host, b)]);
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [201, 429]);
+  const reopened = createG1Host(policy, deps);
+  assert.equal((await acquire(reopened, browser(reopened))).status, 429);
+  using db = openDatabase(databasePath);
+  db.exec("UPDATE demo_public_admissions SET acquired_at = 0");
+  assert.equal((await acquire(reopened, browser(reopened))).status, 503);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_public_admissions").get()?.total, 1);
+  assert.deepEqual(db.prepare("SELECT instance_id FROM demo_real_instances").all().map((row) => row.instance_id), [first.instance.instanceId]);
 });

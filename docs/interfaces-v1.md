@@ -11,7 +11,11 @@ Mudanças em formato, domínio, seletor, unidade ou contrato HTTP passam por A1 
 
 ## Sessão de demonstração
 
-`POST /api/demo-sessions` recebe `{scenario: "transfer"}` no G1. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. `expiresAt` é uma string decimal em segundos UTC. O valor atual de `source` é `"synthetic"`. A emissão de lease G1 verificado usará `"real"` com o mesmo envelope. A autorização sempre é conferida no servidor.
+A página inicial abre em leitura. `GET /api/public/transfer?asset=EURf&recipientRole=approved` simula 30 unidades na instância de referência aprovada pelo operador. Aceita as duas moedas e os quatro papéis de destinatário. Com manifesto e RPC verificados, retorna `mode: "public-read"`, `origin: "eth_call"`, snapshot, política, saldos, decisão material e resultado da simulação. Consultas iguais podem compartilhar o snapshot por 15 segundos. A resposta independe do cookie e não concede autorização para envio. Sem referência verificada, o HTTP é 503. Os recibos publicados de implantação permanecem acessíveis.
+
+Somente no clique para iniciar a experiência, o navegador faz `GET /api/demo-sessions`. HTTP 204 prepara um cookie de admissão opaco, sem reservar instância. Em seguida, envia `POST /api/demo-sessions` na mesma origem, com `Content-Type: application/json`, `X-Lapllace-Intent: start-transaction` e `{scenario: "transfer"}`. HTTP 201 devolve `{scenario, expiresAt, source}` e emite o cookie de lease `HttpOnly`. O fluxo real exige `source: "real"` e descarta o resultado de exploração ao mudar de contexto. Consulte novamente `POST /api/preflight` no lease antes de oferecer a confirmação. A preparação do envelope no servidor repete as verificações da própria instância.
+
+`expiresAt` é expresso em segundos UTC. Repetir a aquisição com a mesma admissão ativa recupera a reserva original e a mesma expiração. Admissão inválida recebe 403, admissão consumida recebe 409, limite por janela recebe 429 e esgotamento do pool ou indisponibilidade recebe 503. Todas as respostas de admissão usam `no-store`. O modo offline explícito preserva a resposta de teste `source: "synthetic"`.
 
 ## Preflight HTTP de transferência
 
@@ -28,7 +32,7 @@ Uma decisão consultada retorna HTTP 200 com `Cache-Control: no-store` e os segu
 | `asset`, `recipientRole`, `amountAtoms` | Ação enumerada avaliada. |
 | `sender`, `recipient`, `supplyAtoms` | Cada participante tem `{groupId, balanceAtoms, groupBalanceAtoms}` para o ativo consultado. `supplyAtoms` é a oferta fixa. Valores são strings decimais. |
 
-HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução. O endpoint de sessão ainda retorna apenas leases sintéticos nesta etapa de integração.
+HTTP 400 indica entrada inválida, 401 um lease ausente ou expirado, 403 um lease fora da instância verificada e 503 `SNAPSHOT_UNAVAILABLE` ou `RPC_UNAVAILABLE`. O envelope de erro segue `ApiError`. O retorno pode mostrar uma transferência permitida ou bloqueada no snapshot, sem recibo, hash de transação ou confirmação de execução.
 
 ## Manifesto de implantação G1
 
@@ -38,11 +42,15 @@ S02 verifica os recibos de deploy, os saldos e o seed antes de o operador fixar 
 
 ## Envio e recibo HTTP de transferência
 
-`POST /api/demo-actions` aceita o mesmo payload `TRANSFER` do preflight, cookie do lease real e cabeçalho `Idempotency-Key`. Repita a mesma chave apenas com o mesmo payload. O sucesso devolve `{requestId,status,txHash?}`. HTTP 202 indica `CREATED`, `SIGNED` ou `BROADCAST`. HTTP 200 pode devolver replay terminal já persistido. O hash só aparece depois de `SIGNED`. Em envio ambíguo, HTTP 202 usa `ApiError` com código `TX_STATUS_UNKNOWN`, `requestId` da ação e detalhes com `status: "UNKNOWN"` e `txHash`, quando conhecido. Acompanhe a ação pelo hash ou repita a mesma chave para ler seu estado persistido.
+`POST /api/demo-actions` aceita o mesmo payload `TRANSFER` do preflight, cookie do lease real e cabeçalho `Idempotency-Key`. Repita a mesma chave apenas com o mesmo payload. O sucesso devolve `{requestId,status,txHash?}`. HTTP 202 indica `CREATED`, `SIGNED` ou `BROADCAST`. HTTP 200 pode devolver replay terminal já persistido. O hash só aparece depois de `SIGNED`. Em envio ambíguo, HTTP 202 usa `ApiError` com código `TX_STATUS_UNKNOWN`, `requestId` da ação e detalhes com `status: "UNKNOWN"` e `txHash`, quando conhecido. Acompanhe pelo hash. Se a resposta do envio se perder, faça `GET /api/demo-actions` com o cookie e o mesmo `Idempotency-Key`. A consulta devolve o estado persistido no lease, inclusive o hash quando disponível. HTTP 404 mantém a tentativa indeterminada no cliente.
 
 HTTP 422 indica negativa de preflight e traz código da regra ou de saldo, origem `eth_call`, bloco, manifesto, política, máscara, motivo principal, `availableAt` e `maxIncomingAtoms`. HTTP 409 retorna `IDEMPOTENCY_CONFLICT` se a mesma chave receber outro payload, ou `TX_STATUS_UNKNOWN` para outra ação bloqueada por uma pendência da instância. Entradas inválidas recebem 400, sessão ausente ou expirada 401, sessão fora da instância 403 e falha de configuração, estado ou RPC 503.
 
+Para retomar uma tentativa sem hash, consulte primeiro por GET. Um retorno `CREATED` ou 404 pode oferecer retomada explícita, limitada à sessão original, à mesma chave e ao mesmo payload persistido. Após ação do usuário, envie `POST /api/demo-actions` com `X-Lapllace-Intent: recover-action` e `Content-Type: application/json`. O servidor exige origem HTTPS configurada, revalida a operação e reivindica a execução de forma atômica. Uma reivindicação concorrente em curso responde 202 com o mesmo estado. `SIGNED`, `BROADCAST`, `UNKNOWN` e recibos terminais só permitem consulta e replay de estado. O GET isolado jamais reserva ou executa a operação.
+
 `GET /api/transactions/:hash` exige o mesmo lease ativo. HTTP 200 devolve `{requestId,status,txHash,receipt}`. O recibo terminal tem `{origin: "receipt", status: "success" | "reverted", blockNumber, blockHash}`. Para estados não terminais, `receipt` é nulo. Hash alheio ou ausente recebe 404. A rota lê a confirmação persistida pelo reconciliador. Todas as respostas usam `Cache-Control: no-store`. A ativação real depende do bootstrap autorizado, do manifesto e do signer dedicado.
+
+Nos dois GETs, o cliente envia `X-Lapllace-Action-Scope: transfer` ou `X-Lapllace-Action-Scope: market` a partir do cenário da tentativa. Preserve esse vínculo ao recuperar após refresh. Com um único cookie de lease, o servidor ainda infere o escopo se o cabeçalho estiver ausente. Dois cookies sem escopo, escopo inválido ou cookie de lease duplicado retornam 400 `INVALID_INPUT`. Com escopo explícito, somente o lease selecionado pode autenticar a leitura. Ausência, expiração ou erro no lease selecionado jamais consulta o outro diário. O GET da tentativa continua exigindo a chave de idempotência original. O POST escolhe o cenário pela ação v1.
 
 ## Mercado G2
 
@@ -69,3 +77,11 @@ No harness Anvil, o controlador entrega `lapllace_market` como cookie `HttpOnly`
 O consumidor usa a ABI Foundry de `MarketLens`, em `packages/chain/src/abi/lens.ts`. Use `compareTrade(candidateConfig, offerId, proposalId)` para o par ativo/candidato ou `previewTrade` para a decisão individual. Fixe o bloco e confira seu hash canônico pelo RPC; se a leitura histórica falhar, devolva indisponibilidade do snapshot. Cada avaliação aplica as três pernas em sequência sobre sua própria cópia dos mesmos saldos, agregados e allowances.
 
 O resultado identifica configHash, PolicyRef ativa, bloco e timestamp. `materialAllowed` resume as pernas financeiras. `failedStep` usa índices 0–2 e vale 255 em sucesso. Exiba código administrativo e `requiresReconsent` separadamente. O aceite executável exige simulação da chamada do Market com o ator correto. A prova diferencial atual é local.
+
+## Projeção local de comparação P11
+
+O contrato para A4 é `POST /api/policy-impact` na rota padrão do Next. O harness fornece o Lens para testes locais. A rota retorna 503 sem Lens configurado e verificado. A publicação real depende da configuração do Lens e do gate G3. O cliente envia `{candidateConfig, cases: [{offerId, proposalId}]}`, com a configuração v1 e 1 a 12 testemunhas, IDs positivos em strings decimais. Nenhum endereço ou bloco é selecionado pelo cliente. A comparação de ofertas da instância usa o cookie G2 existente e não reserva outro lease.
+
+HTTP 200 usa `Cache-Control: no-store` e devolve `{schemaVersion, requestId, origin, chainId, snapshot, policyRef, candidateHash, cases, affectedOfferIds, reconsentOfferIds, humanReviewRequired}`. A versão vale `"1"`, a origem vale `"eth_call"` e a revisão humana é obrigatória. Cada caso tem `offerId`, `proposalId`, `steps`, `active`, `candidate` e `materialChanged`. Cada passo contém os enums `asset`, `from`, `to` do Lens e `amountAtoms`. Cada decisão traz `material` com `allowed`, `code`, `failedStep`, `availableAtoms`, `requiredAtoms`, `failureMask`, `primaryFailure`, `availableAt`, `maxIncomingAtoms`, e `administrative` com `code` e `requiresReconsent`. `failedStep` é nulo em sucesso, senão um índice de 0 a 2. Derive a idade da evidência do timestamp em segundos no snapshot. Os conjuntos de IDs omitem duplicatas. Mudanças materiais e necessidade de consentir novamente têm indicadores separados.
+
+HTTP 400 cobre entrada inválida, 401 indica lease ausente ou expirado e 503 indica comparação indisponível ou testemunha sem verificação. Apresente o resultado como consulta de política, com fonte e bloco, sem oferecer envio ou ativação a partir do relatório.

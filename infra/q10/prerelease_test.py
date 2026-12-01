@@ -89,6 +89,48 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertEqual(evidence["configuration"], {"customCacheHandlers": True, "optimizeCss": False})
         self.assertNotIn("private/path", json.dumps(evidence))
 
+    def test_attribution_byte_matches_require_exact_sets_and_notice_digests(self):
+        from unittest.mock import patch
+        from prerelease import CONTROL, attribution_evidence, sha256
+
+        def write(path, data=b"fixture"):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            return target
+
+        marker = write("node_modules/client-only/index.js", b"")
+        write("node_modules/client-only/package.json")
+        bundle = write("node_modules/next/dist/compiled/next-server/app.js")
+        notice = write("THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6/demo/LICENSE")
+        bundle_pin = {"bundles": {"app.js": {"sha256": sha256(bundle)}}}
+        notice_pin = {"notices": [{"path": "demo/LICENSE", "sha256": sha256(notice)}]}
+        original = Path.read_bytes
+
+        def read_bytes(path):
+            if path == CONTROL / "infra/q10/next-server-map-inventory.json":
+                return json.dumps(bundle_pin).encode()
+            if path == CONTROL / "infra/q10/next-server-attribution-evidence.json":
+                return json.dumps(notice_pin).encode()
+            return original(path)
+
+        with patch.object(Path, "read_bytes", read_bytes):
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": True, "nextServerNotices": True})
+            bundle.write_bytes(b"different")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertFalse(evidence["nextServerBundles"])
+            self.assertTrue(evidence["nextServerNotices"])
+            bundle.write_bytes(b"fixture")
+            notice.write_bytes(b"different")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertTrue(evidence["nextServerBundles"])
+            self.assertFalse(evidence["nextServerNotices"])
+            write(str(bundle.parent.relative_to(self.root)) + "/extra.js")
+            marker.write_bytes(b"unexpected")
+            evidence = attribution_evidence(self.root)["byteMatches"]
+            self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": False, "nextServerNotices": False})
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)
@@ -126,7 +168,7 @@ class RuntimeArchiveTest(unittest.TestCase):
         self.assertEqual(set(report["phases"].values()), {"failed", "skipped"})
         self.assertNotIn("private stderr", printed.getvalue())
 
-    def test_lockfile_and_physical_fail_independently(self):
+    def test_lockfile_and_physical_fail_independently_and_materialization_gates_install(self):
         from unittest.mock import patch
         from prerelease import prerelease, sha256
 
@@ -134,7 +176,7 @@ class RuntimeArchiveTest(unittest.TestCase):
         checkout = self.root / "checkout"
         checkout.mkdir()
 
-        for failed_gate in ("lockfile", "physical"):
+        for failed_gate in ("lockfile", "physical", "materialize"):
             with self.subTest(gate=failed_gate):
                 output = self.root / failed_gate
 
@@ -159,10 +201,23 @@ class RuntimeArchiveTest(unittest.TestCase):
                                 info = tarfile.TarInfo(file)
                                 info.size = 2
                                 tar.addfile(info, io.BytesIO(b"{}"))
+                    elif name == "materialize":
+                        self.assertEqual(args, ["python3", "-B", "scripts/materialize-next.py"])
+                        if failed_gate != name:
+                            archive = cwd / "vendor" / "next-16.4.6-no-sharp.tar"
+                            archive.parent.mkdir()
+                            archive.write_bytes(b"verified Next distribution")
+                    elif name == "install":
+                        self.assertTrue((cwd / "vendor" / "next-16.4.6-no-sharp.tar").is_file())
                     elif name == "stage":
                         target = Path(args[-1])
                         target.mkdir()
                         (target / "runtime-inventory.json").write_text("{}")
+                    elif name == "next-server-externals":
+                        self.assertEqual(args[-3], "--runtime-evidence")
+                        self.assertEqual(Path(args[-2]), cwd / "node_modules/next")
+                        self.assertEqual(Path(args[-1]), output / "extracted" / "runtime")
+                        stdout.write(b'{"callsByBundle":{},"resolvedFiles":{}}')
                     elif name == "physical":
                         self.assertEqual(Path(args[-2]), output / "extracted" / "runtime")
                         report = {
@@ -187,9 +242,19 @@ class RuntimeArchiveTest(unittest.TestCase):
                 self.assertFalse(report["eligible"])
                 self.assertNotIn("sourceStep", report)
                 self.assertEqual(report["phases"][failed_gate], "failed")
+                if failed_gate == "materialize":
+                    self.assertEqual(report["phases"]["install"], "skipped")
+                    self.assertEqual(report["phases"]["physical"], "skipped")
+                    self.assertNotIn("nextDistributionSha256", report)
+                    continue
+                self.assertEqual(report["phases"]["materialize"], "passed")
+                self.assertEqual(report["nextDistributionSha256"], sha256(output / "src/vendor/next-16.4.6-no-sharp.tar"))
                 self.assertEqual(report["phases"]["physical" if failed_gate == "lockfile" else "lockfile"], "passed")
                 self.assertEqual(report["phases"]["smoke"], "passed")
                 self.assertEqual(report["phases"]["memory"], "passed")
+                self.assertEqual(report["nextServerExternals"], {
+                    "status": "passed", "evidence": {"callsByBundle": {}, "resolvedFiles": {}},
+                })
 
 if __name__ == "__main__":
     unittest.main()

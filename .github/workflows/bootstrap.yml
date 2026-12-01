@@ -22,6 +22,7 @@ jobs:
           python-version: "3.14.3"
       - name: Install pinned npm
         run: npm install --global npm@11.11.0
+      - run: python3 -B scripts/materialize-next.py
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck

@@ -4,10 +4,11 @@ import { custom, decodeFunctionResult, encodeFunctionData, keccak256, toHex } fr
 import { validateRealPoolCatalog } from "../../packages/server/src/session/real-pool.ts";
 import { parseG1Json, verifyG1Manifest } from "../../packages/server/src/session/verify-g1-manifest.ts";
 import { chainId, hash32, json, need, readPlanInputs, uint, writeHost } from "./pool-planner.mjs";
+import { httpRpc } from "./g1-register-groups.mjs";
 
 const methods = new Map([
   ["eth_chainId", 0], ["eth_getBlockByNumber", 2], ["eth_getTransactionReceipt", 1],
-  ["eth_getTransactionByHash", 1], ["eth_getCode", 2], ["eth_getBalance", 2], ["eth_call", 2],
+  ["eth_getTransactionByHash", 1], ["eth_getCode", 2], ["eth_getBalance", 2], ["eth_call", 2], ["eth_getTransactionCount", 2],
 ]);
 const quantityPattern = /^0x(?:0|[1-9a-f][0-9a-f]*)$/i;
 const codePattern = /^0x(?:[0-9a-f]{2})+$/i;
@@ -171,11 +172,31 @@ export async function verifyPoolHost(rpc, profile, evidence, artifacts, publicId
   const transport = custom({ request: ({ method, params }) => rpc(method, params) }, { retryCount: 0 });
   const check = await verifyG1Manifest(validateRealPoolCatalog(candidate), Buffer.from(manifest, "utf8"), manifestSha256, transport);
   need(check.ok, `Verificador do manifesto recusou a prontidão (${check.code}).`);
+  const head = await rpc("eth_getBlockByNumber", ["latest", false]);
+  const current = { blockHash: hash32(head.hash), requireCanonical: true };
+  need(quantity(head.number) > height, "Snapshot sem confirmação corrente.");
+  for (const instance of instances) {
+    await verifyState(rpc, instance, artifacts, current, quantity(head.timestamp));
+    const policyAbi = artifacts.policyRegistry.abi;
+    const policyAddress = instance.targets.policyRegistry.address;
+    const policy = decodeFunctionResult({ abi: policyAbi, functionName: "activePolicy", data: await rpc("eth_call", [{
+      to: policyAddress, data: encodeFunctionData({ abi: policyAbi, functionName: "activePolicy" }),
+    }, current]) });
+    const expected = candidate.instances.find(row => row.instanceId === instance.instanceId).expectedPolicy;
+    need(same(policy.configHash, expected.configHash) && policy.activationEpoch === BigInt(expected.activationEpoch),
+      "A política ativa mudou após o seed.");
+    for (const { to } of instance.operations.filter(op => op.kind === "funding")) {
+      const nonces = await Promise.all(["latest", "pending"].map(tag => rpc("eth_getTransactionCount", [to, tag])));
+      need(nonces.every(n => quantity(n) === 0n), "Signer participante já usado ou com transação pendente.");
+    }
+  }
+  const headCheck = await rpc("eth_getBlockByNumber", [head.number, false]);
+  need(same(headCheck?.hash, current.blockHash), "Cabeça de verificação deixou a cadeia canônica.");
   return {
-    catalog: isPublic ? candidate : profile.catalog, manifest, manifestSha256, isPublic,
+    catalog: candidate, manifest, manifestSha256, isPublic,
     evidence: {
       serviceId: profile.serviceId, profile: profile.profile, status: "verified-deployment",
-      blockNumber: height.toString(), blockHash, receipts: evidence.receipts,
+      blockNumber: height.toString(), blockHash, verifiedAtBlockHash: current.blockHash, receipts: evidence.receipts,
       markets: instances.filter(row => row.market).map(({ instanceId, market }) => ({
         instanceId, address: market.address, codeHash: market.codeHash, status: "verified-deployment",
       })),
@@ -184,22 +205,10 @@ export async function verifyPoolHost(rpc, profile, evidence, artifacts, publicId
 }
 
 function readOnly(endpoint) {
-  const url = new URL(endpoint);
-  need(url.protocol === "https:" && !url.username && !url.password, "Use um RPC HTTPS aprovado.");
+  const read = httpRpc(endpoint, "check", process.env.SEPOLIA_ARCHIVE_RPC_URL);
   return async (method, params = []) => {
     need(methods.get(method) === params.length, "Método ou parâmetros fora da verificação somente leitura.");
-    let body;
-    try {
-      const response = await fetch(url, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-        headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      if (response.ok) body = await response.json();
-    } catch {
-      // Do not log endpoint or credentials.
-    }
-    need(body?.jsonrpc === "2.0" && body.id === 1 && !body.error && Object.hasOwn(body, "result"), `Falha RPC em ${method}.`);
-    return body.result;
+    return read(method, params);
   };
 }
 

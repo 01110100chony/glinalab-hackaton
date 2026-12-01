@@ -9,6 +9,12 @@ import { checkSuspension, readRecovery, verifyNegativeFence } from "./market-i20
 const hashPattern = /^0x[0-9a-f]{64}$/i;
 const deny = toFunctionSelector("EligibilityChanged()");
 const json = (value) => JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item, 2);
+const seedAmendment = {
+  planDigest: "0xf5ae16bd603609d876f2266616db84ba19e191e91d43d381dd717f7f5fe539c9",
+  seller: "0xB26Bb1511526631C5f36591495B567274661034b",
+  nonce: "0",
+  gas: 274482n,
+};
 export const isRevert = (step) => step.id === "negative-accept";
 
 function number(plan, path) {
@@ -77,6 +83,19 @@ export function rpcEnvelope(step) {
   const limits = ["gas", "nonce", "value", "maxFeePerGas", "maxPriorityFeePerGas"];
   return { from: step.from, to: step.to, data: step.data, type: "0x2", accessList: [],
     ...Object.fromEntries(limits.map(key => [key, toHex(number(step, key))])) };
+}
+
+export function seedAuthorization(step, digest) {
+  if (step.id !== "seed-seller" || !equalHex(digest, seedAmendment.planDigest)) return { step, digest };
+  need(step.role === "buyer" && equalHex(step.from, deploy.buyer) && equalHex(step.to, deploy.eur) &&
+    step.nonce === seedAmendment.nonce && step.value === "0" && step.gas === String(migrationCaps.seed) &&
+    step.maxFeePerGas === String(fee) && step.maxPriorityFeePerGas === String(tip) &&
+    step.functionName === "transfer" && step.args.length === 2 &&
+    equalHex(step.args[0], seedAmendment.seller) && step.args[1] === seedAtoms, "Seed diverge da revisão autorizada.");
+  const gas = String(seedAmendment.gas);
+  const worstWei = String(seedAmendment.gas * fee);
+  return { step: { ...step, gas, worstWei },
+    digest: keccak256(toHex(`LapLlace/I20/seed-seller/v2:${seedAmendment.planDigest}:${gas}:${worstWei}`)) };
 }
 
 function signingEnvelope(step) {
@@ -301,7 +320,9 @@ export async function proveMigration(rpc, seller, hashes, head) {
     const hash = hashes[i];
     need(hashPattern.test(hash), "Hash de vínculo ou seed malformado.");
     const tx = await rpc("eth_getTransactionByHash", [hash]);
-    need(tx && rpcNumber(tx.gas) <= operation.cap, "Transação de migração ausente ou fora do teto.");
+    const cap = operation.id === "seed-seller" && tx && equalHex(seller, seedAmendment.seller) &&
+      rpcNumber(tx.nonce) === BigInt(seedAmendment.nonce) ? seedAmendment.gas : operation.cap;
+    need(tx && rpcNumber(tx.gas) <= cap, "Transação de migração ausente ou fora do teto.");
     const step = { ...operation, data: encodeStep(operation), gas: String(rpcNumber(tx.gas)), nonce: String(rpcNumber(tx.nonce)),
       maxFeePerGas: String(fee), maxPriorityFeePerGas: String(tip), value: "0" };
     const receipt = await checkReceipt(rpc, step, hash, head);
@@ -425,9 +446,10 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
     prior.set(previous.id, orderedReceipt(result, precedingBlock));
     precedingBlock = result.blockNumber;
   }
-  const step = resolveStep(plan.steps[index], prior);
+  const authorization = seedAuthorization(resolveStep(plan.steps[index], prior), digest);
+  const { step } = authorization;
   const intentPath = path(step);
-  const authorizationDigest = recovery?.digest ?? digest;
+  const authorizationDigest = recovery?.digest ?? authorization.digest;
   const existing = await journal(intentPath, authorizationDigest, id);
   if (mode === "check") {
     if (!existing) return { status: "NO_INTENT" };

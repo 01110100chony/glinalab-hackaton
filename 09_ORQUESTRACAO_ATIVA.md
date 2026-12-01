@@ -1,0 +1,99 @@
+# 09 · Orquestração ativa do D09
+
+O A1 integra e aprova os gates. A supervisão estratégica é uma responsabilidade desta mesma sessão. O Run `run_36c015ebe447` conserva as três sessões especialistas Codex. A4 recebe um bloco manual pelo Antigravity oficial.
+
+## Checkpoint de 30/11 · 19h BRT
+
+| Sessão | Disponibilidade e checkpoint | Bloco e destino | Próximo ponto de controle |
+| --- | --- | --- | --- |
+| A1 | Ativo em `main`. Candidato publicado `5e8891f0be7d76520ac4f555fb38eb955de2ffec`. | Revisão e integração, preflight do Market, orçamento I10, capacidade e candidato do grafo Q10. Paths de A1 e evidências compartilhadas. | Registrar recibo do Market após operação manual. Validar o grafo limpo antes de alterar dependências compartilhadas. |
+| A2 | Concluiu o bloco anterior mesmo após o aviso de limite. `0054e4f` em `feat/blockchain-core`, integrado como `5e8891f`. | Dispatch `ctx_35938c8a1d4c` encerrado com handoff. Operador do Market e simulação I10 disponíveis. | Proposta preparada para janela de renovação. Primeiro verificar o recibo Market e planejar signers/funding G2. Se faltar recibo, testar invariantes locais P10/P12 elegíveis no ownership existente. |
+| A3 | Aviso de limite com retomada das 22h51 BRT. `560d6bd` em `feat/backend-core`, com alterações em aberto na composição G2. | Dispatch `ctx_4fac06e5e3cf` preservado. Recuperação B11 e composição B12/B13. | Na retomada do mesmo bloco, entregar checkpoint da recuperação e fechar o build Next com runtime de teste. A aceitação pública aguarda manifesto do Market, participantes e host. |
+| A4 | Antigravity manual. Remoto `fb2d016`; checkpoint local `039c77e` e redesign em andamento identificados pelo Git. | [Handoff consolidado I10/U11](docs/handoff/A4-I10.md) pronto para encaminhamento pelo proprietário. Recebimento e push ainda pendentes. | Publicar checkpoint, retirar as fontes de entrega, concluir o gateway real I10 e seguir com U11 em Anvil sem esperar Market público. |
+| A5 | Disponível no último checkpoint `3bce531` em `test/reliability-core`. | Q10 encaminhado e aceito pelo Orca em `ctx_2766c52deac2`. Atribuição de `client-only`, `next-server`, checker e preparação da verificação independente de recuperação. | Revisar proveniência por hash e confrontar o candidato Linux de A1. Escalar aviso ausente ou conflito com o edital. |
+
+A3 mantém exclusivamente o backend em edição. A1 mantém o grafo de dependências e A5 mantém evidências e checker. A4 mantém o frontend. O Market de A2 entrou por cherry-pick após revisão; nenhum arquivo em edição de A3 ou A4 foi incorporado. A2 e A3 não receberam novo dispatch durante a restrição de uso. O estado da sessão após o reset será conferido antes de reaproveitar qualquer dispatch.
+
+## Paralelismo por gate
+
+| Bloco | Pode construir e testar agora | Integração | Aceite Sepolia ou publicação |
+| --- | --- | --- | --- |
+| Market C21 | A1 valida o operador com o artefato congelado e A2 retoma a operação a partir do recibo ou da revisão local. | `0054e4f` integrado como `5e8891f`, 8 testes focados. | Owner assina e envia apenas a criação autorizada. O próximo checkpoint exige recibo canônico e runtime integral. Approvals, funding e liquidação têm autorizações separadas. |
+| B11 recuperação / B12–B13 | A3 retoma seu checkpoint, com SQLite e harness Anvil. O corte de recuperação pode ser revisado separadamente quando entregue. | A1 confere idempotência, exclusão entre processos, proteção de estados assinados e contrato de A4. | G1 requer signer dedicado, runtime e evidência de navegador. G2 requer contratos e atores reais, limites, reconciliação e uso das rotas distribuídas. |
+| I10/U11 e fontes | A4 publica o trabalho existente, troca para fontes do sistema e valida o cliente HTTP em teste. U11 segue contra a interface estável e o harness Anvil. | A1 integra após o SHA do checkpoint. A5 confirma a ausência física de WOFF2 no tar correspondente. | I10 exige percurso real no navegador. U11 exige o runtime G2 aprovado. |
+| Q10 | A1 valida a retirada da aresta opcional na origem do grafo. A5 fecha avisos e inventário em paralelo. | A1 só incorpora dependência modificada com origem fixada, diff verificável, lockfile regenerado e check independente. | Um SHA congelado passa CI, inventário do tar, smoke e memória com `eligible: true` antes da entrega. |
+| I10 negativo / Q11 / Q12 | A1 consolidou envelopes simulados. A5 já separou negativa da UI e revert operacional, e prepara cenários independentes. | Integrado em `318d723` com 18 testes Node e 13 Python verificados. Revalidar após o checkpoint A3. | Owner aprova o ensaio e signer. Depois do envio positivo, simular o nonce seguinte e comprovar revert, saldos e isolamento. |
+| Pool | A1 atualiza tetos com dados Sepolia. Lazy lease já integrado em `961d26f`, com consulta sem reserva. | Preservar perfis disjuntos, manifesto autenticado, quota SQLite, idempotência e instância de uso único. | Instâncias novas dependem de autorização por orçamento, signers, implantação, evidência e partição aprovadas. |
+
+## Caminho crítico e decisões humanas
+
+- **Meta G1 revisada.** O marco interno de 30/11 às 20h BRT fica para a prova de prontidão, que já tem seed e manifesto confirmados e simulações positiva e negativa. O aceite público passa ao primeiro checkpoint após 22h51 BRT com disponibilidade efetiva, checkpoint de A4, candidato Linux apto e permissões de ativação. A reabertura da franquia não confirma o gate. Mantenha G2 local, G3 e IA sujeitos aos gates definidos.
+- **Market.** A criação isolada passou com nonce 25 e limite 34.303.533 gas. O proprietário pode operar `Preview`, `Sign`, `Submit` e `Check` pelo helper validado. Aguardar recibo e confirmar controle do seller antes de planejar ações G2. O seller tem zero SepETH e o buyer precisa reserva separada.
+- **I10.** Solicitar autorização para um lease e um envio permitido, mais a operação negativa separada, teto conjunto proposto **0,000158576701403472 SepETH**. Solicitar também ativação do signer dedicado no host e janela QA/ensaio. O funding do piloto é 0,000296976 SepETH. A UI bloqueia a negativa.
+- **Capacidade.** Há uma instância com seed verificado, zero vagas públicas ativas. O piloto cabe em uma janela reservada. Para lançamento, avaliar cinco instâncias totais com uma vaga para QA, uma para ensaio, uma para banca e duas públicas. Se a banca precisar de dois acessos independentes, cinco instâncias deixam uma vaga pública. O tamanho do pool conta leases concedidos, inclusive abandonados. [Custos 3/5/10](infra/s02/pool-planner.md#referência-para-3-5-e-10-instâncias-novas)
+
+## Evidência de CI e critérios de parada
+
+No candidato `5e8891f`, o [run de integração](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46524287190) passou no job `offline` e falhou em `licenses`. A [pré-release Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46524414071) passou fonte, instalação, build, stage, extração, smoke e memória. O pico foi 92.442.624 bytes sob 512 MiB, sem OOM. O tar SHA-256 é `42be7bfd26cc31ffdb0dd7d75a346e9c8b9519330c9dae8323f60191044346f3`. Lockfile e check físico falharam. O pacote tinha 65 pacotes, 99 avisos, 18 WOFF2 e 21 achados físicos. Este SHA permanece inelegível para entrega.
+
+Revise o próximo corte quando houver SHA novo, recibo, mudança no caminho crítico ou retomada real da sessão. Um checkpoint concentra testes e evidências por funcionalidade. Registre autorização humana apenas quando exigida e preserve o trabalho pendente por branch e worktree.
+
+## Checkpoint após os handoffs de A3 e A5
+
+- A3 concluiu seu dispatch sem precisar de nova atribuição. A1 integrou a recuperação B11 `560d6bd` como `015d33f` e a composição G2 `6c34ee8` como `d16af78`. A3 registrou 83 unitários, um teste Next separado da execução padrão, quatro testes no Next em produção local e seis API. A camada G2 real continua desativada no host. O próximo trabalho após confirmação de disponibilidade é conectar a configuração autenticada ao candidato Market confirmado e validar o pacote distribuído com os atores e reservas aprovados. Enquanto isso, cabe preparar P11 local apenas contra o contrato congelado e dentro dos gates.
+- A5 entregou hashes e testes de admissão concorrente em `6472c78`, integrado por A1 em `d7fdf65`. O Orca confirmou o encaminhamento do bloco independente de revisão dos cortes A3 em `ctx_ecf376e9a29a`. A5 cobre isolamento G1/G2, corrida de recuperação e ausência de reenvio. A1 mantém a integração e a configuração compartilhada.
+- A2 fica com a sequência pronta para a janela de disponibilidade. Confirmar L1 pelo hash persistido do Market, validar bytecode, catalogar as dependências G2, resolver comprovação de custódia do seller e preparar orçamento de funding e approvals separados. Na ausência de recibo, usar os testes de divergência de política e invariantes locais P10/P12. Nenhuma nova atribuição foi encaminhada a A2 ou A3 neste checkpoint.
+- No experimento Q10 de A1, o tarball oficial Next 16.4.6 conferiu com o SHA-512 do lockfile. A variante resultou em SHA-256 `04ab52c491c98ab3657fa8c59930bc6f4b65c08f4080f5ecc51b5a1c87060967` em duas gerações. Só `package/package.json` mudou, com a remoção de `optionalDependencies.sharp`. O leitor de manifests do npm reconheceu a variante com os oito SWC opcionais. A regeneração offline do grafo parou em `ERESOLVE` por metadado de React indisponível no cache isolado. A variante ainda precisa de lockfile regenerado, instalação limpa e auditagem integral Linux. O lockfile distribuído conserva as 14 ocorrências.
+- No checkout integrado passaram typecheck, lint, 33 testes Node focados e 14 testes Python. A suíte Node padrão marcou o teste Next de produção como skipped, com execução separada preparada no build Webpack local.
+
+## Checkpoint de revisão do grafo e da recuperação
+
+- O teste Next separado passou 4 de 4, incluindo as rotas padrão do servidor de produção local. O [run de integração do checkpoint 25b2fb6](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46526615281) foi associado ao SHA publicado. O job de licenças do lockfile publicado continuou vermelho.
+- A5 entregou Q11/Q12 no dispatch `ctx_ecf376e9a29a`. Reexecutei o teste independente com três casos de exclusão de recursos G1/G2 no mesmo SQLite. Os três passaram. A revisão de A5 confirmou uma transmissão mesmo após expiração da reivindicação de preparação. O contrato do piloto limita a garantia a uma submissão após `SIGNED` durável. Preparação local não pode produzir efeito externo. Provedor remoto futuro precisa idempotência própria se cobrar ou produzir efeito na preparação.
+- Separe os contextos de navegador de G1 e dos dois atores G2 até publicar o discriminador das leituras. Com ambos os cookies, GET pode escolher a capacidade de mercado para uma ação G1 e retornar 404. O próximo corte de A3 deve selecionar escopo explicitamente no lookup e recibo, recusar ambiguidade e provar o caso de cookie expirado. Preserve a consulta sem efeito e a retomada só com confirmação explícita, sessão, chave e payload originais.
+- A regeneração online isolada do grafo encerrou a falha de metadados do cache. O lockfile experimental removeu 31 entradas e manteve as versões e integridades dos demais pacotes, exceto o tarball derivado de Next. O gate de licenças do experimento passou com 388 entradas e nenhuma da família sharp/libvips. O Orca confirmou a revisão independente desse resultado por A5 em `ctx_7dd7cd88fb67`. A instalação limpa foi iniciada em Windows. Integração da receita e evidência Linux continuam pendentes.
+
+## Checkpoint Q10 após verificação independente
+
+A5 concluiu `ctx_7dd7cd88fb67` e reproduziu o pacote oficial com um único manifesto alterado. A instalação limpa da variante comprimida concluiu no Windows com Next e SWC em 16.4.6 e sem sharp/libvips. O candidato `b6ac0b5` foi publicado em `verify/q10-next-materialized`. A CI passou e a pré-release reproduziu o digest e concluiu o smoke sob 512 MiB. O gate físico manteve 39 achados. O remoto `main` segue em `5281321`. [Evidência e digests](infra/q10-optional-decision.md#pré-release-linux-do-candidato)
+
+- A4 tem `f4c3cfb` local e alterações de frontend preservadas, com trabalho de I10 e mercado visível no Git. O remoto continua em `fb2d016`. O proprietário encaminha o [handoff manual](docs/handoff/A4-I10.md) e devolve o SHA que retira as fontes da entrega. A5 verifica o tar. Preserve o checkpoint e os arquivos em edição.
+- A5 recebeu o bloco de atribuição do pacote Linux na sua sessão existente. O Orca registrou `task_c31b522d7867`, despacho `ctx_c6de8da5f996`, no estado `ready` ao encaminhar. A5 usa `infra/q10/**` e as evidências Q10, fecha a origem de `next-server` e entrega aviso verificável ou proposta técnica para `client-only`. Os testes devem recusar bytes ou avisos adulterados. O SHA integrado será validado após a entrega de A4.
+- A2 e A3 concluíram os blocos anteriores. A sequência pós-limite continua preparada. O próximo bloco externo de A2 parte do recibo do Market. O próximo bloco de A3 cobre o discriminador nos lookups e as rotas distribuídas com configuração verificada. Nenhum novo despacho a essas duas sessões neste checkpoint.
+
+### Revisão das atribuições
+
+A5 entregou `ctx_c6de8da5f996` no commit `a5b1121`. A1 revisou e integrou o delta em `c4ddbab`. A comparação dos quatro source maps confirmou os 325 caminhos distintos da tag. Restam os intervalos sem origem explícita no mapa e o aviso aplicável a `client-only`. O próximo run coleta os hashes dos externos por bundle a partir do tar recém-extraído. No snapshot histórico, o novo coletor registrou 23 destinos físicos, `critters` ausente, quatro chamadas não literais e nenhuma resolução fora da extração. Passaram 10 fixtures Python, 12 Node e lint focado. A5 retoma a verificação física quando o corte de A4 estiver integrado ou houver novos bytes ou avisos para conferir. [Evidência de Q10](infra/q10-notice-sources.md#correspondência-das-fontes-por-bundle-em-b6ac0b5)
+
+## Checkpoint após a implantação do Market
+
+A1 verificou o [recibo e o manifesto G2](docs/evidence/market-sepolia.md). A1 integrou o checkpoint Git de A4 `fe0b940` no merge local `7889d9d` e removeu do candidato os 18 WOFF2 que o frontend deixou sem referências. A worktree A4 preserva as alterações concorrentes. O remoto de A4 ainda apontava para `fb2d016` na sondagem. O proprietário encaminha o [handoff manual consolidado](docs/handoff/A4-G1-G2-G3.md) e recolhe a publicação da branch e os testes de produto.
+
+| Sessão | Bloco e despacho aceito pelo Orca | Checkpoint |
+| --- | --- | --- |
+| A2 | S02/C21/I20 e P12 local · `ctx_eefddd8cc07e` | Atores, custódia, funding/allowances e envelopes com estimativa por ação. P12 local em paralelo. |
+| A3 | B11/B12/B13, P11 e IA local · `ctx_65b0463c363f` | Composição G1/G2, cookies, recuperação e rotas Next. P11 contra P10 e adapters condicionados aos gates. |
+| A5 | Q10/Q11/Q12 · `ctx_f797a3ae9a25` | Avisos restantes, tar sem WOFF2, smoke Linux e validação independente dos percursos. |
+| A4 | I10/U11/P11 preparado para encaminhamento manual | Checkpoint remoto, percurso local e evidência visual. |
+
+O caminho crítico passa pelo pacote Q10, pelo aceite I10 e pela prova de custódia e configuração dos atores G2 que antecede I20. O Market deixa de ser dependência de deploy. P11, P12 e os adapters avançam localmente. As [autorizações consolidadas](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md) separam os tetos observados das projeções que ainda exigem medição.
+
+Os três chats Codex apareceram como `working` no Orca. O candidato `9cca33e` foi publicado em `verify/q10-next-materialized`. Passaram typecheck, lint, build standalone, 22 casos Playwright (incluindo I10 e U11 com HTTP interceptado), quatro casos do host Market com Next em produção local e 11 casos dos operadores e do pool. A [pré-release Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46564901609) confirmou zero WOFF2 e manteve três achados de atribuição. O passo seguinte é incorporar o delta de A5 e validar o SHA resultante.
+
+## Checkpoint de I20, P11 e revisão independente
+
+- A3 encerrou `ctx_65b0463c363f`. A1 integrou `b6b1bb2` como `e77c5f6` e `af50603` como `6c78ec9`. Passaram typecheck, lint, build, cinco testes Next e host, 17 casos Anvil e recovery, cinco providers com mock e validação estrutural de 36 dev. O Orca aceitou `ctx_228949ecade1` para rota P11 local e prontidão do host. [Contrato para A4](docs/handoff/A4-G1-G2-G3.md#contratos-disponíveis-para-o-próximo-corte)
+- A2 encerrou `ctx_eefddd8cc07e`. A1 integrou o operador I20 de `e74ab60` em `f93e58f`, passou nove casos focados e verificou offline o digest e tetos da simulação de 14 operações. P12 `c77e42b` fica em revisão independente. A2 aguarda custódia e segue com checkpoint preservado. [Intervenção do proprietário](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#próxima-intervenção--custódia-i20)
+- A5 encerrou `ctx_f797a3ae9a25`. A1 integrou `c66b529` como `1d929ed` e repetiu 23 testes Node, 10 Python e o inspetor de bundles no snapshot histórico. O Orca aceitou `ctx_82be76e91c50` para revisão de P12 e prontidão I20. Os três bloqueios de atribuição Q10 continuam no checker. As provas verificadas do candidato `9cca33e` mantêm seus SHAs e limites.
+
+## Checkpoint do novo seller e da autonomia
+
+A1 confirmou as duas provas de custódia e mediu o envelope inicial na Sepolia. O vínculo e seed aguardam aprovação por bloco. O Orca aceitou `ctx_b50c026e33fd` para A2 preparar essa etapa e a contingência de restauração. A3 concluiu P11 no Next em `297d408`, em revisão de A1, e recebeu `ctx_8ef4c5894d02` para proteger a janela autônoma no provider e no SQLite existentes. O [perfil de ensaio](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#autonomia-de-ensaio--corte-incremental) mantém a carteira administrativa sob custódia humana. Construção continua em Anvil enquanto Q10 bloqueia ativação no Railway.
+
+O proprietário aprovou vínculo e seed e assinou localmente o vínculo. A1 integrou o operador de A2 em `1d2c228` e fixou os limites autorizados em `5bef27b`. O recibo do vínculo precede a estimativa isolada do seed. O [estado operacional](STATUS.md) registra a leitura na Sepolia.
+
+O Orca registrou limite em `ctx_8ef4c5894d02` e depois recebeu a entrega final `afc9a3d` de A3. A worktree do especialista contém somente `debug.log` fora do Git. A5 recebeu a revisão independente dos perfis em `ctx_7c1c59db1afa`. A1 integrou separadamente a rota P11 em `0f7f7c3` e repetiu typecheck, lint focado, build Webpack, seis testes com Next/Anvil e sete API. O candidato anterior publicado `0f8de02` completou `offline` e `licenses`. [CI](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46566967156)
+
+A5 concluiu `ctx_7c1c59db1afa`. A1 integrou `afc9a3d` em `3708ade` e repetiu typecheck, lint nos arquivos alterados e cinco testes em Anvil e SQLite sem skips. Os perfis ficam desabilitados até Q10, aprovação do perfil e contingência das allowances. O teste de teclado falhou após fechar a confirmação. A1 reproduziu a disputa de foco e integrou `bc50fde`. O build e os 24 testes Playwright locais passaram. [CI anterior de `f401323`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46571783422)
+
+O script local de envio do vínculo agora usa o diretório onde o proprietário gravou a assinatura do nonce 26. A estimativa de 243.874 gas coube no teto de 304.843. A tentativa subsequente parou no RPC principal com HTTP 403 na leitura por hash. Os dois arquivos públicos testados responderam com HTTP 429 no preflight. A reconciliação retornou `NO_INTENT`. O envio aguarda a sessão com o RPC de arquivo aprovado e o seed aguarda o recibo canônico do vínculo.

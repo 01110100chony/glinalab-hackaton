@@ -20,10 +20,10 @@ const assetRoles = ["EURf", "USDf"];
 const targetRoles = ["eligibilityRegistry", "policyRegistry", ...assetRoles];
 const assetUnits = [[150, 100, 50, 40, 25, 180, 50, 405], [320, 110, 0, 65, 90, 140, 0, 275]];
 const cap = {
-  eligibilityRegistry: 5580147n, policyRegistry: 6341032n, EURf: 15429394n, USDf: 15129757n,
-  funding: 259239n, market: 34303247n,
+  eligibilityRegistry: 5580147n, policyRegistry: 6341032n, EURf: 15547074n, USDf: 15245058n,
+  funding: 259239n, market: 34303533n,
 };
-const transferActionGas = 2n * 148488n;
+const transferActionGas = 2n * 149805n;
 const buyerActionGas = 3057429n + 170378n;
 const sellerActionGas = 2084358n + 170378n + 933867n;
 const marketActionGas = buyerActionGas + sellerActionGas;

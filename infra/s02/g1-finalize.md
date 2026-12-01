@@ -4,11 +4,11 @@ O A1 é o operador autorizado deste ciclo. Cada etapa exige autorização aplic�
 
 | Passo | Operação | Nonce | Limite de gás proposto | Value em wei | Teto em wei |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 20 | EURf | 22 | 15.429.394 | 0 | 1.542.939.646.870.304 |
-| 21 | USDf | 23 | 15.129.757 | 0 | 1.512.975.942.076.112 |
+| 20 | EURf | 22 | 15.547.074 | 0 | 1.554.707.648.753.184 |
+| 21 | USDf | 23 | 15.245.058 | 0 | 1.524.506.043.920.928 |
 | 22 | Funding de `sender` | 24 | 259.239 | 296.976.000.000.000 | 322.899.904.147.824 |
 
-Taxa máxima de 100.000.016 wei/gas e prioridade de 100.000.000 wei/gas. A fase tem teto de **3.378.815.493.094.240 wei**. Com os vínculos, o teto proposto é **3.622.683.932.113.184 wei**. Os limites dos tokens vêm do Anvil, com estimativas de 12.343.515 e 12.103.805 gas. A autorização pode cobrir o lote inteiro, com as criações condicionadas a preflights Sepolia após os recibos de dependência. Para cada criação, a estimativa individual acrescida de 25%, arredondada para cima, deve caber no limite autorizado. Se ultrapassar, interrompa a fase para nova revisão. O funding tem referência Sepolia de 207.391 gas e só avança com estimativa, envelope, destinatário sem código e saldo inicial zero confirmados.
+Taxa máxima de 100.000.016 wei/gas e prioridade de 100.000.000 wei/gas. O teto remanescente aprovado é **3.402.113.596.821.936 wei**. Os novos limites partem das estimativas Sepolia de 12.437.659 e 12.196.046 gas. Preserve os limites Anvil no snapshot histórico e os hashes aprovados de bytecode e calldata. Para cada criação, a estimativa individual acrescida de 25%, arredondada para cima, deve caber no limite autorizado. Se ultrapassar, interrompa para nova revisão. O funding tem referência Sepolia de 207.391 gas e exige o mesmo envelope, saldo inicial zero e destinatário sem código. [Reestimativa após os vínculos](../../docs/evidence/s02-g1.md#reestimativa-da-finalização-após-os-vínculos)
 
 ## Artefato e entradas
 
@@ -42,7 +42,7 @@ node $helper submit $plan $step $intents $signedPath $links $artifact $reviewPat
 node $helper check $plan $step $intents $links $artifact $reviewPath
 ```
 
-O `check` do passo 22 compara o saldo zero no bloco pai com o crédito exato no bloco do recibo. Se o bloco incluir outra movimentação da carteira, o helper exige revisão. Após confirmar a inclusão canônica e um bloco posterior, reconcilia também os oito vínculos e os dois tokens. O JSON inclui `seedEvidence` com chain ID, digest, bloco/hash, prova dos registries e política, endereços, recibos e runtime dos tokens, saldos e agregados. Use como entrada de conferência para o manifesto do A1 antes de disponibilizar a carteira de demonstração. A publicação e autenticação do manifesto seguem o gate G1.
+O `check` do passo 22 exige um único log nativo EIP-7708 do endereço de sistema, vinculado ao recibo e com remetente, destinatário e valor exatos. Também compara o saldo zero no bloco pai com o crédito exato no bloco do recibo. Se o bloco incluir outra movimentação da carteira que altere essa prova, o helper exige revisão. Após confirmar a inclusão canônica e um bloco posterior, reconcilia também os oito vínculos e os dois tokens. O JSON inclui `seedEvidence` com chain ID, digest, bloco/hash, prova dos registries e política, endereços, recibos e runtime dos tokens, saldos e agregados. Use como entrada de conferência para o manifesto do A1 antes de disponibilizar a carteira de demonstração. A publicação e autenticação do manifesto seguem o gate G1.
 
 ## C21 · Checklist para preflight isolado do Market no G2
 

@@ -1,444 +1,808 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Asset, RecipientRole } from "@lapllace/contracts-api";
-import { formatAtomsParts, parseDecimalToAtoms } from "../integration/atoms";
+import { EditorialOpening } from "../assembly/EditorialOpening";
+import { LapLaceAssembly, type LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import {
+  formatAtomsInput,
+  formatAtomsParts,
+  formatBpsPercent,
+  parseDecimalToAtoms,
+} from "../integration/atoms";
+import { getErrorCatalogEntry } from "../integration/errorCatalog";
 import { createFixtureTransferGateway } from "../integration/transferFixtures";
 import type {
   ActivityRecord,
-  CorrectiveSuggestion,
   ExecutionResponse,
   FixtureCondition,
   PreflightResponse,
-  TransferPreflightInput,
+  TransferGateway,
   TransferSessionState,
 } from "../integration/transferGateway";
+import { MarketWorkspace } from "../market/MarketWorkspace";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
-import { AccountOverviewStrip } from "./AccountOverviewStrip";
+import { RotateCcwIcon } from "../ui/Icons";
 import { ActivePolicyView } from "./ActivePolicyView";
 import { ConfirmTransferDialog } from "./ConfirmTransferDialog";
-import { EvidenceDrawer } from "./EvidenceDrawer";
-import { PolicyInspector } from "./PolicyInspector";
-import { SessionActivityTable } from "./SessionActivityTable";
-import { TransactionLifecycle } from "./TransactionLifecycle";
-import { DEMO_PRESETS, TransferForm, type DemoPreset } from "./TransferForm";
+import {
+  EvidenceDrawer,
+  evidenceFromActivityRecord,
+  type EvidenceViewModel,
+} from "./EvidenceDrawer";
+import { RuleVerdict, type CompactRuleRow, type VerdictKind } from "./RuleVerdict";
+import { activityRowsFromRecords, SessionActivityTable } from "./SessionActivityTable";
+import { TransferForm } from "./TransferForm";
 import styles from "./TransferWorkbench.module.css";
 
-interface WorkbenchSnapshot {
-  session: TransferSessionState;
-  initialPreflight: PreflightResponse;
-}
-
 interface TransferWorkbenchProps {
-  initialSnapshot: WorkbenchSnapshot;
+  gateway?: TransferGateway;
+  initialSection?: WorkspaceSection;
+  initialSnapshot?: {
+    session: TransferSessionState;
+    initialPreflight: PreflightResponse;
+  };
 }
 
-function buildInputKey(input: TransferPreflightInput): string {
-  return `${input.asset}|${input.recipientRole}|${input.amountAtoms}|${input.condition}`;
+const DEFAULT_AMOUNT_TEXT = "30,00";
+
+function createIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `sim-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
-export function TransferWorkbench({ initialSnapshot }: TransferWorkbenchProps) {
-  const [gateway] = useState(() =>
-    createFixtureTransferGateway({
-      initialSessionCounter: 2,
-      initialRequestCounter: 2,
-    }),
+function outcomeForPreflight(preflight: PreflightResponse): {
+  label: string;
+  tone: ActivityRecord["tone"];
+  summary: string;
+} {
+  if (preflight.allowed) {
+    return {
+      label: "Permitida na consulta",
+      tone: "ok",
+      summary: "Todas as quatro regras atendidas na simulação local.",
+    };
+  }
+  const entry = getErrorCatalogEntry(preflight.primaryError?.code);
+  const isService =
+    preflight.primaryError?.code === "RPC_UNAVAILABLE" ||
+    preflight.primaryError?.code === "POLICY_CHANGED";
+  return {
+    label: entry.title.replace(/\.$/, ""),
+    tone: isService ? "warn" : "danger",
+    summary: preflight.primaryError?.message ?? entry.message,
+  };
+}
+
+function outcomeForExecution(execution: ExecutionResponse): {
+  label: string;
+  tone: ActivityRecord["tone"];
+} {
+  if (execution.txState === "MINED_SUCCESS") {
+    return { label: "Simulação concluída", tone: "ok" };
+  }
+  if (execution.txState === "UNKNOWN") {
+    return { label: "Confirmação pendente", tone: "warn" };
+  }
+  if (execution.txState === "MINED_REVERT") {
+    return { label: "Transferência revertida", tone: "danger" };
+  }
+  return { label: "Consulta indisponível", tone: "warn" };
+}
+
+export function TransferWorkbench({
+  gateway: providedGateway,
+  initialSection = "transfer",
+  initialSnapshot,
+}: TransferWorkbenchProps) {
+  const gatewayRef = useRef<TransferGateway>(providedGateway ?? createFixtureTransferGateway());
+  const transferStageRef = useRef<HTMLDivElement | null>(null);
+  const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>(initialSection);
+
+  const [session, setSession] = useState<TransferSessionState | null>(
+    initialSnapshot?.session ?? null,
   );
-  const idempotencyCounterRef = useRef(1);
-
-  const [activeSection, setActiveSection] = useState<WorkspaceSection>("transfer");
-  const [session, setSession] = useState<TransferSessionState>(initialSnapshot.session);
-
   const [asset, setAsset] = useState<Asset>("EURf");
   const [recipientRole, setRecipientRole] = useState<RecipientRole>("approved");
-  const [amountText, setAmountText] = useState<string>("30");
+  const [amountText, setAmountText] = useState<string>(DEFAULT_AMOUNT_TEXT);
   const [condition, setCondition] = useState<FixtureCondition>("normal");
 
   const [preflight, setPreflight] = useState<PreflightResponse | null>(
-    initialSnapshot.initialPreflight,
+    initialSnapshot?.initialPreflight ?? null,
   );
-  const [evaluatedInputKey, setEvaluatedInputKey] = useState<string>(
-    buildInputKey({
-      asset: "EURf",
-      recipientRole: "approved",
-      amountAtoms: "30000000",
-      condition: "normal",
-    }),
-  );
-
+  const [isStale, setIsStale] = useState<boolean>(false);
   const [execution, setExecution] = useState<ExecutionResponse | null>(null);
-  const [activities, setActivities] = useState<ActivityRecord[]>([]);
-  const [isBusy, setIsBusy] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isBusy, setIsBusy] = useState<boolean>(false);
 
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [evidenceOpen, setEvidenceOpen] = useState(false);
-  const [inspectedEvidence, setInspectedEvidence] = useState<{
-    preflight: PreflightResponse | null;
-    execution: ExecutionResponse | null;
-  } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState<boolean>(false);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+  const [activity, setActivity] = useState<ActivityRecord[]>([]);
+  const [politeAnnouncement, setPoliteAnnouncement] = useState<string>("");
+  const [assertiveAnnouncement, setAssertiveAnnouncement] = useState<string>("");
 
-  const [politeAnnouncement, setPoliteAnnouncement] = useState("");
-  const [assertiveAnnouncement, setAssertiveAnnouncement] = useState("");
+  const parsedAmount = useMemo(() => parseDecimalToAtoms(amountText), [amountText]);
 
-  const parsedAmount = parseDecimalToAtoms(amountText);
-  const currentInput: TransferPreflightInput | null = parsedAmount.ok
-    ? { asset, recipientRole, amountAtoms: parsedAmount.atoms, condition }
-    : null;
-
-  const currentInputKey = currentInput ? buildInputKey(currentInput) : "invalid";
-  const isPreflightStale = currentInputKey !== evaluatedInputKey;
-
-  const currentRecipient = useMemo(
-    () => session.recipients.find((r) => r.role === recipientRole) ?? session.recipients[0],
-    [session.recipients, recipientRole],
-  );
-
-  const availableBalanceAtoms =
-    asset === "EURf" ? session.participant.eurBalanceAtoms : session.participant.usdBalanceAtoms;
-
-  const recordActivity = (
-    kind: ActivityRecord["kind"],
-    input: TransferPreflightInput,
-    pf: PreflightResponse,
-    exec: ExecutionResponse | null,
-  ) => {
-    const rec = session.recipients.find((r) => r.role === input.recipientRole) ?? session.recipients[0];
-    let outcomeLabel = pf.allowed ? "Permitida" : `Bloqueada (${pf.primaryError?.code ?? "REGRA"})`;
-    let tone: ActivityRecord["tone"] = pf.allowed ? "ok" : "danger";
-    let summary = pf.allowed
-      ? "Quatro regras atendidas na consulta preventiva."
-      : pf.primaryError?.message ?? "Bloqueada pelas regras da fixture.";
-
-    if (pf.primaryError?.code === "RPC_UNAVAILABLE") {
-      tone = "warn";
-      outcomeLabel = "Serviço indisponível";
-    }
-
-    if (exec) {
-      if (exec.txState === "MINED_SUCCESS") {
-        tone = "ok";
-        outcomeLabel = "Concluída (fixture)";
-        summary = exec.explanationSource;
-      } else if (exec.txState === "UNKNOWN") {
-        tone = "warn";
-        outcomeLabel = "Incerta (UNKNOWN)";
-        summary = exec.error?.message ?? exec.explanationSource;
-      } else if (exec.txState === "MINED_REVERT") {
-        tone = "danger";
-        outcomeLabel = "Revertida (MINED_REVERT)";
-        summary = exec.error?.message ?? exec.explanationSource;
-      } else {
-        tone = "warn";
-        outcomeLabel = exec.error?.code ?? exec.txState;
-        summary = exec.error?.message ?? exec.explanationSource;
-      }
-    }
-
-    const row: ActivityRecord = {
-      id: exec ? exec.requestId : pf.requestId,
-      timestampEpoch: exec ? exec.executedAtEpoch : pf.evaluatedAtEpoch,
-      kind,
-      asset: input.asset,
-      amountAtoms: input.amountAtoms,
-      recipientRole: input.recipientRole,
-      recipientDisplay: `${rec.displayName} (${rec.groupId})`,
-      outcomeLabel,
-      tone,
-      txState: exec ? exec.txState : "QUERY_ONLY",
-      origin: exec ? exec.origin : pf.origin,
-      mode: exec ? exec.mode : pf.mode,
-      errorCode: exec?.error?.code ?? pf.primaryError?.code ?? null,
-      summary,
-      txHash: exec?.txHash ?? null,
-      explorerUrl: exec?.explorerUrl ?? null,
-      preflightSnapshot: pf,
-      executionSnapshot: exec,
-    };
-
-    setActivities((prev) => [row, ...prev]);
-  };
-
-  const executePreflight = async (
-    inputOverride?: TransferPreflightInput,
-    options?: { openConfirmIfAllowed?: boolean },
-  ) => {
-    const targetInput = inputOverride ?? currentInput;
-    if (!targetInput) return;
-
+  const bootstrapSession = useCallback(async (announceReset = false) => {
     setIsBusy(true);
-    setExecution(null);
-    setAssertiveAnnouncement("");
-
     try {
-      const result = await gateway.preflightTransfer(session, targetInput);
-      setPreflight(result);
-      setEvaluatedInputKey(buildInputKey(targetInput));
-      recordActivity("PREFLIGHT", targetInput, result, null);
-
-      if (result.allowed) {
-        setPoliteAnnouncement(
-          `Pré-verificação permitida para ${formatAtomsParts(targetInput.amountAtoms).full} ${targetInput.asset}.`,
-        );
-        if (options?.openConfirmIfAllowed) {
-          setConfirmOpen(true);
-        }
-      } else {
-        const msg = result.primaryError
-          ? `Operação bloqueada: ${result.primaryError.code}. ${result.primaryError.message}`
-          : "Operação bloqueada pelas regras vigentes.";
-        setAssertiveAnnouncement(msg);
+      const nextSession = await gatewayRef.current.createSession();
+      const initialPreflight = await gatewayRef.current.preflightTransfer(nextSession, {
+        asset: "EURf",
+        recipientRole: "approved",
+        amountAtoms: "30000000",
+        condition: "normal",
+      });
+      setSession(nextSession);
+      setAsset("EURf");
+      setRecipientRole("approved");
+      setAmountText(DEFAULT_AMOUNT_TEXT);
+      setCondition("normal");
+      setPreflight(initialPreflight);
+      setIsStale(false);
+      setExecution(null);
+      setActivity([]);
+      setConfirmOpen(false);
+      setSelectedEvidence(null);
+      if (announceReset) {
+        setPoliteAnnouncement("Simulação local reiniciada com saldos iniciais.");
       }
     } finally {
       setIsBusy(false);
     }
-  };
+  }, []);
 
-  const handleSelectPreset = (preset: DemoPreset) => {
-    setAsset(preset.asset);
-    setRecipientRole(preset.recipientRole);
-    setAmountText(preset.amountText);
-    setCondition(preset.condition);
-
-    const parsed = parseDecimalToAtoms(preset.amountText);
-    if (parsed.ok) {
-      void executePreflight({
-        asset: preset.asset,
-        recipientRole: preset.recipientRole,
-        amountAtoms: parsed.atoms,
-        condition: preset.condition,
+  useEffect(() => {
+    if (initialSnapshot) return;
+    let cancelled = false;
+    void gatewayRef.current.createSession().then(async (nextSession) => {
+      const initialPreflight = await gatewayRef.current.preflightTransfer(nextSession, {
+        asset: "EURf",
+        recipientRole: "approved",
+        amountAtoms: "30000000",
+        condition: "normal",
       });
-    }
-  };
+      if (cancelled) return;
+      setSession(nextSession);
+      setPreflight(initialPreflight);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSnapshot]);
 
-  const handleRequestReview = () => {
-    if (!currentInput) return;
-    if (!isPreflightStale && preflight && preflight.allowed) {
+  const selectedRecipient = useMemo(() => {
+    if (!session) return null;
+    return session.recipients.find((item) => item.role === recipientRole) ?? session.recipients[0];
+  }, [session, recipientRole]);
+
+  const availableBalanceAtoms = useMemo(() => {
+    if (!session) return "0";
+    return asset === "EURf"
+      ? session.participant.eurBalanceAtoms
+      : session.participant.usdBalanceAtoms;
+  }, [session, asset]);
+
+  const hasActiveUnknown = execution?.txState === "UNKNOWN";
+
+  function invalidateForEdit() {
+    setIsStale(true);
+    setConfirmOpen(false);
+    if (execution && execution.txState !== "UNKNOWN") {
+      setExecution(null);
+    }
+  }
+
+  function handleChangeAsset(nextAsset: Asset) {
+    setAsset(nextAsset);
+    invalidateForEdit();
+  }
+
+  function handleChangeRecipient(nextRole: RecipientRole) {
+    setRecipientRole(nextRole);
+    invalidateForEdit();
+  }
+
+  function handleChangeAmount(nextText: string) {
+    setAmountText(nextText);
+    invalidateForEdit();
+  }
+
+  function handleChangeCondition(nextCondition: FixtureCondition) {
+    setCondition(nextCondition);
+    invalidateForEdit();
+  }
+
+  const runPreflight = useCallback(
+    async (openReviewIfAllowed: boolean) => {
+      if (!session || hasActiveUnknown) return;
+      if (!parsedAmount.ok) {
+        setAssertiveAnnouncement(parsedAmount.reason);
+        return;
+      }
+
+      setIsBusy(true);
+      setExecution(null);
+      try {
+        const result = await gatewayRef.current.preflightTransfer(session, {
+          asset,
+          recipientRole,
+          amountAtoms: parsedAmount.atoms,
+          condition,
+        });
+        setPreflight(result);
+        setIsStale(false);
+
+        const rec =
+          session.recipients.find((r) => r.role === recipientRole) ?? session.recipients[0];
+        const outcome = outcomeForPreflight(result);
+        const record: ActivityRecord = {
+          id: result.requestId,
+          timestampEpoch: result.evaluatedAtEpoch,
+          kind: "PREFLIGHT",
+          asset,
+          amountAtoms: parsedAmount.atoms,
+          recipientRole,
+          recipientDisplay: rec.displayName,
+          outcomeLabel: outcome.label,
+          tone: outcome.tone,
+          txState: "QUERY_ONLY",
+          origin: result.origin,
+          mode: result.mode,
+          errorCode: result.primaryError?.code ?? null,
+          summary: outcome.summary,
+          txHash: null,
+          explorerUrl: null,
+          preflightSnapshot: result,
+          executionSnapshot: null,
+        };
+        setActivity((prev) => [record, ...prev]);
+
+        if (result.allowed) {
+          setPoliteAnnouncement(
+            `Dentro das regras. ${formatAtomsParts(parsedAmount.atoms).compact} ${asset} para ${rec.displayName}.`,
+          );
+          if (openReviewIfAllowed) {
+            setConfirmOpen(true);
+          }
+        } else {
+          setAssertiveAnnouncement(
+            `${outcome.label}. ${result.primaryError?.message ?? outcome.summary}`,
+          );
+        }
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [asset, condition, hasActiveUnknown, parsedAmount, recipientRole, session],
+  );
+
+  function handlePrimarySubmit() {
+    if (!session || hasActiveUnknown || !parsedAmount.ok) return;
+    if (!isStale && preflight && preflight.allowed && !execution) {
       setConfirmOpen(true);
       return;
     }
-    void executePreflight(currentInput, { openConfirmIfAllowed: true });
-  };
+    void runPreflight(true);
+  }
 
-  const handleApplyCorrection = (patch: CorrectiveSuggestion["patch"]) => {
-    const nextAsset = patch.asset ?? asset;
-    const nextRole = patch.recipientRole ?? recipientRole;
-    const nextCondition = patch.condition ?? condition;
-    let nextAmountText = amountText;
-    let nextAtoms = currentInput?.amountAtoms ?? "30000000";
-
-    if (patch.amountAtoms) {
-      nextAtoms = patch.amountAtoms;
-      nextAmountText = formatAtomsParts(patch.amountAtoms).full.replace(/\./g, "");
-    }
-
-    setAsset(nextAsset);
-    setRecipientRole(nextRole);
-    setAmountText(nextAmountText);
-    setCondition(nextCondition);
-
-    void executePreflight({
-      asset: nextAsset,
-      recipientRole: nextRole,
-      amountAtoms: nextAtoms,
-      condition: nextCondition,
+  /**
+   * Section 5 invariant: corrective button ONLY updates the form input,
+   * invalidates the previous verdict (stale), and requires a fresh consultation.
+   */
+  function handleApplyCorrection() {
+    if (!preflight?.correctiveSuggestion) return;
+    const { patch } = preflight.correctiveSuggestion;
+    if (patch.asset) setAsset(patch.asset);
+    if (patch.recipientRole) setRecipientRole(patch.recipientRole);
+    if (patch.amountAtoms) setAmountText(formatAtomsInput(patch.amountAtoms));
+    if (patch.condition) setCondition(patch.condition);
+    invalidateForEdit();
+    setPoliteAnnouncement(
+      "Campo atualizado com o valor sugerido. Consulte novamente antes de revisar.",
+    );
+    window.requestAnimationFrame(() => {
+      amountInputRef.current?.focus();
     });
-  };
+  }
 
-  const handleConfirmExecution = async () => {
+  async function handleConfirmExecution() {
+    if (!session || !preflight || !preflight.allowed || isStale || !parsedAmount.ok) return;
     setConfirmOpen(false);
-    if (!currentInput || !preflight) return;
-
-    setIsSubmitting(true);
-    setAssertiveAnnouncement("");
-    const idempotencyKey = `u10-idem-${String(idempotencyCounterRef.current).padStart(4, "0")}`;
-    idempotencyCounterRef.current += 1;
-
+    setIsBusy(true);
     try {
-      const result = await gateway.executeTransfer(
+      const idempotencyKey = createIdempotencyKey();
+      const response = await gatewayRef.current.executeTransfer(
         session,
-        currentInput,
+        {
+          asset,
+          recipientRole,
+          amountAtoms: parsedAmount.atoms,
+          condition,
+        },
         preflight,
         idempotencyKey,
       );
-      setExecution(result);
-      setSession(result.updatedSession);
-      recordActivity("EXECUTION", currentInput, preflight, result);
+      setSession(response.updatedSession);
+      setExecution(response);
 
-      if (result.txState === "MINED_SUCCESS") {
+      const rec =
+        response.updatedSession.recipients.find((r) => r.role === recipientRole) ??
+        response.updatedSession.recipients[0];
+      const outcome = outcomeForExecution(response);
+      const record: ActivityRecord = {
+        id: response.requestId,
+        timestampEpoch: response.executedAtEpoch,
+        kind: "EXECUTION",
+        asset,
+        amountAtoms: parsedAmount.atoms,
+        recipientRole,
+        recipientDisplay: rec.displayName,
+        outcomeLabel: outcome.label,
+        tone: outcome.tone,
+        txState: response.txState,
+        origin: response.origin,
+        mode: response.mode,
+        errorCode: response.error?.code ?? null,
+        summary: response.explanationSource,
+        txHash: response.txHash,
+        explorerUrl: response.explorerUrl,
+        preflightSnapshot: preflight,
+        executionSnapshot: response,
+      };
+      setActivity((prev) => [record, ...prev]);
+
+      if (response.txState === "MINED_SUCCESS") {
         setPoliteAnnouncement(
-          `Transferência simulada concluída: ${formatAtomsParts(currentInput.amountAtoms).full} ${currentInput.asset}.`,
+          `Simulação concluída: ${formatAtomsParts(parsedAmount.atoms).compact} ${asset} para ${rec.displayName}.`,
         );
-      } else if (result.error) {
-        setAssertiveAnnouncement(`${result.error.code}: ${result.error.message}`);
+      } else if (response.txState === "UNKNOWN") {
+        setAssertiveAnnouncement(
+          "Confirmação pendente. Consulte a tentativa existente sem reenviar.",
+        );
+      } else {
+        setAssertiveAnnouncement(
+          `${outcome.label}. ${response.error?.message ?? response.explanationSource}`,
+        );
       }
     } finally {
-      setIsSubmitting(false);
+      setIsBusy(false);
     }
-  };
+  }
 
-  const handleReconcile = async () => {
-    if (!currentInput || !preflight || !execution) return;
-    setIsSubmitting(true);
-    setAssertiveAnnouncement("");
+  async function handleReconcileUnknown() {
+    if (!session || !execution || execution.txState !== "UNKNOWN" || !preflight || !parsedAmount.ok) {
+      return;
+    }
+    setIsBusy(true);
     try {
-      const reconciled = await gateway.reconcileTransfer(
-        session,
-        execution,
-        currentInput,
-      );
-      setExecution(reconciled);
+      const reconciled = await gatewayRef.current.reconcileTransfer(session, execution, {
+        asset,
+        recipientRole,
+        amountAtoms: parsedAmount.atoms,
+        condition,
+      });
       setSession(reconciled.updatedSession);
-      recordActivity("EXECUTION", currentInput, preflight, reconciled);
-      setPoliteAnnouncement("Estado reconciliado sem reenvio: transferência simulada concluída.");
+      setExecution(reconciled);
+
+      const rec =
+        reconciled.updatedSession.recipients.find((r) => r.role === recipientRole) ??
+        reconciled.updatedSession.recipients[0];
+      const outcome = outcomeForExecution(reconciled);
+      const record: ActivityRecord = {
+        id: reconciled.requestId,
+        timestampEpoch: reconciled.executedAtEpoch,
+        kind: "EXECUTION",
+        asset,
+        amountAtoms: parsedAmount.atoms,
+        recipientRole,
+        recipientDisplay: rec.displayName,
+        outcomeLabel: outcome.label,
+        tone: outcome.tone,
+        txState: reconciled.txState,
+        origin: reconciled.origin,
+        mode: reconciled.mode,
+        errorCode: reconciled.error?.code ?? null,
+        summary: reconciled.explanationSource,
+        txHash: reconciled.txHash,
+        explorerUrl: reconciled.explorerUrl,
+        preflightSnapshot: preflight,
+        executionSnapshot: reconciled,
+      };
+      setActivity((prev) => [record, ...prev]);
+      setPoliteAnnouncement("Tentativa reconciliada na simulação local sem novo envio.");
     } finally {
-      setIsSubmitting(false);
+      setIsBusy(false);
     }
-  };
+  }
 
-  const handleResetSession = async () => {
-    const freshSession = await gateway.createSession();
-    const defaultInput: TransferPreflightInput = {
-      asset: "EURf",
-      recipientRole: "approved",
-      amountAtoms: "30000000",
-      condition: "normal",
+  function openCurrentEvidence() {
+    if (!session || !preflight || !selectedRecipient) return;
+    const isExec = execution !== null;
+    const preflightOutcome = outcomeForPreflight(preflight);
+    const outcome = isExec ? outcomeForExecution(execution) : preflightOutcome;
+    const syntheticRecord: ActivityRecord = {
+      id: isExec ? execution.requestId : preflight.requestId,
+      timestampEpoch: isExec ? execution.executedAtEpoch : preflight.evaluatedAtEpoch,
+      kind: isExec ? "EXECUTION" : "PREFLIGHT",
+      asset,
+      amountAtoms: preflight.actionPayload.args.amountAtoms,
+      recipientRole,
+      recipientDisplay: selectedRecipient.displayName,
+      outcomeLabel: outcome.label,
+      tone: outcome.tone,
+      txState: isExec ? execution.txState : "QUERY_ONLY",
+      origin: isExec ? execution.origin : preflight.origin,
+      mode: session.mode,
+      errorCode: isExec ? execution.error?.code ?? null : preflight.primaryError?.code ?? null,
+      summary: isExec ? execution.explanationSource : preflightOutcome.summary,
+      txHash: isExec ? execution.txHash : null,
+      explorerUrl: isExec ? execution.explorerUrl : null,
+      preflightSnapshot: preflight,
+      executionSnapshot: execution,
     };
-    const freshPreflight = await gateway.preflightTransfer(freshSession, defaultInput);
-    setSession(freshSession);
-    setAsset(DEMO_PRESETS[0].asset);
-    setRecipientRole(DEMO_PRESETS[0].recipientRole);
-    setAmountText(DEMO_PRESETS[0].amountText);
-    setCondition(DEMO_PRESETS[0].condition);
-    setPreflight(freshPreflight);
-    setEvaluatedInputKey(buildInputKey(defaultInput));
-    setExecution(null);
-    setActivities([]);
-    setInspectedEvidence(null);
-    setPoliteAnnouncement(`Nova sessão fictícia iniciada: ${freshSession.sessionId}.`);
-    setAssertiveAnnouncement("");
-  };
+    setSelectedEvidence(
+      evidenceFromActivityRecord(
+        syntheticRecord,
+        `${session.participant.displayName} · ${session.participant.groupId}`,
+        session.networkLabel,
+      ),
+    );
+  }
 
-  const openEvidenceForCurrent = () => {
-    setInspectedEvidence({ preflight, execution });
-    setEvidenceOpen(true);
-  };
+  const activityRows = useMemo(() => {
+    if (!session) return [];
+    return activityRowsFromRecords(
+      activity,
+      `${session.participant.displayName} · ${session.participant.groupId}`,
+      session.networkLabel,
+    );
+  }, [activity, session]);
 
-  const openEvidenceForRecord = (record: ActivityRecord) => {
-    setInspectedEvidence({
-      preflight: record.preflightSnapshot,
-      execution: record.executionSnapshot,
-    });
-    setEvidenceOpen(true);
-  };
+  if (!session || !selectedRecipient) {
+    return (
+      <div className="visually-hidden" role="status">
+        Carregando simulação local do LapLlace…
+      </div>
+    );
+  }
+
+  // Derive single unified right-column verdict state
+  let verdictKind: VerdictKind = "idle";
+  let verdictTitle = "Verifique novamente.";
+  let verdictDesc = "Os dados mudaram. Consulte as regras antes de revisar.";
+  let verdictMeta: string | undefined;
+  let verdictCorrection: { label: string; onClick: () => void; tone?: "danger" | "warn" } | null =
+    null;
+  let verdictPrimaryAction:
+    | { label: string; onClick: () => void; disabled?: boolean; testId?: string }
+    | null = null;
+  let showConcentration = false;
+  let compactRules: CompactRuleRow[] = [];
+  let evidenceLabel = "Ver evidência da consulta";
+  let evidenceDisabled = true;
+
+  if (execution) {
+    evidenceDisabled = false;
+    evidenceLabel = "Ver evidência da operação";
+    if (execution.txState === "MINED_SUCCESS") {
+      verdictKind = "confirmed";
+      verdictTitle = "Simulação concluída.";
+      verdictDesc =
+        "Saldos atualizados na simulação local. Nenhum envio real foi transmitido à Sepolia.";
+      verdictMeta = `Chave ${execution.idempotencyKey.slice(0, 14)}…`;
+    } else if (execution.txState === "UNKNOWN") {
+      verdictKind = "pending";
+      verdictTitle = "Confirmação pendente.";
+      verdictDesc =
+        "Tempo limite simulado após envio. Consulte a tentativa existente sem reenviar.";
+      verdictMeta = `Chave preservada: ${execution.idempotencyKey}`;
+      verdictPrimaryAction = {
+        label: "Consultar tentativa",
+        onClick: () => void handleReconcileUnknown(),
+        disabled: isBusy,
+        testId: "reconcile-unknown-btn",
+      };
+    } else if (execution.txState === "MINED_REVERT") {
+      verdictKind = "reverted";
+      verdictTitle = "Transferência revertida.";
+      verdictDesc =
+        execution.error?.message ?? "Reversão na validação final; saldos preservados.";
+    } else {
+      verdictKind = "unavailable";
+      verdictTitle = "Consulta indisponível.";
+      verdictDesc =
+        execution.error?.message ?? "Falha simulada antes da submissão. Nenhum saldo foi alterado.";
+    }
+  } else if (!parsedAmount.ok) {
+    verdictKind = "stale";
+    verdictTitle = "Confira a quantidade.";
+    verdictDesc = parsedAmount.reason;
+  } else if (isStale || !preflight) {
+    verdictKind = "stale";
+    verdictTitle = "Verifique novamente.";
+    verdictDesc = "Os dados mudaram. Consulte este cenário antes de abrir a revisão.";
+  } else if (preflight.primaryError?.code === "RPC_UNAVAILABLE") {
+    verdictKind = "unavailable";
+    verdictTitle = "Consulta indisponível.";
+    verdictDesc = preflight.primaryError.message;
+    evidenceDisabled = false;
+    if (preflight.correctiveSuggestion) {
+      verdictCorrection = {
+        label: preflight.correctiveSuggestion.label,
+        onClick: handleApplyCorrection,
+        tone: "warn",
+      };
+    }
+  } else if (preflight.primaryError?.code === "POLICY_CHANGED") {
+    verdictKind = "stale";
+    verdictTitle = "Verifique novamente.";
+    verdictDesc = preflight.primaryError.message;
+    evidenceDisabled = false;
+    if (preflight.correctiveSuggestion) {
+      verdictCorrection = {
+        label: preflight.correctiveSuggestion.label,
+        onClick: handleApplyCorrection,
+        tone: "warn",
+      };
+    }
+  } else if (preflight.allowed) {
+    verdictKind = "allowed";
+    verdictTitle = "Dentro das regras.";
+    verdictDesc = "4 regras atendidas. Revise antes de confirmar.";
+    showConcentration = true;
+    evidenceDisabled = false;
+    compactRules = preflight.rules.map((r) => ({
+      id: r.id,
+      label: r.name === "Elegibilidade" ? "Participantes" : r.name,
+      status: r.id === "eligibility" ? "Habilitados" : r.summary,
+      passed: r.passed,
+    }));
+  } else {
+    const code = preflight.primaryError?.code;
+    const entry = getErrorCatalogEntry(code);
+    verdictKind = "blocked";
+    verdictTitle = entry.title;
+    if (code === "CONCENTRATION_LIMIT") {
+      const maxParts = formatAtomsParts(preflight.maxIncomingAtoms);
+      verdictDesc = `O grupo ${preflight.concentration.recipientGroupId} pode receber até ${maxParts.compact} ${asset} dentro do limite de ${formatBpsPercent(preflight.concentration.capBps)}.`;
+      if (BigInt(preflight.maxIncomingAtoms) > 0n) {
+        verdictCorrection = {
+          label: `Usar ${maxParts.compact} ${asset}`,
+          onClick: handleApplyCorrection,
+          tone: "danger",
+        };
+      } else if (preflight.correctiveSuggestion) {
+        verdictCorrection = {
+          label: preflight.correctiveSuggestion.label,
+          onClick: handleApplyCorrection,
+          tone: "danger",
+        };
+      }
+    } else {
+      verdictDesc = preflight.primaryError?.message ?? entry.message;
+      if (preflight.correctiveSuggestion) {
+        verdictCorrection = {
+          label: preflight.correctiveSuggestion.label,
+          onClick: handleApplyCorrection,
+          tone: "danger",
+        };
+      }
+    }
+    showConcentration = preflight.rules.length > 0;
+    evidenceDisabled = false;
+    compactRules = preflight.rules.map((r) => ({
+      id: r.id,
+      label: r.name === "Elegibilidade" ? "Participantes" : r.name,
+      status: r.summary,
+      passed: r.passed,
+    }));
+  }
+
+  const eurParts = formatAtomsParts(session.participant.eurBalanceAtoms);
+  const usdParts = formatAtomsParts(session.participant.usdBalanceAtoms);
 
   return (
     <AppShell
       activeSection={activeSection}
       onSelectSection={setActiveSection}
-      activityCount={activities.length}
-      sessionId={session.sessionId}
-      networkLabel={session.networkLabel}
-      chainId={session.chainId}
-      fictionalNotice={session.fictionalNotice}
-      onResetSession={() => {
-        void handleResetSession();
-      }}
+      showMarket={true}
+      activityCount={activity.length}
+      environmentKind="local-simulation"
+      environmentLabel="Simulação local · Ativos fictícios"
       politeAnnouncement={politeAnnouncement}
       assertiveAnnouncement={assertiveAnnouncement}
+      footerLeft={
+        <span className={styles.participantTag}>
+          <span className={styles.jadeDot} aria-hidden="true" />
+          <span>
+            {session.participant.displayName.split("·")[0]?.trim()} · grupo{" "}
+            {session.participant.groupId}
+          </span>
+        </span>
+      }
+      footerRight={
+        <div className={styles.bottomActions}>
+          <span>Simulação local · sem envio em rede</span>
+          <button
+            type="button"
+            className={styles.subtleBtn}
+            onClick={() => {
+              setActiveSection("transfer");
+              window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+            }}
+            data-testid="replay-workspace-assembly-btn"
+          >
+            <RotateCcwIcon size={13} />
+            <span>Rever montagem</span>
+          </button>
+          <button
+            type="button"
+            className={styles.subtleBtn}
+            onClick={() => setActiveSection("intro")}
+            data-testid="open-editorial-intro-btn"
+          >
+            Apresentação
+          </button>
+          <button
+            type="button"
+            className={styles.subtleBtn}
+            onClick={() => void bootstrapSession(true)}
+            data-testid="reset-session-btn"
+          >
+            Reiniciar
+          </button>
+        </div>
+      }
       dialogs={
         <>
           <ConfirmTransferDialog
             open={confirmOpen}
-            session={session}
             asset={asset}
-            amountAtoms={currentInput?.amountAtoms ?? "30000000"}
-            recipient={currentRecipient}
-            condition={condition}
-            preflight={preflight}
+            amountAtoms={parsedAmount.ok ? parsedAmount.atoms : "0"}
+            senderDisplay={`${session.participant.displayName} · ${session.participant.groupId}`}
+            recipientDisplay={`${selectedRecipient.displayName} · ${selectedRecipient.groupId}`}
+            policyContext={`Política v1 · época ${preflight?.activationEpoch ?? session.policy.activationEpoch}`}
+            sourceLabel="Simulação local (somente leitura)"
+            networkLabel="Não conectada (simulação local)"
+            confirmLabel="Confirmar envio"
+            submitting={isBusy}
             onCancel={() => setConfirmOpen(false)}
-            onConfirm={() => {
-              void handleConfirmExecution();
-            }}
+            onConfirm={() => void handleConfirmExecution()}
           />
           <EvidenceDrawer
-            open={evidenceOpen}
-            session={session}
-            preflight={inspectedEvidence?.preflight ?? preflight}
-            execution={inspectedEvidence?.execution ?? execution}
-            onClose={() => setEvidenceOpen(false)}
+            open={selectedEvidence !== null}
+            evidence={selectedEvidence}
+            onClose={() => setSelectedEvidence(null)}
           />
         </>
       }
     >
-      <AccountOverviewStrip
-        session={session}
-        revokedSimulated={condition === "eligibility-revoked"}
-      />
+      {activeSection === "intro" ? (
+        <EditorialOpening
+          active={activeSection === "intro"}
+          onEnterWorkspace={() => setActiveSection("transfer")}
+          environmentFootNote="Simulação local · ativos fictícios"
+        />
+      ) : null}
 
       {activeSection === "transfer" ? (
-        <>
-          <div className={styles.workbenchGrid}>
-            <div className={styles.leftCol}>
-              <TransferForm
-                asset={asset}
-                recipientRole={recipientRole}
-                amountText={amountText}
-                condition={condition}
-                recipients={session.recipients}
-                availableBalanceAtoms={availableBalanceAtoms}
-                isBusy={isBusy || isSubmitting}
-                isPreflightStale={isPreflightStale}
-                preflightAllowed={preflight?.allowed ?? null}
-                onChangeAsset={setAsset}
-                onChangeRecipient={setRecipientRole}
-                onChangeAmountText={setAmountText}
-                onChangeCondition={setCondition}
-                onSelectPreset={handleSelectPreset}
-                onRunPreflight={() => {
-                  void executePreflight();
-                }}
-                onRequestReview={handleRequestReview}
-              />
-
-              <TransactionLifecycle
-                preflight={preflight}
-                execution={execution}
-                isSubmitting={isSubmitting}
-                confirmOpen={confirmOpen}
-                onReconcile={() => {
-                  void handleReconcile();
-                }}
-                onInspectEvidence={openEvidenceForCurrent}
-              />
+        <div ref={transferStageRef} className={styles.transferStage}>
+          <div className={styles.pageHeader}>
+            <div>
+              <p className={styles.kicker}>Operações / {asset}</p>
+              <h1 className={styles.pageTitle} data-assembly-target="0">
+                Transferir.
+              </h1>
             </div>
 
-            <div className={styles.rightCol}>
-              <PolicyInspector
-                asset={asset}
-                preflight={preflight}
-                isStale={isPreflightStale}
-                isBusy={isBusy || isSubmitting}
-                onApplyCorrection={handleApplyCorrection}
-                onInspectEvidence={openEvidenceForCurrent}
-              />
+            <div
+              className={styles.balances}
+              aria-label="Saldos disponíveis"
+              data-assembly-target="3"
+              data-testid="header-balances"
+            >
+              <div className={styles.balanceItem}>
+                <span className={styles.balanceLabel}>Disponível</span>
+                <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-eur">
+                  {eurParts.compact}
+                  <span className={styles.balanceUnit}>EURf</span>
+                </strong>
+              </div>
+              <div className={styles.balanceItem}>
+                <span className={styles.balanceLabel}>Disponível</span>
+                <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-usd">
+                  {usdParts.compact}
+                  <span className={styles.balanceUnit}>USDf</span>
+                </strong>
+              </div>
             </div>
           </div>
 
-          <SessionActivityTable
-            records={activities}
-            onInspectRecord={openEvidenceForRecord}
-            compact
+          <div className={styles.workspace}>
+            <TransferForm
+              asset={asset}
+              recipientRole={recipientRole}
+              amountText={amountText}
+              amountError={parsedAmount.ok ? null : parsedAmount.reason}
+              availableBalanceAtoms={availableBalanceAtoms}
+              condition={condition}
+              recipients={session.recipients}
+              isBusy={isBusy}
+              canReviewDirectly={!isStale && Boolean(preflight?.allowed) && !execution}
+              hasActiveUnknown={hasActiveUnknown}
+              amountInputRef={amountInputRef}
+              onChangeAsset={handleChangeAsset}
+              onChangeRecipient={handleChangeRecipient}
+              onChangeAmount={handleChangeAmount}
+              onChangeCondition={handleChangeCondition}
+              onPrimarySubmit={handlePrimarySubmit}
+              onConsultOnly={() => void runPreflight(false)}
+              assemblyTarget="1"
+            />
+
+            <RuleVerdict
+              kind={verdictKind}
+              headingRight="Simulação local"
+              title={verdictTitle}
+              description={verdictDesc}
+              statusMeta={verdictMeta}
+              correction={verdictCorrection}
+              primaryAction={verdictPrimaryAction}
+              concentration={
+                showConcentration && preflight
+                  ? {
+                      groupLabel: `Grupo de destino (${preflight.concentration.recipientGroupId})`,
+                      beforePercentBps: preflight.concentration.beforePercentBps,
+                      afterPercentBps: preflight.concentration.afterPercentBps,
+                      capBps: preflight.concentration.capBps,
+                      exceedsCap: preflight.concentration.exceedsCap,
+                      known: true,
+                    }
+                  : null
+              }
+              rules={compactRules}
+              onOpenEvidence={openCurrentEvidence}
+              evidenceDisabled={evidenceDisabled}
+              evidenceLabel={evidenceLabel}
+              assemblyTarget="2"
+            />
+          </div>
+
+          <LapLaceAssembly
+            ref={workspaceAssemblyRef}
+            rootRef={transferStageRef}
+            active={activeSection === "transfer"}
+            onceKey="lapllace-workspace-assembly-v1"
+            revealWithClipPath={false}
           />
-        </>
+        </div>
       ) : null}
 
-      {activeSection === "rules" ? <ActivePolicyView session={session} /> : null}
+      {activeSection === "market" ? (
+        <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+      ) : null}
 
-      {activeSection === "history" ? (
+      {activeSection === "activity" ? (
         <SessionActivityTable
-          records={activities}
-          onInspectRecord={openEvidenceForRecord}
+          rows={activityRows}
+          footnote="Registros da simulação local. Nenhum envio ou recibo de rede é gerado neste modo."
+          onSelectEvidence={setSelectedEvidence}
+          onStartTransfer={() => setActiveSection("transfer")}
+        />
+      ) : null}
+
+      {activeSection === "rules" ? (
+        <ActivePolicyView
+          policyConfig={session.policy.config}
+          activationEpoch={session.policy.activationEpoch}
+          configHash={session.policy.configHash}
+          sourceLabel="Política v1 · Simulação local"
+          footnote="Os parâmetros acima refletem a política v1 carregada na simulação local."
         />
       ) : null}
     </AppShell>

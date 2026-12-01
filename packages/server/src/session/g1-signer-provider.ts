@@ -56,7 +56,7 @@ export function createLocalG1SignerProvider(secretPath: string, transport: Trans
         if (signal.aborted || balance < minimumBalance) return null;
         return {
           address: account.address,
-          async prepare(draft, limits) {
+          async prepare(draft, limits, beforeSign) {
             try {
               if (draft.chainId !== chainId || draft.from.toLowerCase() !== account.address.toLowerCase() || draft.value !== 0n ||
                   await client.getChainId() !== chainId) throw invalid();
@@ -80,6 +80,7 @@ export function createLocalG1SignerProvider(secretPath: string, transport: Trans
               if (maxFeePerGas < base || maxFeePerGas <= 0n) throw invalid();
               const room = maxFeePerGas - base;
               const maxPriorityFeePerGas = room < limits.maxPriorityFeePerGas ? room : limits.maxPriorityFeePerGas;
+              beforeSign?.();
               const bytes = await account.signTransaction({
                 type: "eip1559", chainId, to: draft.to, data: draft.data, nonce: draft.nonce, value: 0n,
                 gas, maxFeePerGas, maxPriorityFeePerGas,
