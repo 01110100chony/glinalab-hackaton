@@ -53,7 +53,7 @@ function modulePathFor(item, root) {
     const local = canonicalPath(root, candidate);
     const runnerPath = normalized.match(/^\/(?:[\w.@+-]+\/)*packages\/next\/(dist\/.+)$/u)?.[1];
     const path = (isAbsolute(candidate) && local.startsWith("dist/")) ? local : runnerPath;
-    if (path && /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.m?js$/u.test(path)
+    if (path && /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[cm]?js$/u.test(path)
       && !path.split("/").some((part) => part === "." || part === "..")) return path;
   }
   return null;
@@ -165,7 +165,7 @@ function capture(rspack, config) {
   });
 }
 
-function installedManifest(from, name) {
+export function installedManifest(from, name) {
   let directory = dirname(from.resolve(name));
   for (;;) {
     const file = join(directory, "package.json");

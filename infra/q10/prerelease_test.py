@@ -131,6 +131,21 @@ class RuntimeArchiveTest(unittest.TestCase):
             evidence = attribution_evidence(self.root)["byteMatches"]
             self.assertEqual(evidence, {"clientOnly": False, "nextServerBundles": False, "nextServerNotices": False})
 
+    def test_next_server_attribution_requires_the_react_loadable_notice(self):
+        from prerelease import CONTROL, attribution_evidence
+
+        versioned = CONTROL / "infra/q10/notices/next-server@16.4.6"
+        expected = json.loads((CONTROL / "infra/q10/next-server-attribution-evidence.json").read_bytes())["notices"]
+        staged = self.root / "THIRD-PARTY-NOTICES/q10/notices/next-server@16.4.6"
+        for row in expected:
+            path = staged / row["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((versioned / row["path"]).read_bytes())
+        notice = staged / "adaptations/react-loadable@5.5.0/LICENSE"
+        self.assertTrue(attribution_evidence(self.root)["byteMatches"]["nextServerNotices"])
+        notice.unlink()
+        self.assertFalse(attribution_evidence(self.root)["byteMatches"]["nextServerNotices"])
+
     def test_smoke_observations_require_the_restart_result(self):
         log = json.dumps(SMOKE, separators=(",", ":")) + f"\nq10-memory {LIMIT} 1234 0\nraw message"
         report = smoke_summary(log)
