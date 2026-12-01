@@ -259,6 +259,20 @@ def prerelease(candidate, checkout, output):
         report["attributionEvidence"] = attribution_evidence(runtime)
         phases[active] = "passed"
 
+        # Report literal external resolutions from the four pinned bundles without publishing the tar.
+        probe_result = command("next-server-externals", [
+            "node", str(CONTROL / "infra/q10/inspect-next-server.mjs"), "--runtime-evidence",
+            str(src / "node_modules/next"), str(runtime),
+        ], timeout=60)
+        report["nextServerExternals"] = {"status": "failed"}
+        if probe_result == 0:
+            try:
+                evidence = json.loads((raw / "next-server-externals.log").read_bytes())
+            except (OSError, ValueError):
+                pass
+            else:
+                report["nextServerExternals"] = {"status": "passed", "evidence": evidence}
+
         active = "physical"
         result = command(active, ["node", str(CONTROL / "infra/q10/check-runtime.mjs"), str(runtime), str(src)])
         phases[active] = "failed"

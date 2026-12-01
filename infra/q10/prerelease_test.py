@@ -213,6 +213,11 @@ class RuntimeArchiveTest(unittest.TestCase):
                         target = Path(args[-1])
                         target.mkdir()
                         (target / "runtime-inventory.json").write_text("{}")
+                    elif name == "next-server-externals":
+                        self.assertEqual(args[-3], "--runtime-evidence")
+                        self.assertEqual(Path(args[-2]), cwd / "node_modules/next")
+                        self.assertEqual(Path(args[-1]), output / "extracted" / "runtime")
+                        stdout.write(b'{"callsByBundle":{},"resolvedFiles":{}}')
                     elif name == "physical":
                         self.assertEqual(Path(args[-2]), output / "extracted" / "runtime")
                         report = {
@@ -247,6 +252,9 @@ class RuntimeArchiveTest(unittest.TestCase):
                 self.assertEqual(report["phases"]["physical" if failed_gate == "lockfile" else "lockfile"], "passed")
                 self.assertEqual(report["phases"]["smoke"], "passed")
                 self.assertEqual(report["phases"]["memory"], "passed")
+                self.assertEqual(report["nextServerExternals"], {
+                    "status": "passed", "evidence": {"callsByBundle": {}, "resolvedFiles": {}},
+                })
 
 if __name__ == "__main__":
     unittest.main()
