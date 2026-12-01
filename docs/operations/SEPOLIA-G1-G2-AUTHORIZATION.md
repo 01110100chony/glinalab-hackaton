@@ -16,7 +16,13 @@ No bloco Sepolia 12.247.519, hash `0xcaeb0d5bcefe5bd9fa5cb70025b7c31723a6f0ff68f
 
 ## Próxima intervenção · custódia I20
 
-A1 deixou os dois desafios em `.local/coordination/i20-custody-challenges.json` no workspace do proprietário. Eles vinculam Finalidade I20, repositório, Sepolia 11155111, Market, papel, endereço, nonce de uso único e expiração. Assine somente o texto em claro pela CLI com o prefixo Ethereum padrão. Isso prova controle sem transação, gas ou allowance. Use o keystore de cada endereço do manifesto. Confirme o resultado localmente e deixe as duas assinaturas no workspace ignorado. Em caso de expiração ou falta de custódia, informe qual papel falhou para revisar a operação.
+**Checkpoint de 01/12.** A verificação recusou a conta administrativa para o endereço do seller. S02 confirma que `approved` e `approved-aux` foram derivados como destinatários passivos. Os desafios para o par anterior e o envelope de 14 passos ficam arquivados como referência. O próximo passo é criar um EOA dedicado em keystore criptografado e fornecer somente seu endereço público. A1 emitirá os novos desafios depois de receber o endereço. [Origem do seed](../evidence/s02-g1.md#plano-do-seed-na-sepolia)
+
+Simulação Sepolia com seller sintético e `validation: true`, bloco 12.247.658, hash `0x9e74ff5536b706fccbf7e830d1ffe651ecf1637438a5ed11843dcba4e1a20d14`. `linkWallet` no grupo aprovado de jurisdição B passou com 240.796 gas. O envio permissionado de 60 EURf do buyer passou com 216.698 gas, e o I10 positivo de 30 EURf pelo mesmo buyer, após o seed, passou com 118.790 gas. As duas primeiras operações têm referência com margem de 25% de 300.995 e 270.873 gas. São novos passos, sujeitos a preflight com endereço real, recibos e autorização. O Market implantado permanece como alvo. A2 prepara o plano revisado e resolve a contingência de restauração da tesouraria antes do I20.
+
+### Procedimento para um par de desafios vigente
+
+Quando A1 emitir o novo par, use `.local/coordination/i20-custody-challenges.json` no workspace do proprietário. Os desafios vinculam a finalidade I20, repositório, Sepolia 11155111, Market, papel, endereço, nonce de uso único e expiração. Assine somente o texto em claro pela CLI com o prefixo Ethereum padrão. Isso prova controle sem transação, gas ou allowance. Use o keystore de cada endereço do manifesto. Confirme o resultado localmente e deixe as duas assinaturas no workspace ignorado. Em caso de expiração ou falta de custódia, informe qual papel falhou para revisar a operação.
 
 ```powershell
 $source = '.local/coordination/i20-custody-challenges.json'
