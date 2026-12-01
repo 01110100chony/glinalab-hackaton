@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +35,11 @@ test("copies source and map one stage before the minifier and rejects a changed 
   const directory = mkdtempSync(join(tmpdir(), "q10-premin-"));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   const name = "app-page-turbo.runtime.prod.js";
-  const capture = captureBeforeMinify({ Compilation: { PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE: 400 } }, directory, [name]);
+  const seen = [];
+  const capture = captureBeforeMinify({ Compilation: { PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE: 400 } }, directory, [name], (_, asset) => {
+    seen.push(asset);
+    return { chunk: "553" };
+  });
   let registered;
   let callback;
   const source = { sourceAndMap: () => ({ source: pre, map: { version: 3, sources: [], mappings: "" } }) };
@@ -46,9 +50,11 @@ test("copies source and map one stage before the minifier and rejects a changed 
   }, hooks: { processAssets: { tap: (options, fn) => { registered = options; callback = fn; } } } }) } } });
   assert.equal(registered.stage, 399);
   callback();
+  assert.deepEqual(seen, [name]);
   assert.equal(readFileSync(join(directory, "before-minify", name), "utf8"), pre);
   assert.deepEqual(JSON.parse(readFileSync(join(directory, "before-minify", name + ".map"))), source.sourceAndMap().map);
   writeFileSync(join(directory, name), final);
   writeFileSync(join(directory, name + ".map"), "{}");
   assert.throws(() => capture.verify(), /Instrumented JS differs/);
+  assert.equal(existsSync(join(directory, "chunk-graph.json")), false);
 });

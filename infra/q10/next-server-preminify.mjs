@@ -14,11 +14,12 @@ export function assertPublished(name, js, map) {
   assert.equal(hash(map), pin.sourceMapSha256, `Instrumented source map differs: ${name}`);
 }
 
-export function captureBeforeMinify(rspack, output, names) {
+export function captureBeforeMinify(rspack, output, names, observeChunk) {
   const directory = join(output, "before-minify");
   const stage = rspack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE - 1;
   assert.ok(Number.isInteger(stage));
   const assets = {};
+  const chunkGraphs = {};
   return {
     plugin: {
       apply(compiler) {
@@ -34,6 +35,7 @@ export function captureBeforeMinify(rspack, output, names) {
               const mapText = map ? JSON.stringify(map) : null;
               if (mapText) writeFileSync(join(directory, name + ".map"), mapText, { flag: "wx" });
               assets[name] = { jsSha256: hash(bytes), mapSha256: mapText ? hash(mapText) : null };
+              if (observeChunk) chunkGraphs[name] = observeChunk(compilation, name);
             }
           });
         });
@@ -42,7 +44,14 @@ export function captureBeforeMinify(rspack, output, names) {
     verify() {
       assert.deepEqual(Object.keys(assets), names, "Missing pre-minification capture");
       for (const name of names) assertPublished(name, readFileSync(join(output, name)), readFileSync(join(output, name + ".map")));
-      return { stage, assets };
+      const report = { stage, assets };
+      if (observeChunk) {
+        assert.deepEqual(Object.keys(chunkGraphs), names);
+        const evidence = JSON.stringify(chunkGraphs, null, 2) + "\n";
+        writeFileSync(join(output, "chunk-graph.json"), evidence, { flag: "wx" });
+        report.chunkGraphSha256 = hash(evidence);
+      }
+      return report;
     },
   };
 }

@@ -4,6 +4,8 @@ import { createRequire, isBuiltin } from "node:module";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { assertPublished, hash } from "./next-server-preminify.mjs";
+import { emissionScaffold, loadGeneratorSources } from "./next-server-emission.mjs";
+import { compareGraphWithEmission } from "./next-server-chunk-graph.mjs";
 import { replayJobs } from "./replay-next-server.mjs";
 import inventory from "./next-server-map-inventory.json" with { type: "json" };
 
@@ -42,7 +44,7 @@ function walk(node, fn) {
   }
 }
 
-export function emittedModuleNames(text, parse) {
+export function emittedModuleNames(text, parse, scaffold) {
   const concat = new Set();
   const external = new Set();
   const tree = parse(text, { ecmaVersion: "latest", onComment(block, body) {
@@ -66,7 +68,7 @@ export function emittedModuleNames(text, parse) {
   assert.ok([...concat].every((name) => physicalId(canonicalId(name))), "Unexpected concatenated identity");
   const payload = new Set([...concat, ...factories].map(canonicalId).filter(physicalId));
   return { payload: [...payload].sort(), factoryCount: factories.length, concatenatedCount: concat.size, external: [...external].sort(),
-    externalFactoryRequests: Object.fromEntries([...wrappers].sort()) };
+    externalFactoryRequests: Object.fromEntries([...wrappers].sort()), ...(scaffold && { scaffold: scaffold(tree) }) };
 }
 
 export function reconcileExternalLabels(emission, knownRequests) {
@@ -114,9 +116,26 @@ function mappedPayload(read, names) {
   return { tagged, compiled, physicalSha256 };
 }
 
+export function verifyChunkGraphEvidence(baseline, witness, graphBytes) {
+  for (const key of ["upstreamCommit", "pins", "seedSha256", "node", "pnpm", "rspack", "job"]) {
+    assert.deepEqual(witness[key], baseline[key], `Native graph toolchain differs: ${key}`);
+  }
+  assert.equal(witness.beforeMinify.stage, baseline.beforeMinify.stage);
+  assert.deepEqual(witness.beforeMinify.assets, baseline.beforeMinify.assets, "Native graph pre-minification capture differs");
+  const publishedPins = (manifest) => Object.entries(manifest.bundles).map(([name, { jsSha256, mapSha256 }]) => [name, jsSha256, mapSha256]).sort();
+  assert.deepEqual(publishedPins(witness), publishedPins(baseline), "Native graph final asset differs");
+  const sha256 = hash(graphBytes);
+  assert.equal(sha256, witness.beforeMinify.chunkGraphSha256, "Native graph bytes differ from manifest");
+  const assets = JSON.parse(graphBytes);
+  assert.deepEqual(Object.keys(assets).sort(), Object.keys(baseline.bundles).sort());
+  return { sha256, assets };
+}
+
 function run() {
-  const [artifact, installed, tag, ...extra] = process.argv.slice(2);
-  assert.ok(artifact && installed && tag && !extra.length, "Usage: <run 46675798138 artifact> <official Next package> <tag packages/next>");
+  const [artifact, installed, tag, rspackSources, graphArtifact, ...extra] = process.argv.slice(2);
+  assert.ok(artifact && installed && tag && !extra.length,
+    "Usage: <run 46675798138 artifact> <official Next package> <tag packages/next> [pinned Rspack source directory] [native graph artifact]");
+  const generator = rspackSources ? loadGeneratorSources(rspackSources) : null;
   const tooling = createRequire(join(resolve(installed), "package.json"));
   const { parse, version } = tooling("acorn");
   assert.equal(version, inventory.tooling.acorn);
@@ -127,6 +146,9 @@ function run() {
     const manifestBytes = readFileSync(join(folder, "emit-manifest.json"));
     assert.equal(hash(manifestBytes), manifests[profile]);
     const manifest = JSON.parse(manifestBytes);
+    const native = graphArtifact && join(graphArtifact, "output", profile);
+    const nativeManifest = native && readFileSync(join(native, "emit-manifest.json"));
+    const graph = native && verifyChunkGraphEvidence(manifest, JSON.parse(nativeManifest), readFileSync(join(native, "chunk-graph.json")));
     for (const entry of job.retain) {
       const bundle = `${entry}-${job.suffix}.runtime.prod.js`;
       assertPublished(bundle, readFileSync(join(artifact, "compare", bundle)), readFileSync(join(artifact, "compare", bundle + ".map")));
@@ -134,32 +156,45 @@ function run() {
       const mapBytes = readFileSync(join(folder, "before-minify", bundle + ".map"));
       assert.equal(hash(js), manifest.beforeMinify.assets[bundle].jsSha256);
       assert.equal(hash(mapBytes), manifest.beforeMinify.assets[bundle].mapSha256);
-      const emission = emittedModuleNames(js.toString("utf8"), parse);
-      const { tagged, compiled, physicalSha256 } = mappedPayload(read, emission.payload);
+      if (graph) {
+        assertPublished(bundle, readFileSync(join(graphArtifact, "compare", bundle)), readFileSync(join(graphArtifact, "compare", bundle + ".map")));
+        assert.equal(hash(readFileSync(join(native, "before-minify", bundle))), hash(js));
+        assert.equal(hash(readFileSync(join(native, "before-minify", bundle + ".map"))), hash(mapBytes));
+      }
       const map = JSON.parse(mapBytes);
       assert.equal(map.sources.length, map.sourcesContent.length);
       const payload = new Set();
       const runtime = new Map();
+      const runtimeSources = new Map();
       for (const [index, ref] of map.sources.entries()) {
         const path = normalizeMapPath(ref);
         const digest = hash(map.sourcesContent[index]);
         if (path.startsWith(runtimePrefix)) {
           assert.equal(digest, reviewedSource.get(path), `Unreviewed generator template: ${path}`);
+          assert.ok(!runtime.has(path), `Duplicate runtime source: ${path}`);
           runtime.set(path, digest);
+          runtimeSources.set(path, map.sourcesContent[index]);
         } else payload.add(JSON.stringify([path, digest]));
       }
+      const jsText = js.toString("utf8");
+      const emission = emittedModuleNames(jsText, parse, generator && ((tree) => emissionScaffold(jsText, tree, generator, runtimeSources)));
+      const { tagged, compiled, physicalSha256 } = mappedPayload(read, emission.payload);
       const mapped = new Set([...tagged, ...compiled]);
       assert.deepEqual(compareSourceSets(mapped, payload), { missing: [], extra: [] });
       assert.deepEqual([...runtime.keys()].sort(), [...reviewedSource.keys()].filter((path) => path.startsWith(runtimePrefix)).sort());
       const knownRequests = new Set(inventory.bundles[bundle].externalCalls.map(({ request }) => request));
       const externalGaps = reconcileExternalLabels(emission, knownRequests);
+      const nativeGraph = graph && { manifestSha256: hash(nativeManifest), graphSha256: graph.sha256,
+        ...compareGraphWithEmission(graph.assets[bundle], physicalSha256, emission.externalFactoryRequests) };
       bundles[bundle] = { factoryCount: emission.factoryCount, concatenatedCount: emission.concatenatedCount,
         physicalInputs: physicalSha256, nextSourceCount: tagged.size, vendoredSourceCount: compiled.size,
         runtimeTemplates: Object.fromEntries([...runtime].sort()), externalLabels: emission.external,
-        externalFactoryRequests: emission.externalFactoryRequests, unresolvedExternalLabels: externalGaps };
+        externalFactoryRequests: emission.externalFactoryRequests, unresolvedExternalLabels: externalGaps,
+        ...(emission.scaffold && { scaffold: emission.scaffold }), ...(nativeGraph && { nativeGraph }) };
     }
   }
-  console.log(JSON.stringify({ scope: "pre-minification source and module cross-check", bundles }, null, 2));
+  console.log(JSON.stringify({ scope: "pre-minification source and module cross-check",
+    ...(generator && { rspackGeneratorSourcePins: generator.sourcePins }), bundles }, null, 2));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) run();

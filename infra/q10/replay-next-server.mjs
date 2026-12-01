@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { captureBeforeMinify } from "./next-server-preminify.mjs";
+import { readChunkGraph } from "./next-server-chunk-graph.mjs";
 
 export const upstreamCommit = "54b876b6b161b0ecda19562eb264bec637e60d6d";
 const seedSha256 = "954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a";
@@ -220,7 +221,8 @@ async function run() {
   mkdirSync(destination);
   const rspack = fromNext("@rspack/core");
   const names = profile.retain.map((name) => `${name}-${profile.suffix}.runtime.prod.js`);
-  const witness = captureBeforeMinify(rspack, destination, names);
+  const observe = process.env.Q10_CAPTURE_CHUNK_GRAPH === "1" && ((compilation, name) => readChunkGraph(compilation, name, next, root));
+  const witness = captureBeforeMinify(rspack, destination, names, observe);
   config.plugins = [...config.plugins, witness.plugin];
   const stats = await capture(rspack, config);
   if (stats.hasErrors()) throw new Error(stats.toString("errors-warnings"));
