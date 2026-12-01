@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { createPublicClient, createWalletClient, custom, http, keccak256, parseTransaction, stringToHex, toHex } from "viem";
 import type { Abi, Address, Hash, Hex } from "viem";
@@ -25,6 +26,8 @@ import { runMarketAdmission } from "../../packages/server/src/market/market-admi
 import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
+const packagedRoot = process.env.LAPLACE_TEST_STANDALONE_ROOT;
+const packagedApp = packagedRoot ? pathToFileURL(resolve(packagedRoot, "apps/web") + sep) : undefined;
 const rehearsalMode = process.env.LAPLACE_TEST_G1_REHEARSAL === "1";
 const chainId = 11155111;
 const gasBudget = 2_000_000_000_000_000n;
@@ -170,20 +173,23 @@ async function startProductionNext(t: TestContext, environment: Record<string, s
   const portProbe = createServer();
   const port = await bind(portProbe);
   await close(portProbe);
-  const child = spawn(process.execPath, ["--import", localHostPreload(volumeRoot, upstream),
-    "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    cwd: new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
-    env: { ...process.env, LAPLACE_G2_MODE: "offline", ...environment, NEXT_TELEMETRY_DISABLED: "1" },
+  const args = packagedApp ? ["server.js"] :
+    ["../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)];
+  const child = spawn(process.execPath, ["--import", localHostPreload(volumeRoot, upstream), ...args], {
+    cwd: packagedApp ?? new URL("../../apps/web/", import.meta.url), stdio: "ignore", windowsHide: true,
+    env: { ...process.env, LAPLACE_G2_MODE: "offline", ...environment, NEXT_TELEMETRY_DISABLED: "1",
+      HOSTNAME: "127.0.0.1", PORT: String(port) },
   });
   let failed: Error | undefined;
   child.once("error", (error) => { failed = error; });
   const exited = new Promise((resolve) => child.once("close", resolve));
-  t.after(async () => { child.kill(); await exited; });
+  const stop = async () => { child.kill(); await exited; };
+  t.after(stop);
   const base = "http://127.0.0.1:" + port + "/api/";
   for (let attempt = 0; attempt < 60; attempt++) {
     if (failed) throw failed;
     if (child.exitCode !== null) throw new Error("Production Next exited");
-    if (await fetch(base + "health").then((response) => response.ok, () => false)) return base;
+    if (await fetch(base + "health").then((response) => response.ok, () => false)) return { base, stop };
     await delay(250);
   }
   throw new Error("Production Next unavailable");
@@ -209,15 +215,10 @@ function restrictOperatorDirectory(path: string) {
   assert.equal(result.status, 0, "Could not set fixture ACL: " + String(result.stderr));
 }
 
-async function standaloneOperator(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
-  const app = new URL("../../apps/web/.next/standalone/apps/web/", import.meta.url);
-  await t.test("standalone carries the instrumented Node export", () => {
-    assert.ok(existsSync(new URL(".next/server/instrumentation.js", app)));
-    assert.ok(existsSync(new URL("server.js", app)));
-  });
-  const entry = new URL("run-market-admission.mjs", app);
-  copyFileSync(new URL("../../scripts/run-market-admission.mjs", import.meta.url), entry);
-  t.after(() => rmSync(entry, { force: true }));
+function standaloneOperator(environment: Record<string, string>, volumeRoot: string, upstream: string) {
+  const app = packagedApp;
+  assert.ok(app && ["server.js", "run-market-admission.mjs", ".next/server/instrumentation.js"].every((file) =>
+    existsSync(new URL(file, app))), "Set LAPLACE_TEST_STANDALONE_ROOT to the staged runtime with the operator and server entrypoints");
   return async (args: string[], patch: Record<string, string> = {}, useFixture = true) => {
     const params = useFixture ? ["--import", localHostPreload(volumeRoot, upstream, true)] : [];
     const child = spawn(process.execPath, [...params, "run-market-admission.mjs", ...args], {
@@ -242,13 +243,13 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
   environment: Record<string, string>; dependencies: Parameters<typeof createMarketHost>[1];
   clock: bigint; policyRef: { configHash: Hex; activationEpoch: string };
 }, databasePath: string, file: (name: string) => string, volumeRoot: string, upstream: string) {
-  const standalone = process.env.LAPLACE_TEST_I20_STANDALONE === "1";
+  const standalone = Boolean(packagedApp);
   const outputParent = mkdtempSync(join(process.env.LAPLACE_TEST_I20_OPERATOR_ROOT ?? tmpdir(), "lapllace-i20-operator-"));
   t.after(() => rmSync(outputParent, { recursive: true, force: true }));
   if (standalone) restrictOperatorDirectory(outputParent);
   const output = (name: string) => join(outputParent, name);
   const host = (patch: Record<string, string> = {}) => createMarketHost({ ...market.environment, ...patch }, market.dependencies);
-  const operator = standalone ? await standaloneOperator(t, market.environment, volumeRoot, upstream) :
+  const operator = standalone ? standaloneOperator(market.environment, volumeRoot, upstream) :
     (args: string[], patch?: Record<string, string>) => runMarketAdmission(args, host(patch));
   const absent = { LAPLACE_G2_REHEARSAL_PATH: "", LAPLACE_G2_REHEARSAL_SHA256: "" };
   assert.equal(await operator(["--issue", output("absent")], absent, false), "unavailable");
@@ -259,6 +260,8 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
     mkdirSync(shared, { mode: 0o755 });
     assert.equal(await operator(["--issue", join(shared, "refused")]), "invalid-destination");
     assert.equal(await operator(["--issue", output("offline")], { LAPLACE_G2_MODE: "offline" }), "unavailable");
+    assert.equal(await operator(["--issue", output("no-signer")], { LAPLACE_G2_SIGNERS_PATH: "" }), "unavailable");
+    assert.equal(existsSync(output("no-signer")), false);
     assert.equal((await fetch(base + "market-admission", { method: "POST" })).status, 404);
   }
   assert.equal(await operator(["--check", output("pair")]), "ready");
@@ -322,7 +325,7 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
 
 test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
   skip: !artifacts && "Set LAPLACE_G1_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
-  timeout: 90000,
+  timeout: packagedApp ? 180_000 : 90_000,
 }, async (t) => {
   const { client, transport, url } = await anvil(t);
   const rpc = client.transport.request;
@@ -663,12 +666,25 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const proxyPort = production ? await bind(proxy) : undefined;
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
   const upstream = "http://127.0.0.1:" + proxyPort;
-  const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream) : await listen(t, host);
+  const start = () => startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream);
+  let server = production ? await start() : undefined;
+  let base = server?.base ?? await listen(t, host);
   if (driverMode) {
     assert.ok(market);
     await proveAdmissionDriver(t, base, market, databasePath, file, volumeRoot, upstream);
     assert.equal(marketSubmissions + submissions, 0);
     return;
+  }
+  if (packagedApp) {
+    await t.test("G1 execution fails closed without the signer file", async (scenario) => {
+      const { base: blocked } = await startProductionNext(scenario, { ...env, LAPLACE_G1_SIGNERS_PATH: "" }, volumeRoot, upstream);
+      const response = await fetch(blocked + "demo-sessions", {
+        method: "POST", headers: fixtureAdmissionHeaders("", "https://fixture.invalid"), body: JSON.stringify({ scenario: "transfer" }),
+      });
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get("set-cookie"), null);
+      assert.equal(submissions, 0);
+    });
   }
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
@@ -687,6 +703,19 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     const response = await fetch(url + "demo-sessions");
     assert.equal(response.status, 204);
     return response.headers.get("set-cookie")!.split(";")[0];
+  }
+  async function waitForReceipt(fetchReceipt: () => Promise<Response>) {
+    const end = Date.now() + 23_000;
+    let status: number;
+    do {
+      const response = await fetchReceipt();
+      status = response.status;
+      assert.ok(status === 200 || status === 503, `Unexpected receipt status ${status}`);
+      const result = await response.json();
+      if (result.receipt) return result;
+      await delay(250);
+    } while (Date.now() < end);
+    throw new Error(`Standalone scheduler did not reconcile the mined transaction (last HTTP ${status})`);
   }
   const admission = await challenge(base);
   const lease = await call(base, "demo-sessions", 201, { scenario: "transfer" }, admission);
@@ -747,9 +776,17 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const secondBase = await listen(t, reopened);
   const provisional = await reopened.reconcileOnce();
   assert.deepEqual("waiting" in provisional && provisional.waiting, { INSUFFICIENT_CONFIRMATIONS: 1 });
+  if (packagedApp) await server?.stop();
   await rpc({ method: "evm_mine", params: [] });
-  await restartReconciliation(env, volumeRoot, url);
-  const terminal = (await call(secondBase, "transactions/" + txHash, 200, undefined, cookie)).body;
+  let terminal;
+  if (packagedApp) {
+    server = await start();
+    base = server.base;
+    terminal = await waitForReceipt(() => fetch(base + "transactions/" + txHash, { headers: { cookie } }));
+  } else {
+    await restartReconciliation(env, volumeRoot, url);
+    terminal = (await call(secondBase, "transactions/" + txHash, 200, undefined, cookie)).body;
+  }
   assert.equal(terminal.status, "MINED_SUCCESS");
   assert.deepEqual(terminal.receipt, {
     origin: "receipt", status: "success", blockNumber: String(receipt.blockNumber), blockHash: receipt.blockHash,
@@ -772,15 +809,19 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
         headers: { cookie: mixed(role), "Idempotency-Key": key, origin: "https://fixture.invalid",
           "Content-Type": "application/json", ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}) },
       });
-    const confirm = async (hash: Hash, role: "seller" | "buyer") => {
+    const confirm = async (hash: Hash, role: "seller" | "buyer", restart = false) => {
       const receipt = await mined(hash);
       assert.equal(receipt.status, "success");
+      if (restart) await server?.stop();
       await rpc({ method: "evm_mine", params: [] });
-      // Reopen the official host on the same journal. An RPC timeout never submits again.
-      await createMarketHost(market.environment, market.dependencies).reconcileOnce();
-      const response = await read("transactions/" + hash, role, "receipt", "market");
-      assert.equal(response.status, 200);
-      assert.deepEqual((await response.json()).receipt, {
+      if (restart) {
+        server = await start();
+        base = server.base;
+      } else {
+        await createMarketHost(market.environment, market.dependencies).reconcileOnce();
+      }
+      const recorded = await waitForReceipt(() => read("transactions/" + hash, role, "receipt", "market"));
+      assert.deepEqual(recorded.receipt, {
         origin: "receipt", status: "success", blockNumber: String(receipt.blockNumber), blockHash: receipt.blockHash,
       });
     };
@@ -795,8 +836,11 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(market.clock + 3600n), expectedPolicy } };
     const proposal = { action: "CREATE_PROPOSAL", args: { offerId: "1", bidRateMicros: "1078000",
       requestedExpiresAt: String(market.clock + 1800n), expectedPolicy } };
-    assert.equal((await post("preflight", "buyer", offer, "wrong-actor")).status, 403);
-    assert.equal((await post("demo-actions", "buyer", offer, "wrong-actor")).status, 403);
+    for (const route of ["preflight", "demo-actions"]) {
+      const deniedRole = await post(route, "buyer", offer, "wrong-actor");
+      const { code } = await deniedRole.json();
+      assert.equal(deniedRole.status, 403, `${route}: ${code}`);
+    }
     assert.equal(marketSubmissions, 0);
     await act("seller", offer, "one");
     await act("buyer", proposal, "proposal-1");
@@ -809,7 +853,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal(offers.length, 1);
     assert.equal(proposals.length, 2);
     const cases = proposals.map(({ id, offerId }: { id: string; offerId: string }) => ({ proposalId: id, offerId }));
-    const mode = { ...env, ...market.environment, LAPLACE_G2_SIGNERS_PATH: "" };
+    const mode = { ...env, ...market.environment, LAPLACE_G1_MODE: "offline", LAPLACE_G2_SIGNERS_PATH: "" };
     const lensEnv = (name: string, config: typeof market.lensConfig, fileSuffix = "") => {
       const path = file(name + ".json");
       const bytes = JSON.stringify(config);
@@ -832,14 +876,15 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       ["Lens points to another contract", lensEnv("unrelated-lens", { ...market.lensConfig, lens: market.unrelatedLens })],
     ] as const) {
       await t.test(name, async (scenario) => {
-        const prefix = await startProductionNext(scenario, config, volumeRoot, upstream);
+        const { base: prefix } = await startProductionNext(scenario, config, volumeRoot, upstream);
         const denied = await policyRequest(prefix, "2400");
         assert.equal(denied.status, 503);
         assert.equal(denied.headers.get("cache-control"), "no-store");
         assert.equal(denied.headers.get("set-cookie"), null);
       });
     }
-    const reader = await startProductionNext(t, lensEnv("lens", market.lensConfig), volumeRoot, upstream);
+    const readerServer = await startProductionNext(t, lensEnv("lens", market.lensConfig), volumeRoot, upstream);
+    const reader = readerServer.base;
     assert.equal((await policyRequest(reader, "2400", cookie)).status, 401);
     const policyImpact = async (capBps: string, administrative = "POLICY_CHANGED") => {
       const start = lensReads.length;
@@ -877,6 +922,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal(await rpc({ method: "evm_revert", params: [chainSnapshot] }), true);
     assert.equal(marketSubmissions, 5);
     assert.deepEqual(readFileSync(databasePath), journal);
+    await readerServer.stop();
     const accepted = { action: "ACCEPT_PROPOSAL", args: { offerId: "1", proposalId: "1", expectedPolicy,
       expectedTermsHash: proposals.find((item: { id: string }) => item.id === "1").data.terms.termsHash } };
     dropMarketAcknowledgment = true;
@@ -899,7 +945,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     const replay = await post("demo-actions", "seller", accepted, "accept", true);
     assert.equal((await replay.json()).details.txHash, attempt.txHash);
     assert.equal(marketSubmissions, 6);
-    await confirm(attempt.txHash, "seller");
+    await confirm(attempt.txHash, "seller", Boolean(packagedApp));
     assert.equal((await (await read("demo-actions", "seller", "accept", "market")).json()).status, "MINED_SUCCESS");
     const marketBalance = (address: Address, owner: Address) =>
       client.readContract({ address, abi: restrictedCurrencyAbi, functionName: "balanceOf", args: [owner] });
@@ -924,7 +970,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal((await fetch(base + "transactions/" + txHash, { headers: refresh })).status, 401);
   }
   t.diagnostic(JSON.stringify({
-    network: "anvil-loopback", productionNext: production, chainId, txHash, blockHash: receipt.blockHash, blockNumber: String(receipt.blockNumber),
+    network: "anvil-loopback", productionNext: production, stagedRuntime: Boolean(packagedApp), chainId,
+    txHash, blockHash: receipt.blockHash, blockNumber: String(receipt.blockNumber),
     gasUsed: String(receipt.gasUsed), gasLimit: String(tx.gas), nonce: tx.nonce, submissionAttempts: submissions,
   }));
 });
