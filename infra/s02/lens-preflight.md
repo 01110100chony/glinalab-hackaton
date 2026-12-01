@@ -19,6 +19,8 @@ O operador tem dois modos de leitura. `preview` autentica o Market, reabre seu r
 
 O nonce medido foi **27**, cujo CREATE é `0xF31AAB8101953E7640653b32e58B70D1E664c57f`. O operador não o reserva para G3. A projeção no nonce 31 depende de I20 consumir 27–30. Após os recibos administrativos que A1 aceitar, reconcilie intentos `UNKNOWN`, recalcule o nonce usando a sequência real e reexecute `preview` com snapshot e fees atuais. Se concorrer outra operação administrativa, use um novo envelope. A 1RPC não completou o preview integral nesta rodada. [Recibo e manifesto Market](../../docs/evidence/market-sepolia.md)
 
+Na releitura PublicNode em `0xbae5bc` (`0x2084534559686d545e29734df092225eb2915cf71fc0f862ae9b0def6b7238bd`), o nonce administrativo observado foi **28**. O mesmo initcode e a mesma ABI passaram na simulação isolada, com estimate de **23.345.769 gas** e teto referencial de **29.182.212 gas**. A base confirmada de 18 e a pendente de 17 wei/gas resultaram em max fee **100.000.036 wei/gas** e teto **2.918.222.250.559.632 wei**. A prioridade continua 100.000.000. O envelope permanece `CONDITIONAL_AFTER_I20`, com nonce **31** e o CREATE acima condicionados ao fechamento administrativo.
+
 ## Reprodução local e por RPC
 
 A compilação usada tem solc `0.8.39+commit.ce47f2c8`, Cancun e otimizador 200. O operador trava as duas partes de bytecode por Keccak, compara as 12 entradas da ABI Foundry com a ABI congelada de P11 e insere o endereço nas 18 posições do único imutável. O pacote sanitizado `market-lens-reviewed.json` preserva apenas a ABI e os blocos de bytecode necessários. Seu SHA-256 no handoff é `1d7446140fa145b8a7fb9ca3d73e5100cfaf2735db7335ade148891a69a18cc6`.

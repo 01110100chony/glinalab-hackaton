@@ -28,6 +28,18 @@ O funding do seller vem depois da custódia, vínculo e seed. Com os dois recibo
 
 Tetos por operação no envelope revisado: funding 259.239; oferta 2.084.358; proposta 3.057.429; approval 170.378; aceite positivo 952.504; suspensão e restauração 100.000 cada; aceite negativo 521.114. Os approvals são exatos, 30.000.000 átomos EURf e 32.340.000 átomos USDf. IDs e `termsHash` vêm dos eventos e getters canônicos. Repita o preflight no estado de cada passo.
 
+### Conferência após funding
+
+Use os hashes da ordem original e o mesmo plano v2 aprovado. A marca `-` representa ausência de hash e mantém o lote bloqueado. O comando verifica os dois recibos contra os envelopes e a ordem canônica, prova o crédito no bloco do recibo e confere saldos de reserva e nonces dos dois atores. Configure um RPC de arquivo autorizado se a leitura histórica por hash exigir.
+
+```powershell
+node infra/s02/market-i20-readiness.mjs $roundFile $roundDigest $fundSellerHash $fundBuyerHash
+```
+
+Uma saída `FUNDING_RECONCILED_REVIEW_ONLY` abre a revisão do operador existente. Use o diário original dos fundings. Mantenha o lease I10 drenado com os intentos reconciliados. Após autorização positiva específica, siga `positive-offer` → `positive-proposal` → `positive-seller-approve` → `positive-buyer-approve` → `positive-accept`, cada qual após o hash e os efeitos canônicos anteriores. A proposta codifica o ID de `OfferCreated`. O aceite codifica os dois IDs e `termsHash` do recibo e da leitura da proposta. O teto positivo é **320.724.051.315.840 wei** para o seller e **322.780.751.644.912 wei** para o buyer. Preserve a reserva I10.
+
+O planejamento negativo prepara uma segunda oferta, proposta e approvals exatos antes da suspensão. O aceite negativo reserva **52.111.408.337.824 wei** do seller. Suspensão e restauração reservam **10.000.001.600.000 wei** cada do administrador, em fases separadas do aceite. A contingência usa o hash da suspensão e o hash do aceite se existir. Acione somente com o fence e a autorização descritos abaixo. A conferência de funding produz evidência de leitura e não habilita envio, runtime, suspensão ou restauração.
+
 Use o mesmo diretório persistente privado por toda a operação. A1 confere o digest dos bytes e a autorização explícita da fase antes de preview, assinatura e envio. O operador usa Sepolia, EIP-1559, valor e destinatário congelados e exclusão pelo remetente/nonce.
 
 ```powershell

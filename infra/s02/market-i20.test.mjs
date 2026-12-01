@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
 import { buildMigration, buildPlan, deploy, i10Reserve, migrationCaps, sellerGroup } from "./market-i20-plan.mjs";
 import { checkReceipt, decodeReviewed, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
+import { checkRoundReadiness, summarizeRound } from "./market-i20-readiness.mjs";
 
 const hash = n => toHex(n, { size: 32 });
 const hex = n => toHex(n);
@@ -57,6 +58,76 @@ test("bounds 14 operations by actor, preserves I10, and requires mined terms bef
   const resolved = resolveStep(accept, new Map([["positive-proposal", { offerId: 7n, proposalId: 9n, termsHash: hash(2) }]]));
   assert.equal(resolved.data.slice(0, 10), toFunctionSelector("acceptProposal(uint256,uint256,(bytes32,uint64),bytes32)"));
   assert.deepEqual(resolved.args, [7n, 9n, { configHash: hash(1), activationEpoch: 1n }, hash(2)]);
+});
+
+test("partitions the positive sequence and reserves revert and restore separately", () => {
+  const raw = json(report());
+  const round = decodeReviewed(raw, keccak256(raw));
+  const summary = summarizeRound(round);
+  assert.deepEqual(summary.positive.steps.map(step => step.id), ["positive-offer", "positive-proposal", "positive-seller-approve",
+    "positive-buyer-approve", "positive-accept"]);
+  assert.deepEqual(summary.positive.steps[1].awaiting, ["positive-offer:OfferCreated.offerId"]);
+  assert.deepEqual(summary.positive.steps.at(-1).awaiting, ["positive-offer:offerId", "positive-proposal:proposalId/termsHash"]);
+  assert.deepEqual(summary.negativeAccept.gasCostByActorWei, { seller: 52111408337824n });
+  assert.deepEqual(summary.restoration.gasCostByActorWei, { admin: 10000001600000n });
+  assert.equal(Object.values(summary).flatMap(phase => Object.values(phase.gasCostByActorWei)).reduce((a, b) => a + b),
+    BigInt(round.gasCostWei));
+});
+
+test("checks the two ordered funding receipts and rejects absent or stale funding evidence", async () => {
+  const raw = json(report());
+  const plan = decodeReviewed(raw, keccak256(raw));
+  const headers = new Map(Array.from({ length: 4 }, (_, i) => [hex(100 + i), {
+    number: hex(100 + i), hash: hash(100 + i), parentHash: hash(99 + i), baseFeePerGas: "0x8", timestamp: hex(ts + BigInt(i)),
+  }]));
+  const observed = new Map(plan.steps.slice(0, 2).map((row, i) => {
+    const envelope = rpcEnvelope(resolveStep(row, new Map()));
+    const block = headers.get(hex(101 + i));
+    const tx = { ...envelope, hash: hash(41 + i), input: envelope.data, chainId: hex(deploy.chainId),
+      blockNumber: block.number, blockHash: block.hash, transactionIndex: "0x0" };
+    return [tx.hash, { tx, receipt: { from: tx.from, to: tx.to, type: tx.type, transactionHash: tx.hash,
+      blockNumber: tx.blockNumber, blockHash: tx.blockHash, transactionIndex: tx.transactionIndex, status: "0x1",
+      gasUsed: "0x5208", effectiveGasPrice: hex(100000008) } }];
+  }));
+  let buyerNonce = 0n;
+  let buyerBalance = BigInt(plan.buyerCap);
+  let head = headers.get(hex(103));
+  const rpc = async (method, [a, b] = []) => {
+    switch (method) {
+      case "eth_chainId": return hex(deploy.chainId);
+      case "eth_getBlockByNumber": return ["latest", "pending"].includes(a) ? head : headers.get(a);
+      case "eth_getTransactionByHash": return observed.get(a)?.tx;
+      case "eth_getTransactionReceipt": return observed.get(a)?.receipt;
+      case "eth_getTransactionCount": return a === deploy.buyer ? hex(buyerNonce) : "0x0";
+      case "eth_getBalance": {
+        assert.equal(b.requireCanonical, true);
+        if (a === plan.seller) return b.blockHash === hash(100) ? "0x0" : hex(BigInt(plan.sellerCap));
+        if (b.blockHash === hash(101)) return hex(296976000000000n);
+        if (b.blockHash === hash(102)) return hex(BigInt(plan.buyerCap));
+        return hex(buyerBalance);
+      }
+      default: assert.fail(`Unexpected ${method}`);
+    }
+  };
+  const hashes = [...observed.keys()];
+  const good = await checkRoundReadiness(rpc, plan, hashes);
+  assert.equal(good.status, "FUNDING_RECONCILED_REVIEW_ONLY");
+  assert.equal(good.next, "positive-offer");
+  assert.equal((await checkRoundReadiness(rpc, plan, [hashes[0], null])).funding[1].status, "HASH_REQUIRED");
+  await assert.rejects(checkRoundReadiness(rpc, plan, hashes.toReversed()), /envelope/);
+  buyerNonce++;
+  buyerBalance--;
+  const blocked = await checkRoundReadiness(rpc, plan, hashes);
+  assert.equal(blocked.status, "BLOCKED");
+  assert.equal(blocked.actors[1].funded, false);
+  assert.equal(blocked.actors[1].stable, false);
+  assert.equal(blocked.next, null);
+  head.baseFeePerGas = "0x11";
+  head.timestamp = hex(BigInt(plan.expiresAt));
+  const expired = await checkRoundReadiness(rpc, plan, hashes);
+  assert.deepEqual(expired.blockers, ["buyer:INSUFFICIENT_NATIVE_RESERVE", "buyer:NONCE_CHANGED", "FEE_CAP", "EXPIRED"]);
+  head = headers.get(hex(102));
+  assert.equal((await checkRoundReadiness(rpc, plan, hashes)).funding[1].status, "UNCONFIRMED");
 });
 
 test("accepts only the isolated eligibility revert without logs on the same snapshot", () => {
