@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { captureBeforeMinify } from "./next-server-preminify.mjs";
 
 export const upstreamCommit = "54b876b6b161b0ecda19562eb264bec637e60d6d";
 const seedSha256 = "954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a";
@@ -122,11 +123,11 @@ function collectRecords(destination, stats, next, profile, seed = next) {
   return records;
 }
 
-export function writeEvidence(destination, stats, next, profile = replayJobs.stable) {
+export function writeEvidence(destination, stats, next, profile = replayJobs.stable, beforeMinify) {
   json(destination, "stats.json", stats);
   const records = collectRecords(destination, stats, next, profile);
   json(destination, "emit-manifest.json", { upstreamCommit, pins, seedSha256, node: process.versions.node, pnpm: "10.33.0", rspack: "1.6.7",
-    job: profile.job, statsSha256: fileHash(join(destination, "stats.json")),
+    job: profile.job, beforeMinify, statsSha256: fileHash(join(destination, "stats.json")),
     modulesSha256: fileHash(join(destination, "modules.json")), bundles: Object.fromEntries(Object.entries(records).map(([name, row]) =>
       [name, { jsSha256: row.jsSha256, mapSha256: row.mapSha256, moduleSources: row.sources.length }])) });
 }
@@ -217,11 +218,15 @@ async function run() {
     assert.ok(existsSync(entry) && existsSync(entry + ".map"), `Missing intermediate input or map: ${canonicalPath(root, entry)}`);
   }
   mkdirSync(destination);
-  const stats = await capture(fromNext("@rspack/core"), config);
+  const rspack = fromNext("@rspack/core");
+  const names = profile.retain.map((name) => `${name}-${profile.suffix}.runtime.prod.js`);
+  const witness = captureBeforeMinify(rspack, destination, names);
+  config.plugins = [...config.plugins, witness.plugin];
+  const stats = await capture(rspack, config);
   if (stats.hasErrors()) throw new Error(stats.toString("errors-warnings"));
   const data = stats.toJson({ all: false, assets: true, entrypoints: true, chunks: true, ids: true, chunkModules: true,
     modules: true, nestedModules: true, reasons: true, modulesSpace: 100_000, chunkModulesSpace: 100_000, nestedModulesSpace: 100_000 });
-  writeEvidence(destination, data, next, profile);
+  writeEvidence(destination, data, next, profile, witness.verify());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await run();

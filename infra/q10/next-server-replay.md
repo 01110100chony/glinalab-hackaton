@@ -58,3 +58,28 @@ No candidato `566900b`, o job Linux reproduziu os quatro JS e seus mapas com has
 | Pages | 20 de 129 |
 
 O status dos quatro registros é `module-record-incomplete`. Os limites finitos de apresentação dos stats não aumentaram a contagem da recolha para os dois bundles já avaliados. Os intervalos gerados continuam sob o gate físico até que a origem seja demonstrada.
+## Run `46588918015` e testemunho pré-minificação
+
+Os quatro JS e os quatro mapas reproduzidos em `566900b` conferem com os pinos publicados. O digest do comparador é `2d57a22a7eef6d01e6ec4ff7ff46fd46d735d5f14153fd6b8dc312c6597140f1`. O primeiro recorte novo trata chamadas de `require` interno com ID literal de um factory presente. `import_statement` e `module_raw` usam essa forma no template `runtime_template.rs` de Rspack v1.6.7, blob Git `4f07ca6a14db5484c43d2a0bc89ff5ef02543d77`, SHA-256 `841fc2f24894dc9be2631fc680879941562c4264a9ca9507e83c6fadf9ccb925`. [Run Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46588918015) · [Template Rust pinado](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L740-L796) · [Emissão de `module_raw`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L1095-L1120)
+
+O [plugin diagnóstico](next-server-preminify.mjs) lê `sourceAndMap()` no estágio 399, imediatamente anterior ao estágio 400 de SWC, do `lib.rs` pinado no blob Git `9312dcadec912849273f2a445feb7fbf87d6779c`, SHA-256 `471182bd2610f41fde2c988e7f50ee39ce46a6620433342956bfb52f68a04a34`. O plugin grava cópias fora dos assets do compilador e registra seus hashes. Ao fim de cada perfil ele exige os SHA-256 publicados dos JS e dos mapas finais. Divergência falha o job e retém separadamente as capturas disponíveis para diagnóstico. A confirmação de bytes e mapas após instrumentação depende desse teste no Linux. [Estágio do minimizador](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_swc_js_minimizer/src/lib.rs#L159-L201)
+
+O [correlator](inspect-next-factory-requires.mjs) vincula a chamada antes e depois pelo ID do factory proprietário, ID literal do alvo e vínculo com o terceiro parâmetro do factory. Exige unicidade dos dois lados e restringe o crédito às colunas da chamada integral dentro de um intervalo pendente. Registra linha, início, fim e SHA-256 do trecho nos dois estágios. Rejeita vínculos com função alheia, reatribuição, chamadas ambíguas e intervalos adulterados. O vínculo identifica a forma de emissão da chamada. O corpo do módulo chamado, os getter tables, prefixos e pontuação adjacente ficam sujeitos à sua própria prova.
+
+| Bundle | Chamadas candidatas | Intervalos tocados | Colunas candidatas | Colunas pendentes |
+|---|---:|---:|---:|---:|
+| App Page estável | 232 | 67 | 12.292 | 41.622 |
+| App Route | 27 | 13 | 1.429 | 9.525 |
+| App Page experimental | 232 | 67 | 12.565 | 42.349 |
+| Pages | 8 | 5 | 378 | 5.842 |
+
+A primeira execução leu os quatro pares exatos do run existente. O JSON de candidatos tem SHA-256 `ac89c447fa1c58fb912667fc54d74ce3449d5727e2d1b2c872dccd8f5b9128f6`. As 26.664 colunas acima são candidatas e as 99.338 pendências permanecem. As fixtures aprovam a associação do par esperado e rejeitam troca de binding, duplicação, shadowing, intervalo parcial e hash divergente.
+
+```sh
+# Diagnóstico dos candidatos com o artefato já existente.
+node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$artifact/compare" "$tag/packages/next"
+# Depois que A1 verificar o novo run instrumentado e seu artefato.
+node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$new_artifact/compare" "$tag/packages/next" "$new_artifact/output"
+```
+
+O segundo comando exige manifesto do perfil, hashes das capturas e pinos dos arquivos finais. Guarde o relatório por intervalo no handoff antes de pedir qualquer mudança no gate. A emissão no runner novo e a classificação dos resíduos fora deste grupo continuam pendentes.
