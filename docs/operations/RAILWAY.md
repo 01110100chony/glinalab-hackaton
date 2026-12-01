@@ -37,6 +37,8 @@ python3 -B infra/q10/prerelease.py --verify-promotion "$CANDIDATE_SHA" "$Q10_ART
 
 Use esses bytes na promoção aprovada. O branch de validação pode receber checkpoints enquanto o branch associado ao serviço permanece no último deploy aprovado.
 
+Para preparar o contexto fora do repositório, use `python3 -B infra/q10/prepare_railway.py "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR" "$UPLOAD_DIR"`. O script revalida o par, copia o tar e gera um Dockerfile com a mesma imagem Node usada no smoke. Nenhum fonte, `.env` ou log do runner entra na imagem. Antes da promoção, verifique que o processo como UID/GID `65534:65534` pode abrir o volume e os arquivos privados do serviço e que health usa `/api/health`. O contexto aprovado pode ser enviado com `railway up "$UPLOAD_DIR" --path-as-root --project "$PROJECT_ID" --environment production --service glinalab-hackaton`. Use o serviço existente e o `CMD` da imagem. [Dockerfile no Railway](https://docs.railway.com/builds/dockerfiles) · [Envio por diretório](https://docs.railway.com/cli/up)
+
 ## Validação do host
 
 1. Pelo shell autorizado, confira a versão do Node, o volume `/data` e a conectividade para o RPC Sepolia. A chave do deploy em Sepolia permanece no keystore local do proprietário.
