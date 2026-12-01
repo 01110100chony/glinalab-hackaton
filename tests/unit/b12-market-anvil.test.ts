@@ -13,6 +13,7 @@ import { createPublicClient, createWalletClient, decodeEventLog, http, keccak256
 import type { Abi, Address, Hash, Hex, TransactionSerializedEIP1559 } from "viem";
 import { foundry } from "viem/chains";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
+import { marketLensAbi } from "../../packages/chain/src/abi/lens.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { localMarketCookie } from "../../packages/server/src/market/market-http.ts";
 import { createLocalMarketRuntime } from "../../packages/server/src/market/market-runtime.ts";
@@ -85,6 +86,7 @@ async function listenToDemo(t: TestContext, handlers: ReturnType<typeof createDe
       });
       const response = method === "GET" && url.pathname === "/api/offers" ? await handlers.getOffers(request) :
         method === "POST" && url.pathname === "/api/preflight" ? await handlers.preflight(request) :
+        method === "POST" && url.pathname === "/api/policy-impact" ? await handlers.policyImpact(request) :
           method === "POST" && url.pathname === "/api/demo-actions" ? await handlers.postAction(request) :
             method === "GET" && url.pathname.startsWith("/api/transactions/") ?
               await handlers.getTransaction(request, url.pathname.slice("/api/transactions/".length)) :
@@ -156,6 +158,7 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
     version: 1n, cycleStartsAt: cycle, cycleDurationSeconds: 30n * day, spreadBps: 100, earlyPenaltyBps: 100,
   }]);
   const market = deployment.address;
+  const lens = (await deploy("MarketLens", marketLensAbi, [market])).address;
   const target = async (address: Address) => {
     const code = await client.getCode({ address });
     assert.ok(code);
@@ -168,6 +171,7 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
   let sends = 0;
   const runtime = createLocalMarketRuntime({
     databasePath: join(dir, "market.sqlite"), transport, limits,
+    lens: await target(lens),
     binding: {
       chainId: "31337", instanceId: "i20-anvil",
       manifestHash: `0x${createHash("sha256").update(JSON.stringify([market, eur, usd, policies])).digest("hex")}`,
@@ -267,6 +271,23 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
     first.proposal.terms.sellerNetAtoms, first.proposal.terms.totalBuyerAtoms,
   ], [32_340_000n, 323_400n, 323_400n, 31_693_200n, 32_340_000n]);
   assert.deepEqual((await httpCall("seller", "preflight", 200, first.action)).administrativeResult, { allowed: true, code: null });
+  const witness = { offerId: "1", proposalId: "1" };
+  const impactInput = { candidateConfig: {
+    formatVersion: "1", eur: { capBps: "2500", lockDurationSeconds: String(30n * day) },
+    usd: { capBps: "2500", lockDurationSeconds: String(7n * day) }, pairsMask: "1632",
+  }, cases: [witness, witness] };
+  await httpCall("seller", "policy-impact", 400, { ...impactInput, snapshot: "latest" });
+  const impact = await httpCall("seller", "policy-impact", 200, impactInput);
+  assert.equal(impact.chainId, "31337");
+  assert.equal(impact.origin, "eth_call");
+  assert.deepEqual(impact.policyRef, expectedPolicy);
+  assert.deepEqual(impact.affectedOfferIds, ["1"]);
+  assert.deepEqual(impact.reconsentOfferIds, ["1"]);
+  assert.equal(impact.cases.length, 1);
+  assert.equal(impact.cases[0].active.material.allowed, true);
+  assert.equal(impact.cases[0].candidate.material.code, "TRANSFER_RESTRICTED");
+  assert.deepEqual(impact.cases[0].candidate.administrative, { code: "POLICY_CHANGED", requiresReconsent: true });
+  assert.equal(sends, 4);
   await httpCall("buyer", "demo-actions", 403, first.action, "different-actor");
   const wrongTerms = { ...first.action, args: { ...first.action.args, expectedTermsHash: toHex(123n, { size: 32 }) } };
   const denied = await httpCall("seller", "demo-actions", 422, wrongTerms, "wrong-terms");

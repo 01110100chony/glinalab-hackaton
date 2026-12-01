@@ -1,4 +1,5 @@
-import { createMarketHttp, hasMarketCapability, isMarketAction } from "../market/market-http.ts";
+import { createMarketHttp, isMarketAction } from "../market/market-http.ts";
+import { scopedActionRead } from "./action-read-scope.ts";
 import { defaultG1Runtime } from "./g1-runtime.ts";
 
 type Config = Readonly<{
@@ -14,9 +15,10 @@ export function createDemoHttp(config?: Config) {
   return {
     createDemoSession: g1.createDemoSession,
     getAttempt(request: Request) {
-      return marketConfig && hasMarketCapability(request) ? market.getAttempt(request) : g1.getAttempt(request);
+      return scopedActionRead(request, { transfer: () => g1.getAttempt(request), market: () => market.getAttempt(request) });
     },
     getOffers: market.getOffers,
+    policyImpact: market.policyImpact,
     async preflight(request: Request) {
       return marketConfig && await isMarketAction(request) ? market.preflight(request) : g1.preflight(request);
     },
@@ -24,7 +26,9 @@ export function createDemoHttp(config?: Config) {
       return marketConfig && await isMarketAction(request) ? market.postAction(request) : g1.postAction(request);
     },
     getTransaction(request: Request, hash: string) {
-      return marketConfig && hasMarketCapability(request) ? market.getTransaction(request, hash) : g1.getTransaction(request, hash);
+      return scopedActionRead(request, {
+        transfer: () => g1.getTransaction(request, hash), market: () => market.getTransaction(request, hash),
+      });
     },
   };
 }

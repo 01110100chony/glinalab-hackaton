@@ -314,6 +314,9 @@ test("production Next routes use the verified Market host and shared journal", {
   }
   assert.ok(ready, "Production Next did not bind");
   const session = headers(issue.tokens.seller);
+  const both = { ...session, cookie: session.cookie + "; lapllace_demo=" + "a".repeat(43) };
+  const scoped = { ...both, "X-Lapllace-Action-Scope": "market" };
+  const wrong = { ...both, "X-Lapllace-Action-Scope": "transfer" };
   assert.equal((await fetch(base + "/api/offers", { headers: session })).status, 200);
   const simulation = await fetch(base + "/api/preflight", { method: "POST", headers: session, body: JSON.stringify(action) });
   assert.equal(simulation.status, 200);
@@ -324,10 +327,36 @@ test("production Next routes use the verified Market host and shared journal", {
   assert.equal((await submitted.json()).details.status, "UNKNOWN");
   assert.ok(chain.tx);
   assert.equal(switches.sends, 1);
+  for (const path of ["/api/demo-actions", "/api/transactions/" + chain.tx.hash]) {
+    const ambiguous = await fetch(base + path, { headers: both });
+    assert.equal(ambiguous.status, 400);
+    assert.equal(ambiguous.headers.get("cache-control"), "no-store");
+    assert.equal((await (await fetch(base + path, { headers: scoped })).json()).status, "UNKNOWN");
+    assert.equal((await fetch(base + path, { headers: wrong })).status, 503);
+    assert.equal((await fetch(base + path, { headers: {
+      ...scoped, cookie: scoped.cookie.replace(session.cookie, cookie(issue.tokens.buyer)),
+    } })).status, 404);
+    assert.equal((await fetch(base + path, { headers: { ...scoped, cookie: scoped.cookie + "; " + session.cookie } })).status, 400);
+  }
+  const recover = await fetch(base + "/api/demo-actions", {
+    method: "POST", headers: { ...scoped, "X-Lapllace-Intent": "recover-action" }, body: JSON.stringify(action),
+  });
+  assert.equal(recover.status, 202);
+  assert.equal((await recover.json()).details.txHash, chain.tx.hash);
   switches.confirmed = true;
   assert.equal((await operator.reconcileOnce()).kind, "recorded");
   const receipt = await fetch(base + "/api/transactions/" + chain.tx.hash, { headers: session });
   assert.equal(receipt.status, 200);
   assert.equal((await receipt.json()).status, "MINED_SUCCESS");
+  const refresh = await fetch(base + "/api/demo-actions", { headers: scoped });
+  assert.equal((await refresh.json()).status, "MINED_SUCCESS");
+  const db = openDatabase(environment.LAPLACE_SQLITE_PATH);
+  try {
+    db.exec("UPDATE local_market_instances SET expires_at = 0");
+    assert.equal((await fetch(base + "/api/demo-actions", { headers: scoped })).status, 401);
+    assert.equal((await fetch(base + "/api/transactions/" + chain.tx.hash, { headers: scoped })).status, 401);
+  } finally {
+    db.close();
+  }
   assert.equal(switches.sends, 1);
 });
