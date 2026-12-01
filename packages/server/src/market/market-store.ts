@@ -4,6 +4,7 @@ import type { Hash32, TransactionState } from "@lapllace/contracts-api";
 import type { MarketBinding, MarketAction, MarketActor } from "../../../chain/src/market-local.ts";
 import { openDatabase } from "../database.ts";
 import { ensureLeaseSchema } from "../session/leases.ts";
+import type { PublicAcquisition } from "../session/g1-admission.ts";
 import { installRehearsal, rehearsalJournal } from "../session/rehearsal-journal.ts";
 import { rehearsalStep } from "../session/rehearsal.ts";
 import type { Rehearsal } from "../session/rehearsal.ts";
@@ -51,6 +52,8 @@ function canonical(value: MarketAction["args"] | { configHash: string; activatio
 
 // Market capabilities and actions have a separate journal within the shared volume.
 export type MarketLimits = Readonly<{ maxAmountAtoms: bigint; maxBidRateMicros: bigint; maxActions: number; windowMs: number }>;
+export type MarketAcquisition = { kind: "granted"; token: string; expiresAt: number } |
+  { kind: "consumed" | "limited" | "unavailable" | "forbidden" };
 
 export function openLocalMarketStore(path: string, binding: MarketBinding, limits?: MarketLimits, readOnly = false, rehearsal?: Rehearsal) {
   const db = readOnly ? new DatabaseSync(path, { readOnly: true }) : openDatabase(path);
@@ -88,6 +91,15 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         token_hash TEXT PRIMARY KEY,
         instance_id TEXT NOT NULL REFERENCES local_market_instances(instance_id),
         actor TEXT NOT NULL CHECK(actor IN ('seller', 'buyer')),
+        UNIQUE(instance_id, actor)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS local_market_public_claims (
+        instance_id TEXT NOT NULL REFERENCES local_market_instances(instance_id),
+        visitor_hash TEXT NOT NULL,
+        actor TEXT NOT NULL CHECK(actor IN ('seller', 'buyer')),
+        token_hash TEXT NOT NULL REFERENCES local_market_actors(token_hash),
+        admitted_at INTEGER NOT NULL,
+        PRIMARY KEY (instance_id, visitor_hash),
         UNIQUE(instance_id, actor)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS local_market_actions (
@@ -169,6 +181,22 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     return !exclusive.some((address) => find.get(address));
   }
 
+  function insertInstance(expiresAt: number) {
+    expectChange(db.prepare("INSERT INTO local_market_instances VALUES (?, ?, ?)").run(instanceId, revision, expiresAt).changes);
+    if (binding.chainId === "11155111") {
+      const insert = db.prepare("INSERT OR IGNORE INTO demo_market_real_addresses VALUES (?, ?, ?, ?)");
+      for (const address of exclusive) expectChange(insert.run(binding.chainId, address, instanceId, 0).changes);
+      for (const address of controllers) insert.run(binding.chainId, address, instanceId, 1);
+    } else {
+      const insert = db.prepare("INSERT INTO local_market_resources VALUES (?, ?)");
+      for (const address of exclusive) expectChange(insert.run(address, instanceId).changes);
+    }
+  }
+
+  function insertActor(role: MarketActor, tokenHash: string) {
+    expectChange(db.prepare("INSERT INTO local_market_actors VALUES (?, ?, ?)").run(tokenHash, instanceId, role).changes);
+  }
+
   function reservation(token: string, key: string, input: MarketAction, reserveNew: boolean, recover = false) {
     const actor = authorize(token);
     if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
@@ -222,23 +250,50 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     rehearsalEvidence: (step: number) => journal?.evidence(step),
     authorize,
     canIssue,
+    acquirePublic(role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null): MarketAcquisition {
+      return atomic(db, () => {
+        const now = Date.now();
+        const { visitorHash, token, maxAcquisitions, windowMs } = acquisition;
+        if (acquisition.expiresAt <= now) return { kind: "forbidden" };
+        if (!journal?.open()) return { kind: "unavailable" };
+        const instance = db.prepare("SELECT revision, expires_at FROM local_market_instances WHERE instance_id = ?").get(instanceId);
+        const claim = db.prepare("SELECT actor, token_hash FROM local_market_public_claims WHERE instance_id = ? AND visitor_hash = ?")
+          .get(instanceId, visitorHash);
+        const tokenHash = hash(token);
+        const occupied = db.prepare("SELECT 1 FROM local_market_actors WHERE instance_id = ? AND actor = ?").get(instanceId, role);
+        if (claim) {
+          if (claim.actor !== role || claim.token_hash !== tokenHash || !instance || instance.revision !== revision ||
+              typeof instance.expires_at !== "number" || instance.expires_at <= now) return { kind: "consumed" };
+          return { kind: "granted", token, expiresAt: instance.expires_at };
+        }
+        if (activeToken && authorize(activeToken)) return { kind: "consumed" };
+        let expiresAt = Math.min(now + 300_000, acquisition.expiresAt);
+        if (instance) {
+          const hasPublicSeat = db.prepare("SELECT 1 FROM local_market_public_claims WHERE instance_id = ?").get(instanceId);
+          if (!hasPublicSeat || instance.revision !== revision ||
+              typeof instance.expires_at !== "number" || instance.expires_at <= now) return { kind: "unavailable" };
+          if (occupied) return { kind: "consumed" };
+          expiresAt = instance.expires_at;
+        } else if (!canIssue()) return { kind: "unavailable" };
+        const used = db.prepare("SELECT count(*) AS total FROM local_market_public_claims WHERE instance_id = ? AND admitted_at > ?")
+          .get(instanceId, now - windowMs)?.total;
+        if (typeof used !== "number" || used >= maxAcquisitions) return { kind: "limited" };
+        if (!instance) insertInstance(expiresAt);
+        insertActor(role, tokenHash);
+        expectChange(db.prepare("INSERT INTO local_market_public_claims VALUES (?, ?, ?, ?, ?)")
+          .run(instanceId, visitorHash, role, tokenHash, now).changes);
+        return { kind: "granted", token, expiresAt };
+      });
+    },
     issue(ttlMs: number) {
       if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > 300_000) throw new Error("Invalid local lease lifetime");
       return atomic(db, () => {
         if (!canIssue()) return null;
         const expiresAt = Date.now() + ttlMs;
-        expectChange(db.prepare("INSERT INTO local_market_instances VALUES (?, ?, ?)").run(instanceId, revision, expiresAt).changes);
-        if (binding.chainId === "11155111") {
-          const insert = db.prepare("INSERT OR IGNORE INTO demo_market_real_addresses VALUES (?, ?, ?, ?)");
-          for (const address of exclusive) expectChange(insert.run(binding.chainId, address, instanceId, 0).changes);
-          for (const address of controllers) insert.run(binding.chainId, address, instanceId, 1);
-        } else {
-          const insert = db.prepare("INSERT INTO local_market_resources VALUES (?, ?)");
-          for (const address of exclusive) expectChange(insert.run(address, instanceId).changes);
-        }
+        insertInstance(expiresAt);
         const capabilities = roles.map((role) => {
           const token = randomBytes(32).toString("base64url");
-          expectChange(db.prepare("INSERT INTO local_market_actors VALUES (?, ?, ?)").run(hash(token), instanceId, role).changes);
+          insertActor(role, hash(token));
           return [role, token] as const;
         });
         return { expiresAt, tokens: Object.fromEntries(capabilities) as Record<MarketActor, string> };

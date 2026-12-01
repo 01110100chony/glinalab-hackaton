@@ -5,12 +5,13 @@ import { createLocalMarketAdapter } from "../../../chain/src/market-local.ts";
 import type { MarketActor } from "../../../chain/src/market-local.ts";
 import type { LensTarget } from "../../../chain/src/policy-comparison.ts";
 import { rpcTransport, readConfiguration } from "../session/g1-configuration.ts";
+import { createG1Admission } from "../session/g1-admission.ts";
 import { bindVolume, resolveSigners } from "../session/g1-host.ts";
 import type { G1SignerProvider } from "../session/g1-host.ts";
 import { createG1Scheduler } from "../session/g1-scheduler.ts";
 import { createLocalG1SignerProvider } from "../session/g1-signer-provider.ts";
 import { readRehearsal } from "../session/rehearsal.ts";
-import { createMarketHttp } from "./market-http.ts";
+import { createMarketHttp, createMarketSessionHttp } from "./market-http.ts";
 import { exactRecord, marketPositiveInteger, parseMarketManifest, readMarketLensBinding } from "./market-manifest.ts";
 import { createLocalMarketRuntime } from "./market-runtime.ts";
 
@@ -38,6 +39,16 @@ const keyRef = /^key:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
   const lensPath = env.LAPLACE_G3_LENS_CONFIG_PATH;
   const lensDigest = env.LAPLACE_G3_LENS_CONFIG_SHA256;
+  const admission = (() => {
+    if (env.LAPLACE_G2_MODE !== "real" || !env.LAPLACE_G2_ADMISSION_INSTANCE_ID) return undefined;
+    try {
+      return createG1Admission({ key: env.LAPLACE_G2_ADMISSION_KEY ?? "", origin: env.LAPLACE_G2_PUBLIC_ORIGIN ?? "",
+        publicInstanceIds: [env.LAPLACE_G2_ADMISSION_INSTANCE_ID], maxAcquisitions: Number(env.LAPLACE_G2_MAX_ACQUISITIONS ?? ""),
+        windowMs: Number(env.LAPLACE_G2_ACQUISITION_WINDOW_MS ?? "") }, "market");
+    } catch {
+      return undefined;
+    }
+  })();
   let setup: Promise<State> | undefined;
   let startup: Promise<State> | undefined;
   let receiptRuntime: Pick<Runtime, "reconcile"> | undefined;
@@ -191,6 +202,10 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   }
 
   return {
+    sessions: createMarketSessionHttp(admission, async (...args) => {
+      const host = await state();
+      return host.status === "ready" ? host.runtime.acquirePublic(...args) : { kind: "unavailable" };
+    }),
     http: {
       async policyImpact(request: Request) {
         // The verified read path never starts the execution bootstrap or scheduler.
@@ -212,8 +227,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       const host = await state();
       return host.status === "ready" && host.runtime.canIssueRehearsal() ? host.origin : null;
     },
-    // Trusted controller only. Each returned bearer capability is issued to
-    // exactly one actor vault/context. There is no public role-selection route.
+    // The operator can issue a pair to separate private contexts before anonymous admission.
     async issue(ttlMs?: number) {
       const host = await state();
       return host.status === "ready" ? host.runtime.issue(ttlMs) : null;
