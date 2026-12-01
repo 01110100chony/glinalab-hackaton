@@ -36,6 +36,8 @@ O proprietário provisiona as duas carteiras uma vez em runtime sob seu controle
 
 Intervenções humanas indispensáveis neste desenho são a autorização de gasto por bloco, a primeira disponibilização protegida das chaves dedicadas e as assinaturas da carteira administrativa para vínculo, funding, suspensão, restauração ou mudança de política. Digitar senha para cada aprovação, oferta, proposta, aceite permitido e seed por um signer dedicado vem do operador atual. Essas operações podem rodar autonomamente quando cobertas pelo perfil aprovado. O gate demonstra cap, expiração, escopo, exclusão entre processos, restart, recibos e ausência de reenvio ambíguo em Anvil antes de uso real.
 
+A entrega `afc9a3d` está integrada em `3708ade`, com os perfis desabilitados por padrão. A revisão de A5 em `ctx_7c1c59db1afa` confirmou a guarda no SQLite. A janela operacional de até 30 minutos depende dos horários no perfil revisado. A capacidade G2 dura no máximo cinco minutos e não é reemitida nessa instância. Antes da ativação, aprove uma contingência de revogação das allowances já mineradas. Se a rodada pausar ou expirar, reconcilie o último intento e verifique as allowances antes de autorizar a limpeza separada.
+
 As provas v2 ficam no workspace ignorado. A1 repete a prova se mudar o responsável ou a carteira. O plano anterior, digest `0x4ca6ecf2c7c7c6045a2ecd5567325e770c4d54bcb4752d13b11f1ac66a8baa32`, permanece como referência de simulação e será substituído na etapa de aprovação.
 
 ## Incremento de capacidade
