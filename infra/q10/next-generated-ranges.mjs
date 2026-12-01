@@ -2,16 +2,22 @@ import { createHash } from "node:crypto";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
+function isFactoryHelper(node, factory, name, argc) {
+  if (!factory || node.type !== "CallExpression" || node.optional || node.arguments.length !== argc) return false;
+  const [exports] = node.arguments;
+  const { callee } = node;
+  return callee.type === "MemberExpression" && !callee.computed && !callee.optional
+    && callee.property.name === name && callee.object.type === "Identifier" && callee.object.name === factory.require
+    && exports.type === "Identifier" && exports.name === factory.exports;
+}
+
 // Rspack ESMExportInitFragment emits a call on the module factory's require
 // argument with the exports parameter and property getters. Match the bindings
 // and side-effect-free expressions after minification, rather than names alone.
 function isExportGetterCall(node, factory) {
-  if (!factory || node.type !== "CallExpression" || node.optional || node.arguments.length !== 2) return false;
-  const [exports, getters] = node.arguments;
-  const { callee } = node;
-  return callee.type === "MemberExpression" && !callee.computed && !callee.optional
-    && callee.property.name === "d" && callee.object.type === "Identifier" && callee.object.name === factory.require
-    && exports.type === "Identifier" && exports.name === factory.exports && getters.type === "ObjectExpression"
+  if (!isFactoryHelper(node, factory, "d", 2)) return false;
+  const getters = node.arguments[1];
+  return getters.type === "ObjectExpression"
     && getters.properties.length > 0 && getters.properties.every((entry) => {
       if (entry.type !== "Property" || entry.kind !== "init" || entry.computed || entry.method || entry.shorthand) return false;
       const getter = entry.value;
@@ -44,6 +50,7 @@ export function generatedRanges(code, mappings, tracerConstants, tree, externalR
     // An inner function introduces new bindings and cannot inherit the factory's parameters.
     if (["FunctionExpression", "FunctionDeclaration", "ArrowFunctionExpression"].includes(node.type)) factory = undefined;
     if (isExportGetterCall(node, factory)) locate("exportGetters");
+    if (isFactoryHelper(node, factory, "r", 1)) locate("moduleNamespaces");
     if (node.type === "AssignmentExpression" && node.operator === "=" && node.left.type === "MemberExpression"
       && !node.left.computed && node.left.object.type === "Identifier" && node.loc.start.line === node.loc.end.line) {
       const { name } = node.left.property;
@@ -63,7 +70,7 @@ export function generatedRanges(code, mappings, tracerConstants, tree, externalR
   visit(tree);
   const explicit = { ranges: 0, columns: 0 };
   const lineHead = { ranges: 0, columns: 0 };
-  const matched = { commonJs: [], traceConstants: [], exportGetters: [] };
+  const matched = { commonJs: [], traceConstants: [], exportGetters: [], moduleNamespaces: [] };
   const unresolved = [];
 
   function inspect(line, text, start, end, coverage) {

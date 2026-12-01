@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "license": "MIT",
+  "nextManifestSha256": "12e87f3f92b0cebab7fac137e83ca9517cceb552e8dfa464e0ba92b0a302f7b4",
+  "consumerSha256": "5b9d44ecdfc35d8b443828a26aaedf183db61f2e8449bf9371d68d677dab8432",
+  "files": {
+    "package.json": "f7cb8eb4bc4e255985d8a05905381c4a3cc39399ba4a2ad56bcae43fceca63c3",
+    "index.js": "f9dd22486d90952a5d22e37ac8c477a08d8397b3ae450af7c436f196bec31a67",
+    "error.js": "9ad7542998d15beac99a6f08c93100bf160a8933c2d5ec9b415bb7c4ceeb1469",
+    "LICENSE": "96dc0f00c655404c31059eb6ba928fafe27104907647e6b7759059c73cba8e36"
+  }
+}
