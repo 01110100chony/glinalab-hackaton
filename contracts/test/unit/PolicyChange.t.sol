@@ -242,6 +242,33 @@ contract PolicyChangeTest is MarketFixture {
         require(renewed.configHash == changed.configHash && renewed.activationEpoch == 4);
     }
 
+    function testSameConfigActivationInvalidatesAlternateReviewAndPriorConsent() public {
+        MarketLens lens = new MarketLens(market);
+        ReviewedPolicyRegistry target = ReviewedPolicyRegistry(address(policies));
+        (uint256 offerId, uint256 proposalId, bytes32 termsHash) = canonicalProposal();
+        approve(AMOUNT, GROSS);
+        (PolicyConfig memory config, PolicyRef memory base) = policies.activePolicyConfig();
+        uint256 candidateId = policies.proposePolicy(config, base);
+        uint256 firstReview = reviewCandidate(candidateId, base);
+        uint256 alternateReview = reviewCandidate(candidateId, base);
+        require(firstReview != alternateReview && target.review(alternateReview).base.activationEpoch == 1);
+
+        VM.prank(ACTIVATOR);
+        active = target.activatePolicy(candidateId, firstReview, base);
+        require(active.configHash == base.configHash && active.activationEpoch == 2);
+        VM.prank(ACTIVATOR);
+        VM.expectRevert(PolicyRegistry.PolicyChanged.selector);
+        target.activatePolicy(candidateId, alternateReview, active);
+        require(policies.activePolicy().activationEpoch == 2);
+
+        MarketLens.TradePreview memory result = lens.previewTrade(config, offerId, proposalId);
+        require(result.materialAllowed && result.requiresReconsent);
+        require(result.administrativeCode == MarketLens.AdministrativeCode.PolicyChanged);
+        VM.expectRevert(MarketBook.PolicyChanged.selector);
+        accept(offerId, proposalId, termsHash);
+        require(eur.balanceOf(SELLER) == 60_000_000 && usd.allowance(BUYER, address(market)) == GROSS);
+    }
+
     function testEligibilityChangeBetweenReviewAndActivationRemainsIndependent() public {
         ReviewedPolicyRegistry target = ReviewedPolicyRegistry(address(policies));
         MarketLens lens = new MarketLens(market);
