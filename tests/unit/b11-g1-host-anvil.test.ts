@@ -239,6 +239,34 @@ function standaloneOperator(environment: Record<string, string>, volumeRoot: str
   };
 }
 
+async function issuePackagedPair(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
+  const parent = mkdtempSync(join(process.env.LAPLACE_TEST_I20_OPERATOR_ROOT ?? tmpdir(), "lapllace-i20-profile-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  restrictOperatorDirectory(parent);
+  const path = join(parent, "pair");
+  const operator = standaloneOperator(environment, volumeRoot, upstream);
+  assert.equal(await operator(["--check", path]), "ready");
+  assert.equal(await operator(["--issue", path]), "issued");
+  assert.ok(existsSync(join(path, "READY")));
+  const token = (role: "seller" | "buyer") => {
+    const state = JSON.parse(readFileSync(join(path, role + ".json"), "utf8"));
+    const value: string = state.cookies[0]?.value;
+    assert.ok(typeof value === "string" && /^[\w-]{43}$/.test(value));
+    return value;
+  };
+  return { seller: token("seller"), buyer: token("buyer") };
+}
+
+function marketActions(clock: bigint, expectedPolicy: { configHash: Hex; activationEpoch: string }) {
+  return {
+    offer: { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(clock + 3600n), expectedPolicy } },
+    proposal: { action: "CREATE_PROPOSAL", args: { offerId: "1", bidRateMicros: "1078000",
+      requestedExpiresAt: String(clock + 1800n), expectedPolicy } },
+    approveEur: { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "30000000" } },
+    approveUsd: { action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "32340000" } },
+  };
+}
+
 async function proveAdmissionDriver(t: TestContext, base: string, market: {
   environment: Record<string, string>; dependencies: Parameters<typeof createMarketHost>[1];
   clock: bigint; policyRef: { configHash: Hex; activationEpoch: string };
@@ -538,7 +566,10 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     },
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
-  const convergence = process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
+  const mixedPolicy = process.env.LAPLACE_TEST_P11_MIXED === "1";
+  const marketProfile = process.env.LAPLACE_TEST_G2_PROFILE_NEXT === "1";
+  if (marketProfile) assert.ok(packagedApp && !mixedPolicy, "G2 profile requires the staged runtime and its own fixture run");
+  const convergence = mixedPolicy || marketProfile || process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
   const driverMode = process.env.LAPLACE_TEST_I20_DRIVER_NEXT === "1";
   const production = convergence || driverMode || process.env.LAPLACE_TEST_G1_NEXT === "1";
   const setupMarket = async () => {
@@ -604,17 +635,24 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       schemaVersion: "1", catalogPath: file("g2-catalog.json"), manifestPath: file("g2.json"),
       manifestSha256, volumeId: marker,
       limits: { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000",
-        maxCostWei: "2700000000000000", maxAmountAtoms: "32340000", maxActions: 6, windowMs: 300_000 },
+        maxCostWei: "2700000000000000", maxAmountAtoms: "32340000", maxActions: mixedPolicy ? 7 : 6, windowMs: 300_000 },
     }));
-    const profileEnv: Record<string, string> = driverMode ? (() => {
+    const profileEnv: Record<string, string> = driverMode || marketProfile ? (() => {
       const controlPath = file("i20-control");
       const profilePath = file("i20-profile.json");
       const feeLimits = { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000", maxCostWei: "2700000000000000" };
+      const { offer, proposal, approveEur, approveUsd } = marketActions(clock, policyRef);
+      const step = (role: "seller" | "buyer", target: Address, nonce: string, input: unknown) =>
+        ({ role, sender: actors[role], target, nonce, limits: feeLimits, input });
+      const steps = [step("seller", market, "0", offer)];
+      if (marketProfile) steps.push(
+        step("buyer", market, "0", proposal), step("seller", eur, "1", approveEur), step("buyer", usd, "1", approveUsd),
+        step("seller", market, "2", { action: "ACCEPT_PROPOSAL", args: { offerId: "1", proposalId: "1", expectedPolicy: policyRef,
+          expectedTermsHash: "mined-proposal" } }),
+      );
       const profile = JSON.stringify({ schemaVersion: "1", chainId: "11155111", instanceId, manifestHash: "0x" + manifestSha256,
         deadlineUtc: new Date(Date.now() + 600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), controlPath,
-        maxTotalCostWei: feeLimits.maxCostWei, steps: [{ role: "seller", sender: actors.seller, target: market, nonce: "0",
-          limits: feeLimits, input: { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(clock + 3600n),
-            expectedPolicy: policyRef } } }] });
+        maxTotalCostWei: String(BigInt(feeLimits.maxCostWei) * BigInt(steps.length)), steps });
       writeFileSync(controlPath, "open\n", { mode: 0o600 });
       writeFileSync(profilePath, profile, { mode: 0o600 });
       return { LAPLACE_G2_REHEARSAL_PATH: profilePath, LAPLACE_G2_REHEARSAL_SHA256: createHash("sha256").update(profile).digest("hex") };
@@ -626,7 +664,12 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     };
     const dependencies = { volumeRoot, transport };
     const operatorHost = createMarketHost(environment, dependencies);
-    const capabilities = driverMode ? undefined : await operatorHost.issue();
+    if (marketProfile) {
+      const status = await operatorHost.status();
+      assert.equal(status.status, "ready", `I20 bootstrap: ${"code" in status ? status.code : status.status}`);
+      assert.equal(await operatorHost.checkRehearsalAdmission(), environment.LAPLACE_G2_PUBLIC_ORIGIN);
+    }
+    const capabilities = driverMode || marketProfile ? undefined : await operatorHost.issue();
     const lensConfig = { schemaVersion: "1", chainId: "11155111", marketManifestHash: "0x" + manifestSha256, market, lens: await target(lens) };
     return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups,
       lensConfig, unrelatedLens: await target(unrelatedLens) };
@@ -666,6 +709,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const proxyPort = production ? await bind(proxy) : undefined;
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
   const upstream = "http://127.0.0.1:" + proxyPort;
+  const issued = marketProfile && market ? await issuePackagedPair(t, market.environment, volumeRoot, upstream) : undefined;
+  if (issued) t.diagnostic("I20 staged: private capabilities issued on the shared journal");
   const start = () => startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream);
   let server = production ? await start() : undefined;
   let base = server?.base ?? await listen(t, host);
@@ -706,9 +751,17 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   }
   async function waitForReceipt(fetchReceipt: () => Promise<Response>) {
     const end = Date.now() + 23_000;
-    let status: number;
+    let status: number | "transport unavailable" = "transport unavailable";
     do {
-      const response = await fetchReceipt();
+      const response = await fetchReceipt().catch((error: unknown) => {
+        if (!(error instanceof TypeError)) throw error;
+        return null;
+      });
+      if (!response) {
+        status = "transport unavailable";
+        await delay(250);
+        continue;
+      }
       status = response.status;
       assert.ok(status === 200 || status === 503, `Unexpected receipt status ${status}`);
       const result = await response.json();
@@ -733,7 +786,21 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   assert.equal((await call(base, "preflight", 200, denied, cookie)).body.materialResult.allowed, false);
   await call(base, "demo-actions", 422, denied, cookie, "denied");
   await call(base, "demo-actions", 403, tooMuch, cookie, "too-much");
-  const submitted = (await call(base, "demo-actions", 202, transfer, cookie, "one")).body;
+  let submitted;
+  if (mixedPolicy || marketProfile) {
+    const headers = { cookie, "Idempotency-Key": "one", "X-Lapllace-Action-Scope": "transfer" };
+    const missing = await fetch(base + "demo-actions", { headers });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get("cache-control"), "no-store");
+    assert.equal(submissions, 0);
+    const recover = await fetch(base + "demo-actions", { method: "POST", body: JSON.stringify(transfer), headers: {
+      ...headers, origin: "https://fixture.invalid", "Content-Type": "application/json", "X-Lapllace-Intent": "recover-action",
+    } });
+    assert.equal(recover.status, 202);
+    submitted = await recover.json();
+  } else {
+    submitted = (await call(base, "demo-actions", 202, transfer, cookie, "one")).body;
+  }
   assert.equal(submitted.code, "TX_STATUS_UNKNOWN");
   const txHash: Hash = submitted.details.txHash;
   assert.equal((await call(base, "demo-actions", 202, transfer, cookie, "one")).body.requestId, submitted.requestId);
@@ -796,8 +863,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   assert.equal(submissions, 1);
   assert.equal(await client.getTransactionCount({ address: sender }), 1);
   if (market) {
-    assert.ok(market.capabilities);
-    const { tokens } = market.capabilities;
+    const tokens = issued ?? market.capabilities?.tokens;
+    assert.ok(tokens);
     const marketCookie = (role: "seller" | "buyer") => "lapllace_market=" + tokens[role];
     const mixed = (role: "seller" | "buyer") => cookie + "; " + marketCookie(role);
     const read = (path: string, role: "seller" | "buyer", key: string, scope?: "transfer" | "market") =>
@@ -833,26 +900,30 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       await confirm(state.txHash, role);
     };
     const expectedPolicy = market.policyRef;
-    const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(market.clock + 3600n), expectedPolicy } };
-    const proposal = { action: "CREATE_PROPOSAL", args: { offerId: "1", bidRateMicros: "1078000",
-      requestedExpiresAt: String(market.clock + 1800n), expectedPolicy } };
+    const { offer, proposal, approveEur, approveUsd } = marketActions(market.clock, expectedPolicy);
     for (const route of ["preflight", "demo-actions"]) {
       const deniedRole = await post(route, "buyer", offer, "wrong-actor");
       const { code } = await deniedRole.json();
       assert.equal(deniedRole.status, 403, `${route}: ${code}`);
     }
     assert.equal(marketSubmissions, 0);
-    await act("seller", offer, "one");
+    const largeId = mixedPolicy ? "2" : "1";
+    const actionsBeforeAccept = marketProfile ? 4 : mixedPolicy ? 6 : 5;
+    if (marketProfile) assert.equal((await post("demo-actions", "seller", approveEur, "early-approve")).status, 403);
+    await act("seller", mixedPolicy ? { ...offer, args: { ...offer.args, baseAmountAtoms: "5000000" } } : offer, "one");
     await act("buyer", proposal, "proposal-1");
-    await act("buyer", proposal, "proposal-2");
-    await act("seller", { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "30000000" } }, "approve-eur");
-    await act("buyer", { action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "32340000" } }, "approve-usd");
+    if (mixedPolicy) await act("seller", offer, "offer-2");
+    if (!marketProfile) await act("buyer", { ...proposal, args: { ...proposal.args, offerId: largeId } }, "proposal-2");
+    await act("seller", approveEur, "approve-eur");
+    await act("buyer", approveUsd, "approve-usd");
     const book = await fetch(base + "offers", { headers: { cookie: mixed("seller") } });
     assert.equal(book.status, 200);
     const { offers, proposals } = await book.json();
-    assert.equal(offers.length, 1);
-    assert.equal(proposals.length, 2);
-    const cases = proposals.map(({ id, offerId }: { id: string; offerId: string }) => ({ proposalId: id, offerId }));
+    assert.equal(offers.length, mixedPolicy ? 2 : 1);
+    assert.equal(proposals.length, marketProfile ? 1 : 2);
+    if (marketProfile) t.diagnostic("I20 staged: profile order and four receipts verified before acceptance");
+    const cases = proposals.map(({ id, offerId }: { id: string; offerId: string }) => ({ proposalId: id, offerId }))
+      .sort((a: { proposalId: string }, b: { proposalId: string }) => Number(a.proposalId) - Number(b.proposalId));
     const mode = { ...env, ...market.environment, LAPLACE_G1_MODE: "offline", LAPLACE_G2_SIGNERS_PATH: "" };
     const lensEnv = (name: string, config: typeof market.lensConfig, fileSuffix = "") => {
       const path = file(name + ".json");
@@ -860,12 +931,14 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       writeFileSync(path, bytes + fileSuffix);
       return { ...mode, LAPLACE_G3_LENS_CONFIG_PATH: path, LAPLACE_G3_LENS_CONFIG_SHA256: createHash("sha256").update(bytes).digest("hex") };
     };
+    const policyInput = (capBps: string) => ({
+      candidateConfig: { formatVersion: "1", pairsMask: "1632", eur: { capBps, lockDurationSeconds: "0" },
+        usd: { capBps: "2500", lockDurationSeconds: "0" } },
+      cases,
+    });
     const policyRequest = (prefix: string, capBps: string, sessionCookie = marketCookie("seller")) =>
-      fetch(prefix + "policy-impact", { method: "POST", headers: { cookie: sessionCookie, "Content-Type": "application/json" }, body: JSON.stringify({
-        candidateConfig: { formatVersion: "1", pairsMask: "1632", eur: { capBps, lockDurationSeconds: "0" },
-          usd: { capBps: "2500", lockDurationSeconds: "0" } },
-        cases,
-      }) });
+      fetch(prefix + "policy-impact", { method: "POST", headers: { cookie: sessionCookie, "Content-Type": "application/json" },
+        body: JSON.stringify(policyInput(capBps)) });
     const journal = readFileSync(databasePath);
     for (const [name, config] of [
       ["missing Lens", { ...mode, LAPLACE_G3_LENS_CONFIG_PATH: "", LAPLACE_G3_LENS_CONFIG_SHA256: "" }],
@@ -893,8 +966,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       assert.equal(result.headers.get("set-cookie"), null);
       const report = await result.json();
       assert.equal(report.origin, "eth_call");
-      assert.equal(report.cases.length, 2);
-      assert.deepEqual(report.reconsentOfferIds, ["1"]);
+      assert.equal(report.cases.length, cases.length);
+      assert.deepEqual(report.reconsentOfferIds, mixedPolicy ? ["1", "2"] : ["1"]);
       assert.ok(report.cases.every((item: { candidate: { administrative: { code: string } } }) =>
         item.candidate.administrative.code === administrative));
       const block = await client.getBlock({ blockNumber: BigInt(report.snapshot.blockNumber) });
@@ -902,29 +975,48 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       const reads = lensReads.slice(start);
       assert.ok(reads.length >= 2);
       assert.ok(reads.every(({ blockHash, requireCanonical }) => blockHash === block.hash && requireCanonical));
-      return report.affectedOfferIds;
+      return report;
     };
-    assert.deepEqual(await policyImpact("2400"), []);
-    assert.deepEqual(await policyImpact("1750"), ["1"]);
+    assert.deepEqual((await policyImpact("2400")).affectedOfferIds, []);
+    assert.deepEqual((await policyImpact("1750")).affectedOfferIds, [largeId]);
+    if (mixedPolicy) {
+      const report = await policyImpact("1000");
+      assert.deepEqual(report.affectedOfferIds, ["2"]);
+      const [small, large] = report.cases;
+      assert.equal(small.offerId, "1");
+      assert.equal(small.steps[0].amountAtoms, "5000000");
+      assert.equal(small.active.material.allowed, true);
+      assert.equal(small.candidate.material.allowed, true);
+      assert.equal(small.candidate.administrative.requiresReconsent, true);
+      assert.equal(large.offerId, "2");
+      assert.equal(large.steps[0].amountAtoms, "30000000");
+      assert.equal(large.active.material.allowed, true);
+      assert.equal(large.candidate.material.allowed, false);
+      assert.equal(large.candidate.material.failedStep, 0);
+      assert.equal(large.candidate.material.failureMask, "64");
+      assert.equal(large.candidate.material.maxIncomingAtoms, "10000000");
+      const evidence = process.env.LAPLACE_TEST_P11_EVIDENCE_PATH;
+      if (evidence) writeFileSync(evidence, JSON.stringify({ source: "anvil-loopback", request: policyInput("1000"), response: report }, null, 2) + "\n", { flag: "wx" });
+    }
     const unavailableAction = await fetch(reader + "demo-actions", {
       method: "POST", body: JSON.stringify(offer), headers: { cookie: marketCookie("seller"), "Idempotency-Key": "reader-action",
         origin: "https://fixture.invalid", "Content-Type": "application/json" },
     });
     assert.equal(unavailableAction.status, 503);
-    assert.deepEqual(await policyImpact("2400"), []);
-    assert.equal(marketSubmissions, 5);
+    assert.deepEqual((await policyImpact("2400")).affectedOfferIds, []);
+    assert.equal(marketSubmissions, actionsBeforeAccept);
     assert.deepEqual(readFileSync(databasePath), journal);
     const chainSnapshot = await rpc({ method: "evm_snapshot", params: [] });
     const changedEligibility = await wallet.writeContract({ address: market.marketRegistry, abi: eligibilityRegistryAbi, chain: null,
       functionName: "configureGroup", args: [market.groups.buyer, true, 2, 4_000_000_001n] });
     assert.equal((await mined(changedEligibility)).status, "success");
-    assert.deepEqual(await policyImpact("2500", "ELIGIBILITY_CHANGED"), []);
+    assert.deepEqual((await policyImpact("2500", "ELIGIBILITY_CHANGED")).affectedOfferIds, []);
     assert.equal(await rpc({ method: "evm_revert", params: [chainSnapshot] }), true);
-    assert.equal(marketSubmissions, 5);
+    assert.equal(marketSubmissions, actionsBeforeAccept);
     assert.deepEqual(readFileSync(databasePath), journal);
     await readerServer.stop();
-    const accepted = { action: "ACCEPT_PROPOSAL", args: { offerId: "1", proposalId: "1", expectedPolicy,
-      expectedTermsHash: proposals.find((item: { id: string }) => item.id === "1").data.terms.termsHash } };
+    const accepted = { action: "ACCEPT_PROPOSAL", args: { offerId: largeId, proposalId: largeId, expectedPolicy,
+      expectedTermsHash: proposals.find((item: { id: string }) => item.id === largeId).data.terms.termsHash } };
     dropMarketAcknowledgment = true;
     const unobserved = await post("demo-actions", "seller", accepted, "accept");
     assert.equal(unobserved.status, 202);
@@ -944,7 +1036,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal((await read("transactions/" + attempt.txHash, "seller", "accept", "transfer")).status, 404);
     const replay = await post("demo-actions", "seller", accepted, "accept", true);
     assert.equal((await replay.json()).details.txHash, attempt.txHash);
-    assert.equal(marketSubmissions, 6);
+    assert.equal(marketSubmissions, actionsBeforeAccept + 1);
     await confirm(attempt.txHash, "seller", Boolean(packagedApp));
     assert.equal((await (await read("demo-actions", "seller", "accept", "market")).json()).status, "MINED_SUCCESS");
     const marketBalance = (address: Address, owner: Address) =>
@@ -954,7 +1046,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       marketBalance(market.usd, market.actors.seller), marketBalance(market.usd, market.actors.buyer),
       marketBalance(market.usd, market.treasury),
     ]), [30_000_000n, 40_000_000n, 36_693_200n, 67_660_000n, 15_646_800n]);
-    assert.equal(marketSubmissions, 6);
+    assert.equal(marketSubmissions, actionsBeforeAccept + 1);
     assert.equal(submissions, 1);
     t.diagnostic(JSON.stringify({ observation: "converged Next/Anvil loopback", g1Submissions: submissions,
       g2Submissions: marketSubmissions, policyProposals: cases.length, sharedJournal: true }));

@@ -22,3 +22,5 @@ O arquivo de ensaio usa `schemaVersion: "1"`, `chainId: "11155111"`, `instanceId
 ## Verificação local do pacote
 
 Use `LAPLACE_TEST_STANDALONE_ROOT` para indicar a raiz do artefato já preparado e `LAPLACE_G1_ANVIL_ARTIFACT_ROOT` para indicar os artefatos Foundry. Execute `node --test tests/unit/b11-g1-host-anvil.test.ts` com `LAPLACE_TEST_CONVERGENCE_NEXT=1` para o fluxo G1/G2/G3. Em outro processo, use `LAPLACE_TEST_I20_DRIVER_NEXT=1` para verificar o launcher empacotado com dois contextos Chromium. Cada teste cria seu SQLite e executa Anvil em loopback.
+
+O [checkpoint de contrato para A4](http-ui-checkpoint.md) registra o cenário misto de P11 e o perfil necessário ao navegador.
