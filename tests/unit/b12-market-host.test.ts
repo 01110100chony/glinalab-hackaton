@@ -155,7 +155,7 @@ function headers(token: string, key = "market-pending", requestOrigin = origin, 
 }
 
 test("P11 never provisions a signer, initializes a journal or consumes a Market session", async (t) => {
-  const { host, files, environment, transport, directory, switches } = scenario(t);
+  const { host, files, environment, transport, directory, switches, config } = scenario(t);
   let signerCalls = 0;
   const request = (token: string) => new Request(origin + "/api/policy-impact", {
     method: "POST", headers: headers(token),
@@ -172,9 +172,13 @@ test("P11 never provisions a signer, initializes a journal or consumes a Market 
   const missing = createMarketHost(environment, { transport, volumeRoot: directory, provider });
   assert.equal((await missing.http.policyImpact(request("a".repeat(43)))).status, 503);
   assert.equal(switches.calls, 0);
-  const reader = createMarketHost(environment, {
-    transport, volumeRoot: directory, provider, lens: { address: addr(90), codeHash: digest(90) },
-  });
+  const lensPath = join(directory, "lens.json");
+  const lensConfig = JSON.stringify({ schemaVersion: "1", chainId: "11155111", marketManifestHash: "0x" + config.manifestSha256,
+    market: addresses.Market, lens: { address: addr(90), codeHash: digest(90) } });
+  writeFileSync(lensPath, lensConfig);
+  const reader = createMarketHost({ ...environment, LAPLACE_G3_LENS_CONFIG_PATH: lensPath,
+    LAPLACE_G3_LENS_CONFIG_SHA256: createHash("sha256").update(lensConfig).digest("hex"),
+  }, { transport, volumeRoot: directory, provider });
   assert.equal((await reader.http.policyImpact(request("a".repeat(43)))).status, 503);
   assert.equal(readFileSync(files.database).length, 0);
   const lease = await host().issue();

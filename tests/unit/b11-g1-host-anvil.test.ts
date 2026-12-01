@@ -144,8 +144,7 @@ async function restartReconciliation(environment: Record<string, string>, volume
   });
 }
 
-async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string,
-  lens?: { address: Address; codeHash: Hex }) {
+async function startProductionNext(t: TestContext, environment: Record<string, string>, volumeRoot: string, upstream: string) {
   const portProbe = createServer();
   const port = await bind(portProbe);
   await close(portProbe);
@@ -158,7 +157,7 @@ async function startProductionNext(t: TestContext, environment: Record<string, s
       transport: http(${JSON.stringify(upstream)}, { retryCount: 0, timeout: 5000 })
     };
     globalThis.lapllaceG1Host = createG1Host(process.env, dependencies);
-    globalThis.lapllaceG2Host = createMarketHost(process.env, { ...dependencies, lens: ${JSON.stringify(lens)} });
+    globalThis.lapllaceG2Host = createMarketHost(process.env, dependencies);
   `).toString("base64");
   const child = spawn(process.execPath, ["--import", "data:text/javascript;base64," + preload,
     "../../node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
@@ -431,6 +430,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       { version: 1n, cycleStartsAt: clock, cycleDurationSeconds: 86_400n, spreadBps: 100, earlyPenaltyBps: 100 },
     ]);
     const lens = await deploy("MarketLens", marketLensAbi, [market]);
+    const unrelatedLens = await deploy("MarketLens", marketLensAbi, [eur]);
     const anchor = await client.getBlock();
     await rpc({ method: "evm_mine", params: [] });
     const target = async (address: Address) => {
@@ -453,9 +453,10 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     writeFileSync(file("g2-signers.json"), JSON.stringify({ schemaVersion: "1", signers: {
       [refs.seller]: keys[0], [refs.buyer]: keys[1],
     } }), { mode: 0o600 });
+    const manifestSha256 = createHash("sha256").update(manifest).digest("hex");
     writeFileSync(file("g2-config.json"), JSON.stringify({
       schemaVersion: "1", catalogPath: file("g2-catalog.json"), manifestPath: file("g2.json"),
-      manifestSha256: createHash("sha256").update(manifest).digest("hex"), volumeId: marker,
+      manifestSha256, volumeId: marker,
       limits: { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000",
         maxCostWei: "2700000000000000", maxAmountAtoms: "32340000", maxActions: 6, windowMs: 300_000 },
     }));
@@ -464,15 +465,18 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       LAPLACE_G2_PUBLIC_ORIGIN: "https://fixture.invalid", LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 14).toString("base64url"),
       LAPLACE_SQLITE_PATH: databasePath,
     };
-    const dependencies = { volumeRoot, transport, lens: await target(lens) };
+    const dependencies = { volumeRoot, transport };
     const operatorHost = createMarketHost(environment, dependencies);
     const capabilities = await operatorHost.issue();
     assert.ok(capabilities);
-    return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups };
+    const lensConfig = { schemaVersion: "1", chainId: "11155111", marketManifestHash: "0x" + manifestSha256, market, lens: await target(lens) };
+    return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups,
+      lensConfig, unrelatedLens: await target(unrelatedLens) };
   };
   const market = convergence ? await setupMarket() : undefined;
   let marketSubmissions = 0;
   let dropMarketAcknowledgment = false;
+  const lensReads: { blockHash: Hash; requireCanonical: boolean }[] = [];
   const proxy = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -482,6 +486,10 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       const reply = await upstream.text();
       const { method, id, params } = JSON.parse(body);
       response.setHeader("Content-Type", "application/json");
+      if (market && (method === "eth_getCode" || method === "eth_call")) {
+        const target = method === "eth_getCode" ? params[0] : params[0].to;
+        if (target.toLowerCase() === market.lensConfig.lens.address.toLowerCase()) lensReads.push(params[1]);
+      }
       if (method === "eth_sendRawTransaction" && typeof JSON.parse(reply).result === "string") {
         const marketSend = market && [market.market, market.eur, market.usd]
           .some((address) => address.toLowerCase() === parseTransaction(params[0]).to?.toLowerCase());
@@ -499,8 +507,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   });
   const proxyPort = production ? await bind(proxy) : undefined;
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
-  const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, "http://127.0.0.1:" + proxyPort,
-    market?.dependencies.lens) : await listen(t, host);
+  const upstream = "http://127.0.0.1:" + proxyPort;
+  const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream) : await listen(t, host);
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
@@ -638,26 +646,64 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal(offers.length, 1);
     assert.equal(proposals.length, 2);
     const cases = proposals.map(({ id, offerId }: { id: string; offerId: string }) => ({ proposalId: id, offerId }));
-    const policyImpact = async (capBps: string, administrative = "POLICY_CHANGED") => {
-      const result = await post("policy-impact", "seller", {
+    const mode = { ...env, ...market.environment, LAPLACE_G2_SIGNERS_PATH: "" };
+    const lensEnv = (name: string, config: typeof market.lensConfig, fileSuffix = "") => {
+      const path = file(name + ".json");
+      const bytes = JSON.stringify(config);
+      writeFileSync(path, bytes + fileSuffix);
+      return { ...mode, LAPLACE_G3_LENS_CONFIG_PATH: path, LAPLACE_G3_LENS_CONFIG_SHA256: createHash("sha256").update(bytes).digest("hex") };
+    };
+    const policyRequest = (prefix: string, capBps: string, sessionCookie = marketCookie("seller")) =>
+      fetch(prefix + "policy-impact", { method: "POST", headers: { cookie: sessionCookie, "Content-Type": "application/json" }, body: JSON.stringify({
         candidateConfig: { formatVersion: "1", pairsMask: "1632", eur: { capBps, lockDurationSeconds: "0" },
           usd: { capBps: "2500", lockDurationSeconds: "0" } },
         cases,
-      }, "report");
+      }) });
+    const journal = readFileSync(databasePath);
+    for (const [name, config] of [
+      ["missing Lens", { ...mode, LAPLACE_G3_LENS_CONFIG_PATH: "", LAPLACE_G3_LENS_CONFIG_SHA256: "" }],
+      ["tampered Lens file", lensEnv("tampered", market.lensConfig, "\n")],
+      ["wrong Market manifest", lensEnv("wrong-market-digest", { ...market.lensConfig, marketManifestHash: group("other manifest") })],
+      ["wrong Lens runtime hash", lensEnv("wrong-code", { ...market.lensConfig,
+        lens: { ...market.lensConfig.lens, codeHash: group("invalid Lens runtime") } })],
+      ["Lens points to another contract", lensEnv("unrelated-lens", { ...market.lensConfig, lens: market.unrelatedLens })],
+    ] as const) {
+      await t.test(name, async (scenario) => {
+        const prefix = await startProductionNext(scenario, config, volumeRoot, upstream);
+        const denied = await policyRequest(prefix, "2400");
+        assert.equal(denied.status, 503);
+        assert.equal(denied.headers.get("cache-control"), "no-store");
+        assert.equal(denied.headers.get("set-cookie"), null);
+      });
+    }
+    const reader = await startProductionNext(t, lensEnv("lens", market.lensConfig), volumeRoot, upstream);
+    assert.equal((await policyRequest(reader, "2400", cookie)).status, 401);
+    const policyImpact = async (capBps: string, administrative = "POLICY_CHANGED") => {
+      const start = lensReads.length;
+      const result = await policyRequest(reader, capBps);
       assert.equal(result.status, 200);
       assert.equal(result.headers.get("set-cookie"), null);
       const report = await result.json();
+      assert.equal(report.origin, "eth_call");
       assert.equal(report.cases.length, 2);
       assert.deepEqual(report.reconsentOfferIds, ["1"]);
       assert.ok(report.cases.every((item: { candidate: { administrative: { code: string } } }) =>
         item.candidate.administrative.code === administrative));
       const block = await client.getBlock({ blockNumber: BigInt(report.snapshot.blockNumber) });
       assert.equal(report.snapshot.blockHash, block.hash);
+      const reads = lensReads.slice(start);
+      assert.ok(reads.length >= 2);
+      assert.ok(reads.every(({ blockHash, requireCanonical }) => blockHash === block.hash && requireCanonical));
       return report.affectedOfferIds;
     };
-    const journal = readFileSync(databasePath);
     assert.deepEqual(await policyImpact("2400"), []);
     assert.deepEqual(await policyImpact("1750"), ["1"]);
+    const unavailableAction = await fetch(reader + "demo-actions", {
+      method: "POST", body: JSON.stringify(offer), headers: { cookie: marketCookie("seller"), "Idempotency-Key": "reader-action",
+        origin: "https://fixture.invalid", "Content-Type": "application/json" },
+    });
+    assert.equal(unavailableAction.status, 503);
+    assert.deepEqual(await policyImpact("2400"), []);
     assert.equal(marketSubmissions, 5);
     assert.deepEqual(readFileSync(databasePath), journal);
     const chainSnapshot = await rpc({ method: "evm_snapshot", params: [] });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Hex } from "viem";
 import type { SepoliaMarketBinding } from "../../../chain/src/market-local.ts";
+import { readOperatorFile } from "../session/operator-file.ts";
 import { normalizeScenarioAddress } from "../session/real-pool.ts";
 import { parseG1Json } from "../session/verify-g1-manifest.ts";
 
@@ -20,6 +21,21 @@ function hash(value: unknown): Hex {
 function target(value: unknown) {
   const input = exactRecord(value, ["address", "codeHash"]);
   return { address: normalizeScenarioAddress(input.address), codeHash: hash(input.codeHash) };
+}
+
+export function readMarketLensBinding(path: string, expectedSha256: string, binding: SepoliaMarketBinding) {
+  const bytes = readOperatorFile(path, 2048);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== expectedSha256.toLowerCase()) throw new Error("Lens configuration digest mismatch");
+  const input = exactRecord(parseG1Json(bytes), ["schemaVersion", "chainId", "marketManifestHash", "market", "lens"]);
+  if (input.schemaVersion !== "1" || input.chainId !== binding.chainId ||
+      hash(input.marketManifestHash) !== binding.manifestHash || normalizeScenarioAddress(input.market) !== binding.market.address) {
+    throw new Error("Lens configuration does not match Market");
+  }
+  const lens = target(input.lens);
+  if ([binding.market, binding.policyRegistry, binding.eligibilityRegistry, ...Object.values(binding.tokens)]
+    .some(({ address }) => lens.address === address)) throw new Error("Lens overlaps a Market target");
+  return lens;
 }
 
 export function marketPositiveInteger(value: unknown, max = (1n << 256n) - 1n) {
