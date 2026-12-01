@@ -11,13 +11,13 @@ import { createG1Scheduler } from "../session/g1-scheduler.ts";
 import { createLocalG1SignerProvider } from "../session/g1-signer-provider.ts";
 import { readRehearsal } from "../session/rehearsal.ts";
 import { createMarketHttp } from "./market-http.ts";
-import { exactRecord, marketPositiveInteger, parseMarketManifest } from "./market-manifest.ts";
+import { exactRecord, marketPositiveInteger, parseMarketManifest, readMarketLensBinding } from "./market-manifest.ts";
 import { createLocalMarketRuntime } from "./market-runtime.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market host is server-only");
 
 type Environment = Readonly<Record<string, string | undefined>>;
-type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvider; volumeRoot?: string; lens?: LensTarget }>;
+type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvider; volumeRoot?: string }>;
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
 type Configured = {
   status: "ready";
@@ -25,6 +25,7 @@ type Configured = {
   http: ReturnType<typeof createMarketHttp>;
   provisionExecution: () => Promise<boolean>;
   rehearsal: boolean;
+  hasLens: boolean;
 };
 type Unavailable = { status: "blocked" | "offline"; code?: string };
 type State = Configured | Unavailable;
@@ -34,7 +35,8 @@ const roles = ["seller", "buyer"] as const;
 const keyRef = /^key:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
-  const lens = deps.lens && Object.freeze({ ...deps.lens });
+  const lensPath = env.LAPLACE_G3_LENS_CONFIG_PATH;
+  const lensDigest = env.LAPLACE_G3_LENS_CONFIG_SHA256;
   let setup: Promise<State> | undefined;
   let startup: Promise<State> | undefined;
   let receiptRuntime: Pick<Runtime, "reconcile"> | undefined;
@@ -98,6 +100,14 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       return blocked("CHAIN_BINDING_UNAVAILABLE");
     }
 
+    let lens: LensTarget | undefined;
+    if (lensPath && lensDigest) {
+      try {
+        lens = readMarketLensBinding(lensPath, lensDigest, binding);
+      } catch {
+        // G3 is optional. A broken binding leaves P11 unavailable while G2 can start normally.
+      }
+    }
     let execution: { signers: Awaited<ReturnType<typeof resolveSigners>>; provider: G1SignerProvider } | undefined;
     const runtime = createLocalMarketRuntime({
       binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
@@ -130,7 +140,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       }
     }
     return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
-      provisionExecution, rehearsal: Boolean(rehearsal) };
+      provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens) };
   }
 
   const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
@@ -183,8 +193,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     http: {
       async policyImpact(request: Request) {
         // The verified read path never starts the execution bootstrap or scheduler.
-        const host = lens ? await configured() : null;
-        return (host?.status === "ready" ? host.http : unavailable).policyImpact(request);
+        const host = lensPath && lensDigest ? await configured() : null;
+        return (host?.status === "ready" && host.hasLens ? host.http : unavailable).policyImpact(request);
       },
       getOffers: async (request: Request) => (await httpForRequest()).getOffers(request),
       preflight: async (request: Request) => (await httpForRequest()).preflight(request),
