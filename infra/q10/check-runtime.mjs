@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { consumerPath, embeddedDirectory, markerDirectory, markerFindings } from "./client-only-release.mjs";
+import clientOnly from "./client-only-release.json" with { type: "json" };
 import reviewed from "./reviewed-components.json" with { type: "json" };
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -184,9 +186,6 @@ export async function auditRuntime(directory, references = repo) {
       block("excluded-component", path);
     }
     if (!info.declaredLicense || !notices.length) pending.push(path);
-    if (info.name === "client-only" || /(?:^|\/)client-only\/package\.json$/u.test(path)) {
-      block("client-only-awaiting-review", path);
-    }
     if (source) {
       for (const entry of await readdir(join(referenceRoot, dir), { withFileTypes: true })) {
         if (entry.isFile() && noticeName.test(entry.name) && !notices.includes(entry.name)) {
@@ -198,7 +197,10 @@ export async function auditRuntime(directory, references = repo) {
       const consumer = join(root, dir, "dist/index/index.js");
       try {
         const marker = await realpath(createRequire(consumer).resolve("client-only"));
-        if (!inside(root, marker) || files.get(portable(relative(root, marker)))?.size !== 0) {
+        const markerPath = portable(relative(root, marker));
+        const entry = files.get(markerPath);
+        const pinnedClient = markerPath === `${markerDirectory}/index.js` && clientOnly?.files?.["index.js"] === entry?.sha256;
+        if (!inside(root, marker) || !entry || (entry.size !== 0 && !pinnedClient)) {
           block("client-only-marker-invalid", path);
         }
       } catch {
@@ -273,6 +275,28 @@ export async function auditRuntime(directory, references = repo) {
     return new Map(entries.filter(([name]) => name.startsWith(prefix))
       .map(([name]) => [name.slice(prefix.length), files.get(name)?.sha256]));
   };
+  const markerManifest = markerDirectory + packageManifest;
+  const marker = packages.get(markerManifest);
+  const embeddedHashes = componentHashes(embeddedDirectory);
+  const markerNotice = clientOnly && `${stagedNotices}/client-boundary@${clientOnly.version}/LICENSE`;
+  const approvedMarker = clientOnly && marker && indexedPackages.has(markerManifest) && !unconfirmed.has(markerManifest)
+    && verifiedNotices.has(markerNotice) && verifiedNotices.get(markerNotice) === clientOnly.files?.LICENSE
+    && !invalidNotices.has(markerDirectory + "/LICENSE") && !invalidNotices.has(embeddedDirectory + "/LICENSE");
+  let markerReviewed = false;
+  if (approvedMarker) {
+    const issues = await markerFindings(root, clientOnly, {
+      marker: componentHashes(markerDirectory), embedded: embeddedHashes,
+      consumerSha256: files.get(consumerPath)?.sha256, nextManifestSha256, identity: marker,
+    });
+    for (const issue of issues) block("client-only-" + issue, markerManifest);
+    if (!issues.length) {
+      markerReviewed = true;
+      if (embeddedHashes.size) unknown.delete(embeddedDirectory);
+      reviewedAttributions.push({ path: markerManifest, name: marker.name, version: marker.version,
+        license: marker.declaredLicense, vendored: [], notices: [markerNotice, markerDirectory + "/LICENSE",
+          ...(embeddedHashes.size ? [embeddedDirectory + "/LICENSE"] : [])] });
+    }
+  }
   for (const [directory, record] of Object.entries(reviewed.bundles)) {
     const hashes = componentHashes(directory);
     if (!hashes.size) continue;
@@ -293,6 +317,9 @@ export async function auditRuntime(directory, references = repo) {
 
   for (const [path, info] of packages) {
     const directory = dirname(path);
+    const knownMarkerPath = path === markerManifest || path === embeddedDirectory + packageManifest;
+    if ((info.name === "client-only" || info.name === "@lapllace/client-boundary" || /(?:^|\/)client-only\/package\.json$/u.test(path)) &&
+        !(markerReviewed && knownMarkerPath)) block("client-only-awaiting-review", path);
     const record = reviewed.packages[directory];
     if (record) {
       const prefix = directory + "/";

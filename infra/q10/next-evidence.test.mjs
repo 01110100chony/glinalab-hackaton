@@ -51,4 +51,9 @@ test("checks the factory bindings and matches only complete getter calls within 
   assert.equal(observe([[[0], [8, 0, 0, 0]]]).matched.exportGetters.length, 0);
   call.arguments[0] = id("foreign");
   assert.deepEqual(observe([[[0]]]).matched.exportGetters, []);
+  call.callee = property("r", "r");
+  call.arguments = [id("e")];
+  assert.equal(observe([[[0]]]).matched.moduleNamespaces.length, 1);
+  call.callee.object = id("otherRequire");
+  assert.deepEqual(observe([[[0]]]).matched.moduleNamespaces, []);
 });
