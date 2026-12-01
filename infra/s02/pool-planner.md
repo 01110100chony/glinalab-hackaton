@@ -40,17 +40,17 @@ Operações de bootstrap têm nonces completos do deployer. A janela de economia
 
 ### Referência para 3, 5 e 10 instâncias novas
 
-A projeção usa 100.000.016 wei/gas para deploy e transferências de funding e 1 gwei/gas como teto ilustrativo de uso. O `sender` precisa de **296.976 gas** para duas transferências. Com Market, precisa de **3.524.783 gas** para essas transferências, aprovação USDf e proposta. O vendedor precisa de **3.188.603 gas** para oferta, aprovação EURf e aceite. Multiplique pelo teto de uso para obter o funding mínimo por ator. O dispêndio de preparação soma taxas de deploy, taxas das transferências de funding e valores creditados. O gas de uso consome esses créditos.
+A projeção usa 100.000.016 wei/gas para deploy e transferências de funding e 1 gwei/gas como teto ilustrativo de uso. O `sender` precisa de **299.610 gas** para duas transferências permitidas. Com Market, precisa de **3.527.417 gas** para essas transferências, aprovação USDf e proposta. O vendedor precisa de **3.188.603 gas** para oferta, aprovação EURf e aceite. Multiplique pelo teto de uso para obter o funding mínimo por ator. O dispêndio de preparação soma taxas de deploy, taxas das transferências de funding e valores creditados. O gas de uso consome esses créditos. O piloto já provisionado tem teto próprio para o ensaio positivo e o negativo.
 
 O cenário de referência reserva uma instância por perfil de QA, ensaio e banca. As restantes ficam no catálogo público habitual. O inventário operacional declara sua distribuição. Para dar dois acessos independentes à banca, reserve duas instâncias de banca.
 
 | Instâncias totais | Público habitual | Gas deploy G1 | Gas deploy Market adicional | Teto transferência com funding | Teto com Market e funding |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3 | 0 | 143.325.705 | 102.909.741 | 0,015301272505654752 SepETH | 0,044919249964654080 SepETH |
-| 5 | 2 | 238.876.175 | 171.516.235 | 0,025502120842757920 SepETH | 0,074865416607756800 SepETH |
-| 10 | 7 | 477.752.350 | 343.032.470 | 0,051004241685515840 SepETH | 0,149730833215513600 SepETH |
+| 3 | 0 | 144.024.648 | 102.910.599 | 0,015379068816837840 SepETH | 0,044997132075850896 SepETH |
+| 5 | 2 | 240.041.080 | 171.517.665 | 0,025631781361396400 SepETH | 0,074995220126418160 SepETH |
+| 10 | 7 | 480.082.160 | 343.035.330 | 0,051263562722792800 SepETH | 0,149990440252836320 SepETH |
 
-O seed usa os tetos do piloto G1, incluindo limites Anvil dos dois tokens. O Market usa 34.303.247 gas de teto condicional sobre a estimativa sintética isolada de 27.442.597. Cada transferência de funding tem referência de 259.239 gas. Reestime cada operação antes da autorização e mantenha o teto de fee de uso do runtime dentro de `usageMaxFeePerGas`. Provisionamento dos deployers, probe já existente, saídas adicionais e execuções extras ficam fora da projeção. [Evidência G1](../../docs/evidence/s02-g1.md) · [Evidência C21](../../docs/evidence/s02-gas.md) · [Ensaio do G1 no Anvil](g1-seed-plan.md)
+O seed usa os tetos atualizados do piloto na Sepolia. O Market usa 34.303.533 gas de teto condicional a partir da estimativa isolada de 27.442.826. Cada transferência de funding tem referência de 259.239 gas. Reestime cada operação antes da autorização e mantenha o teto de fee de uso do runtime dentro de `usageMaxFeePerGas`. Provisionamento dos deployers, probe já existente, saídas adicionais e execuções extras ficam fora da projeção. [Evidência G1/C21](../../docs/evidence/s02-g1.md) · [Ensaio do G1 no Anvil](g1-seed-plan.md)
 
 ## Reconciliação e catálogo verificado
 

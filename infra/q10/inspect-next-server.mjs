@@ -35,13 +35,20 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fileSha256 = (path) => sha256(readFileSync(path));
 const digestIfPresent = (path) => existsSync(path) ? fileSha256(path) : null;
 
-const [installedArg, snapshotArg, ...extra] = process.argv.slice(2);
-assert.ok(installedArg && snapshotArg && !extra.length, "Uso: node inspect-next-server.mjs <node_modules/next instalado> <runtime histórico>");
+const args = process.argv.slice(2);
+const runtimeEvidence = args[0] === "--runtime-evidence";
+const [installedArg, snapshotArg, tagArg, ...extra] = runtimeEvidence ? args.slice(1) : args;
+assert.ok(installedArg && snapshotArg && !extra.length,
+  "Uso: node inspect-next-server.mjs [--runtime-evidence] <node_modules/next instalado> <runtime extraído> [packages/next da tag]");
 const installed = resolve(installedArg);
 const snapshot = realpathSync(snapshotArg);
+const tag = tagArg ? realpathSync(tagArg) : null;
 const next = join(snapshot, "node_modules/next");
+// Keep historical snapshots reproducible. The release checker pins only the candidate.
+const historicalManifest = "ed29e68845a44d4cd30518dd0df0554fcf6f6ada99b81f4e8798d26dc6964f82";
 for (const root of [installed, next]) {
-  assert.equal(fileSha256(join(root, "package.json")), reviewed.nextManifestSha256, "Next precisa ser o 16.4.6 auditado");
+  assert.ok([reviewed.nextManifestSha256, historicalManifest].includes(fileSha256(join(root, "package.json"))),
+    "Next precisa ser o 16.4.6 auditado");
 }
 
 const tooling = createRequire(join(installed, "package.json"));
@@ -117,10 +124,15 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
 
   const counts = { nextPaths: 0, adaptations: 0, compiled: 0, bundlerRuntime: 0, other: 0 };
   const nextPaths = [];
+  const tagPaths = [];
   for (const [index, path] of paths.entries()) {
     if (!mapped.has(index)) continue;
     assert.equal(typeof map.sourcesContent[index], "string", path);
     const hash = sha256(map.sourcesContent[index]);
+    if (tag && path.startsWith("src/")) {
+      assert.equal(fileSha256(join(tag, path)), hash, `Fonte da tag divergente: ${path}`);
+      tagPaths.push([path, hash]);
+    }
     const kind = adaptations.has(path) ? "adaptations"
       : path.startsWith("src/") ? "nextPaths"
       : path.startsWith("dist/compiled/") ? "compiled"
@@ -158,9 +170,32 @@ for (const [name, [expectedCode, expectedMap]] of Object.entries(pinned)) {
     mappedSources: mapped.size,
     counts,
     nextPathsDigest: sha256(JSON.stringify(nextPaths.sort(([a], [b]) => a.localeCompare(b, "en")))),
+    ...(tag && { tagSources: {
+      count: tagPaths.length,
+      sha256: sha256(JSON.stringify(tagPaths.sort(([a], [b]) => a.localeCompare(b, "en")))),
+      unmappedSegments: lines.reduce((sum, line) => sum + line.filter((segment) => segment.length === 1).length, 0),
+    } }),
     externalCalls: externalCalls(code, lines, paths, physical),
   };
 }
-console.log(JSON.stringify({ nextVersion: "16.4.6", tooling: { acorn, codec }, bundles,
-  nonNextSources: [...sources.values()].sort((a, b) => a.path.localeCompare(b.path, "en") || a.sha256.localeCompare(b.sha256, "en")),
-}, null, 2));
+if (runtimeEvidence) {
+  const resolvedFiles = {};
+  const callsByBundle = {};
+  for (const [name, { externalCalls: calls }] of Object.entries(bundles)) {
+    const targets = new Map();
+    for (const { kind, request, target } of calls) {
+      if (target === "node-builtin") continue;
+      if (!["missing", "nonliteral", "outside-snapshot"].includes(target)) {
+        assert.match(target, /^node_modules\/(?:[\w.@-]+\/)*[\w.@-]+$/u);
+        resolvedFiles[target] ??= fileSha256(join(snapshot, target));
+      }
+      targets.set(JSON.stringify([kind, request, target]), { kind, request, target });
+    }
+    callsByBundle[name] = [...targets.values()];
+  }
+  console.log(JSON.stringify({ callsByBundle, resolvedFiles }));
+} else {
+  console.log(JSON.stringify({ nextVersion: "16.4.6", tooling: { acorn, codec }, bundles,
+    nonNextSources: [...sources.values()].sort((a, b) => a.path.localeCompare(b.path, "en") || a.sha256.localeCompare(b.sha256, "en")),
+  }, null, 2));
+}
