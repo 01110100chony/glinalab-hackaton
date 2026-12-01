@@ -75,7 +75,9 @@ Os [templates de runtime](../../packages/server/examples/README.md) documentam c
 
 Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `production` como SUCCESS, com imagem `sha256:52627c288e1ddaf32f242abbaed1249dcb31b23601979a5ce48b4cb636e20f9a`. Os SHA-256 do `server.js` e do `BUILD_ID` em execução conferiram com o tar Q10. O processo executou Node 24.14.1 com UID/GID 65534. Health, página e um asset retornaram HTTP 200 no loopback do serviço. [Parecer Q10](../../infra/q10/release-review-10816ab.md)
 
-O volume de 500 MB montado em `/data` manteve o mesmo ID `3f4bd2d1-1def-4776-94c8-2a643094fc4b`. Após ajuste não recursivo do dono do mountpoint, o UID 65534 escreveu o SQLite descartável às 23:45:51Z. O novo PID 1 iniciou às 23:46:31Z. O mesmo UID reabriu o banco às 23:47:38Z, com o mesmo marcador SHA-256 `19257278746b000671d8395504f6078e82e50d13e6939c4056d178da2d3e7185`. Health voltou a 200, com os mesmos hashes do runtime. Removemos apenas o arquivo e a pasta descartáveis depois da leitura. A consulta do serviço mostrou ausência de domínio público. Admissão, acesso externo e operações Sepolia têm evidência própria.
+O volume de 500 MB montado em `/data` manteve o mesmo ID `3f4bd2d1-1def-4776-94c8-2a643094fc4b`. Após ajuste não recursivo do dono do mountpoint, o UID 65534 escreveu o SQLite descartável às 23:45:51Z. O novo PID 1 iniciou às 23:46:31Z. O mesmo UID reabriu o banco às 23:47:38Z, com o mesmo marcador SHA-256 `19257278746b000671d8395504f6078e82e50d13e6939c4056d178da2d3e7185`. Health voltou a 200, com os mesmos hashes do runtime. Removemos apenas o arquivo e a pasta descartáveis depois da leitura.
+
+O Orca abriu a página inicial e `/mercado` em navegador pelo túnel SSH restrito ao loopback. A transferência indicou que aguardava ativação e o Mercado exibiu a indisponibilidade de `/api/offers`. A consulta confirmou G1/G2 inativos, sem arquivos de signer configurados e sem domínio público. O percurso público depende do domínio HTTPS e de um perfil autorizado.
 
 ## Ativação de G1
 
