@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { CheckCircleIcon, SlidersIcon } from "../ui/Icons";
 import styles from "./ThemeSwitcher.module.css";
 
 export type LapLlaceTheme = "deep-ocean" | "obsidian-mono" | "alabaster-mono";
@@ -17,24 +18,24 @@ const THEME_OPTIONS: ReadonlyArray<{
 }> = [
   {
     id: "deep-ocean",
-    label: "Deep Ocean",
-    description: "Azul marinho e teal institucional",
-    swatchBg: "#0D1B27",
-    swatchAccent: "#2DD4BF",
+    label: "Grafite & Jade",
+    description: "Tema editorial principal escuro",
+    swatchBg: "#0C100E",
+    swatchAccent: "#C5E8D5",
   },
   {
     id: "obsidian-mono",
     label: "Obsidian",
-    description: "Preto e grafite monocromático",
-    swatchBg: "#111114",
+    description: "Monocromático escuro neutro",
+    swatchBg: "#131316",
     swatchAccent: "#F4F4F5",
   },
   {
     id: "alabaster-mono",
     label: "Alabaster",
-    description: "Branco e cinza claro neutro",
-    swatchBg: "#FFFFFF",
-    swatchAccent: "#141418",
+    description: "Monocromático claro editorial",
+    swatchBg: "#F5F5F1",
+    swatchAccent: "#13251A",
   },
 ];
 
@@ -42,11 +43,21 @@ function isValidTheme(value: string | null | undefined): value is LapLlaceTheme 
   return value === "deep-ocean" || value === "obsidian-mono" || value === "alabaster-mono";
 }
 
-function applyThemeToDocument(theme: LapLlaceTheme) {
-  document.documentElement.dataset.theme = theme;
+function applyThemeToDocument(theme: LapLlaceTheme, instant = false) {
+  const root = document.documentElement;
+  if (instant) {
+    root.dataset.themeSwitching = "true";
+  }
+  root.dataset.theme = theme;
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) {
     meta.setAttribute("content", theme === "alabaster-mono" ? "light" : "dark");
+  }
+  if (instant) {
+    void root.offsetHeight;
+    window.requestAnimationFrame(() => {
+      delete root.dataset.themeSwitching;
+    });
   }
 }
 
@@ -55,7 +66,7 @@ function readClientTheme(): LapLlaceTheme {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (isValidTheme(stored)) return stored;
   } catch {
-    // Storage blocked; read from DOM attribute initialized before hydration.
+    // Storage unavailable; inspect attribute set before hydration.
   }
   const attr = document.documentElement.dataset.theme;
   return isValidTheme(attr) ? attr : "deep-ocean";
@@ -64,7 +75,7 @@ function readClientTheme(): LapLlaceTheme {
 function subscribeTheme(onStoreChange: () => void): () => void {
   const handleStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY && isValidTheme(event.newValue)) {
-      applyThemeToDocument(event.newValue);
+      applyThemeToDocument(event.newValue, true);
       onStoreChange();
     }
   };
@@ -83,48 +94,113 @@ function getServerTheme(): LapLlaceTheme {
 
 export function ThemeSwitcher() {
   const theme = useSyncExternalStore(subscribeTheme, readClientTheme, getServerTheme);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelId = useId();
 
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
   const handleSelect = (nextTheme: LapLlaceTheme) => {
-    applyThemeToDocument(nextTheme);
+    applyThemeToDocument(nextTheme, true);
     try {
       window.localStorage.setItem(STORAGE_KEY, nextTheme);
     } catch {
-      // Theme still applies to current document even when localStorage is unavailable.
+      // Theme still applies to current document even when localStorage is blocked.
     }
     window.dispatchEvent(new Event(THEME_EVENT));
+    setOpen(false);
+    triggerRef.current?.focus();
   };
 
+  const activeOption = THEME_OPTIONS.find((item) => item.id === theme) ?? THEME_OPTIONS[0];
+
   return (
-    <div className={styles.wrapper} role="group" aria-label="Seletor de tema visual">
-      {THEME_OPTIONS.map((option) => {
-        const pressed = theme === option.id;
-        return (
-          <button
-            key={option.id}
-            type="button"
-            className={`${styles.button} ${pressed ? styles.active : ""}`}
-            aria-pressed={pressed}
-            aria-label={`Tema ${option.label}: ${option.description}`}
-            onClick={() => handleSelect(option.id)}
-          >
-            <span
-              className={styles.swatch}
-              style={{
-                backgroundColor: option.swatchBg,
-                borderColor: option.swatchAccent,
-              }}
-              aria-hidden="true"
-            >
-              <span className={styles.swatchDot} style={{ backgroundColor: option.swatchAccent }} />
-            </span>
-            <span className={styles.label}>{option.label}</span>
-          </button>
-        );
-      })}
+    <div ref={containerRef} className={styles.container}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={styles.trigger}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`Preferências de aparência (tema atual: ${activeOption.label})`}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <SlidersIcon size={14} />
+        <span className={styles.triggerLabel}>Aparência</span>
+      </button>
+
+      {open ? (
+        <div
+          id={panelId}
+          className={styles.popover}
+          role="group"
+          aria-label="Selecionar tema da interface"
+        >
+          <p className={styles.popoverTitle}>Tema</p>
+          <div className={styles.optionList}>
+            {THEME_OPTIONS.map((option) => {
+              const pressed = theme === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`${styles.optionButton} ${pressed ? styles.optionActive : ""}`}
+                  aria-pressed={pressed}
+                  aria-label={`Tema ${option.label}: ${option.description}`}
+                  onClick={() => handleSelect(option.id)}
+                >
+                  <span
+                    className={styles.swatch}
+                    style={{
+                      backgroundColor: option.swatchBg,
+                      borderColor: option.swatchAccent,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <span className={styles.swatchDot} style={{ backgroundColor: option.swatchAccent }} />
+                  </span>
+                  <span className={styles.optionCopy}>
+                    <span className={styles.optionName}>{option.label}</span>
+                    <span className={styles.optionDesc}>{option.description}</span>
+                  </span>
+                  {pressed ? (
+                    <span className={styles.activeIcon}>
+                      <CheckCircleIcon size={15} />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { versions } from "node:process";
 import type { ApiError, Hash32 } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
+import { isPolicyConfig } from "@lapllace/contracts-api/validation";
 import type { MarketCursor } from "../../../chain/src/market-local.ts";
 import { transactionHashPattern } from "../transfer/action-state.ts";
 import { isRecoveryRequest, recoveryOriginMatches } from "../transfer/recovery-http.ts";
@@ -14,6 +15,7 @@ const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const decimal = /^(0|[1-9][0-9]{0,19})$/;
 const uint64 = (1n << 64n) - 1n;
 const noStore = { "Cache-Control": "no-store" };
+const id = /^[1-9][0-9]{0,77}$/;
 
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
 type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array; recoveryOrigin?: string }>;
@@ -107,6 +109,31 @@ export function createMarketHttp(config?: Config) {
   }
 
   return {
+    async policyImpact(request: Request) {
+      const action = "POLICY_IMPACT";
+      return withCapability(request, action, async (runtime, token) => {
+        if (new URL(request.url).search) return error(400, action, "INVALID_INPUT");
+        const body: unknown = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || Object.keys(body).length !== 2 ||
+            !("candidateConfig" in body) || !isPolicyConfig(body.candidateConfig) ||
+            !("cases" in body) || !Array.isArray(body.cases) || body.cases.length < 1 || body.cases.length > 12) {
+          return error(400, action, "INVALID_INPUT");
+        }
+        const cases = new Map<string, { offerId: string; proposalId: string }>();
+        for (const witness of body.cases) {
+          if (!witness || typeof witness !== "object" || Object.keys(witness).length !== 2 ||
+              ![witness.offerId, witness.proposalId].every((value) =>
+                typeof value === "string" && id.test(value) && BigInt(value) < 1n << 256n)) return error(400, action, "INVALID_INPUT");
+          const { offerId, proposalId } = witness;
+          cases.set(offerId + ":" + proposalId, { offerId, proposalId });
+        }
+        const result = await runtime.policyImpact(token, body.candidateConfig, [...cases.values()]);
+        if (!result.ok) return error(result.code === "NOT_AUTHORIZED" ? 401 : 503, action, result.code);
+        const { origin, chainId, snapshot, policyRef, candidateHash, cases: witnesses, affectedOfferIds, reconsentOfferIds } = result;
+        return json({ schemaVersion: "1", requestId: randomUUID(), origin, chainId, snapshot, policyRef, candidateHash,
+          cases: witnesses, affectedOfferIds, reconsentOfferIds, humanReviewRequired: true });
+      });
+    },
     async getOffers(request: Request) {
       const action = "LIST_OFFERS";
       const query = Array.from(new URL(request.url).searchParams);

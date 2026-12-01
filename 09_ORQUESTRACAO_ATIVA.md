@@ -64,3 +64,36 @@ A5 concluiu `ctx_7dd7cd88fb67` e reproduziu o pacote oficial com um único manif
 ### Revisão das atribuições
 
 A5 entregou `ctx_c6de8da5f996` no commit `a5b1121`. A1 revisou e integrou o delta em `c4ddbab`. A comparação dos quatro source maps confirmou os 325 caminhos distintos da tag. Restam os intervalos sem origem explícita no mapa e o aviso aplicável a `client-only`. O próximo run coleta os hashes dos externos por bundle a partir do tar recém-extraído. No snapshot histórico, o novo coletor registrou 23 destinos físicos, `critters` ausente, quatro chamadas não literais e nenhuma resolução fora da extração. Passaram 10 fixtures Python, 12 Node e lint focado. A5 retoma a verificação física quando o corte de A4 estiver integrado ou houver novos bytes ou avisos para conferir. [Evidência de Q10](infra/q10-notice-sources.md#correspondência-das-fontes-por-bundle-em-b6ac0b5)
+
+## Checkpoint após a implantação do Market
+
+A1 verificou o [recibo e o manifesto G2](docs/evidence/market-sepolia.md). A1 integrou o checkpoint Git de A4 `fe0b940` no merge local `7889d9d` e removeu do candidato os 18 WOFF2 que o frontend deixou sem referências. A worktree A4 preserva as alterações concorrentes. O remoto de A4 ainda apontava para `fb2d016` na sondagem. O proprietário encaminha o [handoff manual consolidado](docs/handoff/A4-G1-G2-G3.md) e recolhe a publicação da branch e os testes de produto.
+
+| Sessão | Bloco e despacho aceito pelo Orca | Checkpoint |
+| --- | --- | --- |
+| A2 | S02/C21/I20 e P12 local · `ctx_eefddd8cc07e` | Atores, custódia, funding/allowances e envelopes com estimativa por ação. P12 local em paralelo. |
+| A3 | B11/B12/B13, P11 e IA local · `ctx_65b0463c363f` | Composição G1/G2, cookies, recuperação e rotas Next. P11 contra P10 e adapters condicionados aos gates. |
+| A5 | Q10/Q11/Q12 · `ctx_f797a3ae9a25` | Avisos restantes, tar sem WOFF2, smoke Linux e validação independente dos percursos. |
+| A4 | I10/U11/P11 preparado para encaminhamento manual | Checkpoint remoto, percurso local e evidência visual. |
+
+O caminho crítico passa pelo pacote Q10, pelo aceite I10 e pela prova de custódia e configuração dos atores G2 que antecede I20. O Market deixa de ser dependência de deploy. P11, P12 e os adapters avançam localmente. As [autorizações consolidadas](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md) separam os tetos observados das projeções que ainda exigem medição.
+
+Os três chats Codex apareceram como `working` no Orca. O candidato `9cca33e` foi publicado em `verify/q10-next-materialized`. Passaram typecheck, lint, build standalone, 22 casos Playwright (incluindo I10 e U11 com HTTP interceptado), quatro casos do host Market com Next em produção local e 11 casos dos operadores e do pool. A [pré-release Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46564901609) confirmou zero WOFF2 e manteve três achados de atribuição. O passo seguinte é incorporar o delta de A5 e validar o SHA resultante.
+
+## Checkpoint de I20, P11 e revisão independente
+
+- A3 encerrou `ctx_65b0463c363f`. A1 integrou `b6b1bb2` como `e77c5f6` e `af50603` como `6c78ec9`. Passaram typecheck, lint, build, cinco testes Next e host, 17 casos Anvil e recovery, cinco providers com mock e validação estrutural de 36 dev. O Orca aceitou `ctx_228949ecade1` para rota P11 local e prontidão do host. [Contrato para A4](docs/handoff/A4-G1-G2-G3.md#contratos-disponíveis-para-o-próximo-corte)
+- A2 encerrou `ctx_eefddd8cc07e`. A1 integrou o operador I20 de `e74ab60` em `f93e58f`, passou nove casos focados e verificou offline o digest e tetos da simulação de 14 operações. P12 `c77e42b` fica em revisão independente. A2 aguarda custódia e segue com checkpoint preservado. [Intervenção do proprietário](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#próxima-intervenção--custódia-i20)
+- A5 encerrou `ctx_f797a3ae9a25`. A1 integrou `c66b529` como `1d929ed` e repetiu 23 testes Node, 10 Python e o inspetor de bundles no snapshot histórico. O Orca aceitou `ctx_82be76e91c50` para revisão de P12 e prontidão I20. Os três bloqueios de atribuição Q10 continuam no checker. As provas verificadas do candidato `9cca33e` mantêm seus SHAs e limites.
+
+## Checkpoint do novo seller e da autonomia
+
+A1 confirmou as duas provas de custódia e mediu o envelope inicial na Sepolia. O vínculo e seed aguardam aprovação por bloco. O Orca aceitou `ctx_b50c026e33fd` para A2 preparar essa etapa e a contingência de restauração. A3 concluiu P11 no Next em `297d408`, em revisão de A1, e recebeu `ctx_8ef4c5894d02` para proteger a janela autônoma no provider e no SQLite existentes. O [perfil de ensaio](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#autonomia-de-ensaio--corte-incremental) mantém a carteira administrativa sob custódia humana. Construção continua em Anvil enquanto Q10 bloqueia ativação no Railway.
+
+O proprietário aprovou vínculo e seed e assinou localmente o vínculo. A1 integrou o operador de A2 em `1d2c228` e fixou os limites autorizados em `5bef27b`. O recibo do vínculo precede a estimativa isolada do seed. O [estado operacional](STATUS.md) registra a leitura na Sepolia.
+
+O Orca registrou limite em `ctx_8ef4c5894d02` e depois recebeu a entrega final `afc9a3d` de A3. A worktree do especialista contém somente `debug.log` fora do Git. A5 recebeu a revisão independente dos perfis em `ctx_7c1c59db1afa`. A1 integrou separadamente a rota P11 em `0f7f7c3` e repetiu typecheck, lint focado, build Webpack, seis testes com Next/Anvil e sete API. O candidato anterior publicado `0f8de02` completou `offline` e `licenses`. [CI](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46566967156)
+
+A5 concluiu `ctx_7c1c59db1afa`. A1 integrou `afc9a3d` em `3708ade` e repetiu typecheck, lint nos arquivos alterados e cinco testes em Anvil e SQLite sem skips. Os perfis ficam desabilitados até Q10, aprovação do perfil e contingência das allowances. O teste de teclado falhou após fechar a confirmação. A1 reproduziu a disputa de foco e integrou `bc50fde`. O build e os 24 testes Playwright locais passaram. [CI anterior de `f401323`](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46571783422)
+
+O script local de envio do vínculo agora usa o diretório onde o proprietário gravou a assinatura do nonce 26. A estimativa de 243.874 gas coube no teto de 304.843. A tentativa subsequente parou no RPC principal com HTTP 403 na leitura por hash. Os dois arquivos públicos testados responderam com HTTP 429 no preflight. A reconciliação retornou `NO_INTENT`. O envio aguarda a sessão com o RPC de arquivo aprovado e o seed aguarda o recibo canônico do vínculo.

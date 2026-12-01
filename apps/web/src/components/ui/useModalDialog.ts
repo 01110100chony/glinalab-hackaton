@@ -19,7 +19,7 @@ function isPointerOutsideDialog(event: PointerEvent, dialog: HTMLDialogElement):
 
 /**
  * Coordinates React open state with native HTMLDialogElement.showModal(),
- * resets returnValue on close, and adds light-dismiss fallback when closedBy is unsupported.
+ * and adds a light-dismiss fallback when closedBy is unsupported.
  */
 export function useModalDialog({ open, onClose }: UseModalDialogOptions) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);

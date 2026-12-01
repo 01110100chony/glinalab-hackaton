@@ -5,6 +5,8 @@ import type { DemoSessionRequest } from "@lapllace/contracts-api";
 import { openDatabase } from "../database.ts";
 import { atomic } from "../transfer/action-state.ts";
 import type { PublicAcquisition } from "./g1-admission.ts";
+import { ensureRehearsalSchema, lockedRehearsal, rehearsalJournal } from "./rehearsal-journal.ts";
+import type { Rehearsal } from "./rehearsal.ts";
 import { normalizeScenarioAddress } from "./real-pool.ts";
 import type { validateRealPoolCatalog } from "./real-pool.ts";
 
@@ -99,6 +101,7 @@ export function ensureLeaseSchema(database: DatabaseSync) {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS demo_public_admissions_window ON demo_public_admissions(acquired_at);
   `);
+  ensureRehearsalSchema(database);
 }
 
 export function openLeaseStore(path: string) {
@@ -110,7 +113,7 @@ export function openLeaseStore(path: string) {
     throw error;
   }
 
-  function reserveReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now: number, token: string) {
+  function reserveReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now: number, token: string, rehearsal?: Rehearsal) {
     const expiresAt = now + ttlMs;
     if (chainId !== SEPOLIA_CHAIN_ID || instance.status !== "ready" ||
         !Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 ||
@@ -119,6 +122,7 @@ export function openLeaseStore(path: string) {
     }
 
     const { instanceId } = instance;
+    if (!rehearsalJournal(database, "g1", instanceId, rehearsal).open()) return null;
     const exclusive = exclusiveAddresses(instance);
     const controllers = new Set(Object.values(instance.controllers).map(normalizeScenarioAddress));
     if (exclusive.some((address) => controllers.has(address)) || new Set(exclusive).size !== exclusive.length) {
@@ -186,8 +190,8 @@ export function openLeaseStore(path: string) {
      * Once committed, the instance and its on-chain resources are consumed
      * even after expiry or reconciliation. The caller may try another entry.
      */
-    acquireReal(binding: VerifiedRealInstance, ttlMs: number, now = Date.now()) {
-      return atomic(database, () => reserveReal(binding, ttlMs, now, randomBytes(32).toString("base64url")));
+    acquireReal(binding: VerifiedRealInstance, ttlMs: number, now = Date.now(), rehearsal?: Rehearsal) {
+      return atomic(database, () => reserveReal(binding, ttlMs, now, randomBytes(32).toString("base64url"), rehearsal));
     },
 
     /** Admission, rolling quota and the one-use reservation share one SQLite writer transaction. */
@@ -209,7 +213,7 @@ export function openLeaseStore(path: string) {
           const lease = lookupActiveRealLease(database, token, now);
           const binding = lease?.kind === "real" && pool.find(({ instance }) => instance.instanceId === lease.instanceId);
           if (prior.lease_token_hash !== tokenHash || typeof prior.expires_at !== "number" || prior.expires_at <= now ||
-              !binding) {
+              !binding || lockedRehearsal(database, "g1", binding.instance.instanceId) !== undefined) {
             return { kind: "consumed" as const };
           }
           const addresses = database.prepare(`

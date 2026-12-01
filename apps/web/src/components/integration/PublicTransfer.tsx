@@ -1,22 +1,90 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent } from "react";
-import type { Asset, RecipientRole } from "@lapllace/contracts-api";
+import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import type { Asset, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
+import { EditorialOpening } from "../assembly/EditorialOpening";
+import { LapLaceAssembly, type LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import { MarketWorkspace } from "../market/MarketWorkspace";
+import { AppShell, type WorkspaceSection } from "../shell/AppShell";
+import { ActivePolicyView } from "../transfer/ActivePolicyView";
+import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
+import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDrawer";
+import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
+import { SessionActivityTable, type ActivityRowItem } from "../transfer/SessionActivityTable";
+import { ArrowRightIcon, ArrowUpRightIcon, LockIcon, RotateCcwIcon } from "../ui/Icons";
+import { abbreviateHex, formatAtomsParts, formatBrasiliaTimestamp } from "./atoms";
+import {
+  buildPublicRuleRows,
+  derivePublicConcentration,
+  describePublicReason,
+  isValidHexHash,
+  parseDemoSessionResponse,
+  parseReceiptResponse,
+  parseTransferReadResponse,
+  PUBLIC_DEMO_AMOUNT_ATOMS,
+  PUBLIC_JOURNAL_KEY,
+  SEPOLIA_EXPLORER_TX_BASE,
+  SEPOLIA_POLICY_DEPLOY_TX,
+  SEPOLIA_REGISTRY_DEPLOY_TX,
+  type ParsedTransferRead,
+  type PublicAttemptRecord,
+} from "./publicTransferClient";
 import styles from "./PublicTransfer.module.css";
 
-const recipientLabels: Record<RecipientRole, string> = {
-  approved: "Participante aprovado", "not-approved": "Participante sem aprovação",
-  "blocked-jurisdiction": "Jurisdição bloqueada", "concentration-target": "Grupo próximo do limite",
+const RECIPIENT_META: Record<
+  RecipientRole,
+  { label: string; initials: string; detail: string; warning?: boolean }
+> = {
+  approved: {
+    label: "Participante aprovado",
+    initials: "AP",
+    detail: "Conta elegível · rota permitida na política inicial",
+  },
+  "not-approved": {
+    label: "Participante sem aprovação",
+    initials: "NA",
+    detail: "Sem habilitação vigente no registro de elegibilidade",
+    warning: true,
+  },
+  "blocked-jurisdiction": {
+    label: "Jurisdição bloqueada",
+    initials: "JB",
+    detail: "Rota direcional restrita na matriz de jurisdições",
+    warning: true,
+  },
+  "concentration-target": {
+    label: "Grupo próximo do limite",
+    initials: "CL",
+    detail: "Posição agregada próxima ao teto de 25% do grupo",
+  },
 };
-const journalKey = "lapllace-i10-public-attempt-v1";
-type Attempt = { id: string; txHash?: string };
-const hashPattern = /^0x[\da-f]{64}$/i;
 
-function journalSnapshot() {
-  try { return sessionStorage.getItem(journalKey) ?? ""; }
-  catch { return null; }
+const SEPOLIA_INITIAL_POLICY: PolicyConfigJson = {
+  formatVersion: "1",
+  eur: { capBps: "2500", lockDurationSeconds: "604800" },
+  usd: { capBps: "2500", lockDurationSeconds: "604800" },
+  pairsMask: "1632",
+};
+
+const SEPOLIA_DEPLOY_LINKS = [
+  {
+    label: "Ver implantação da política",
+    href: `${SEPOLIA_EXPLORER_TX_BASE}${SEPOLIA_POLICY_DEPLOY_TX}`,
+  },
+  {
+    label: "Ver implantação do registro de elegibilidade",
+    href: `${SEPOLIA_EXPLORER_TX_BASE}${SEPOLIA_REGISTRY_DEPLOY_TX}`,
+  },
+] as const;
+
+function readJournalSnapshot(): string | null {
+  try {
+    return window.sessionStorage.getItem(PUBLIC_JOURNAL_KEY) ?? "";
+  } catch {
+    return null;
+  }
 }
+
 function subscribeJournal(notify: () => void) {
   window.addEventListener("lapllace-attempt", notify);
   window.addEventListener("storage", notify);
@@ -25,160 +93,875 @@ function subscribeJournal(notify: () => void) {
     window.removeEventListener("storage", notify);
   };
 }
-function remember(value: Attempt | null) {
-  if (value) sessionStorage.setItem(journalKey, JSON.stringify(value));
-  else sessionStorage.removeItem(journalKey);
-  window.dispatchEvent(new Event("lapllace-attempt"));
+
+function persistAttempt(value: PublicAttemptRecord | null) {
+  try {
+    if (value) {
+      window.sessionStorage.setItem(PUBLIC_JOURNAL_KEY, JSON.stringify(value));
+    } else {
+      window.sessionStorage.removeItem(PUBLIC_JOURNAL_KEY);
+    }
+    window.dispatchEvent(new Event("lapllace-attempt"));
+  } catch {
+    // Ignore storage unavailability
+  }
 }
-function savedHash(raw: string | null) {
+
+function parseSavedAttempt(raw: string | null): PublicAttemptRecord | null {
   if (!raw) return null;
   try {
-    const { txHash } = JSON.parse(raw);
-    return typeof txHash === "string" && hashPattern.test(txHash) ? txHash : null;
-  } catch { return null; }
+    const parsed = JSON.parse(raw) as Partial<PublicAttemptRecord>;
+    if (typeof parsed.id !== "string" || parsed.id.length === 0) return null;
+    return {
+      id: parsed.id,
+      txHash: isValidHexHash(parsed.txHash) ? parsed.txHash : undefined,
+      asset: parsed.asset === "EURf" || parsed.asset === "USDf" ? parsed.asset : undefined,
+      recipientRole: parsed.recipientRole,
+      amountAtoms: parsed.amountAtoms,
+      createdAtEpoch: parsed.createdAtEpoch,
+    };
+  } catch {
+    return null;
+  }
 }
 
-export function PublicTransfer({ operational }: { operational: boolean }) {
-  const [asset, setAsset] = useState<Asset>("EURf");
-  const [role, setRole] = useState<RecipientRole>("approved");
-  const [message, setMessage] = useState("");
-  const [lease, setLease] = useState(false);
-  const [confirmation, setConfirmation] = useState(false);
-  const attempt = useSyncExternalStore(subscribeJournal, journalSnapshot, () => null);
-  const txHash = savedHash(attempt);
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const action = { action: "TRANSFER", args: { asset, recipientRole: role, amountAtoms: "30000000" } };
-
-  async function run(work: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try { await work(); }
-    catch { setMessage("Não foi possível verificar a resposta. Consulte o estado antes de prosseguir."); }
-    finally { lock.current = false; setBusy(false); }
+function buildEvidenceFromRead(read: ParsedTransferRead): EvidenceViewModel {
+  const rec = RECIPIENT_META[read.recipientRole];
+  const reason = read.primaryReason ?? read.administrativeCode;
+  const technicalFields: Array<{ label: string; value: string }> = [
+    { label: "Quantidade em atoms (10^-6)", value: read.amountAtoms },
+    { label: "Origem técnica", value: read.origin },
+    { label: "Bloco consultado", value: read.snapshot.blockNumber },
+    { label: "Hash do bloco", value: read.snapshot.blockHash },
+    { label: "Manifesto verificado", value: read.snapshot.manifestHash },
+    { label: "Época da política", value: read.policyRef.activationEpoch },
+    { label: "Hash da política (configHash)", value: read.policyRef.configHash },
+  ];
+  if (read.requestId) {
+    technicalFields.push({ label: "ID da consulta", value: read.requestId });
+  }
+  if (read.failureMask !== null) {
+    technicalFields.push({ label: "failureMask", value: String(read.failureMask) });
+  }
+  if (read.maxIncomingAtoms) {
+    technicalFields.push({ label: "maxIncomingAtoms", value: read.maxIncomingAtoms });
   }
 
-  function resetDecision() { setConfirmation(false); setMessage(""); }
+  return {
+    kicker: read.ownLease ? "Sessão Sepolia" : "Consulta pública",
+    title: "Evidência da consulta.",
+    outcomeLabel: read.allowed
+      ? "Permitida na consulta"
+      : reason
+        ? `Bloqueada (${reason})`
+        : "Bloqueada na consulta",
+    outcomeTone: read.allowed ? "ok" : "danger",
+    asset: read.asset,
+    amountAtoms: read.amountAtoms,
+    senderDisplay: read.sender?.groupId
+      ? `Remetente da sessão · ${read.sender.groupId}`
+      : read.ownLease
+        ? "Instância reservada (Sepolia)"
+        : "Instância pública de referência",
+    recipientDisplay: rec.label,
+    timestampDisplay: read.snapshot.blockTimestamp
+      ? formatBrasiliaTimestamp(read.snapshot.blockTimestamp)
+      : `Bloco ${read.snapshot.blockNumber}`,
+    sourceLabel: read.ownLease
+      ? "Consulta on-chain na sessão reservada (eth_call)"
+      : "Consulta pública de referência (eth_call)",
+    networkLabel: `Sepolia (${read.chainId})`,
+    note: "Uma consulta em leitura valida as regras no bloco indicado e não envia ativos.",
+    rules: buildPublicRuleRows(read),
+    technicalFields,
+    rawPayload: read.raw,
+  };
+}
+
+export function PublicTransfer({
+  operational,
+  initialSection = "transfer",
+}: {
+  operational: boolean;
+  initialSection?: WorkspaceSection;
+}) {
+  const transferStageRef = useRef<HTMLDivElement | null>(null);
+  const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
+  const lockRef = useRef(false);
+
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>(initialSection);
+
+  const [asset, setAsset] = useState<Asset>("EURf");
+  const [role, setRole] = useState<RecipientRole>("approved");
+  const [lease, setLease] = useState(false);
+  const [confirmation, setConfirmation] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [lastRead, setLastRead] = useState<ParsedTransferRead | null>(null);
+  const [isStale, setIsStale] = useState(false);
+  const [verdictKind, setVerdictKind] = useState<VerdictKind>("idle");
+  const [verdictTitle, setVerdictTitle] = useState("Pronto para consulta.");
+  const [verdictDesc, setVerdictDesc] = useState(
+    "Consulte as quatro regras na instância de referência sem consumir vaga.",
+  );
+  const [statusMeta, setStatusMeta] = useState<string>("");
+
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+  const [activity, setActivity] = useState<ActivityRowItem[]>([]);
+
+  const attemptRaw = useSyncExternalStore(subscribeJournal, readJournalSnapshot, () => null);
+  const savedAttempt = useMemo(() => parseSavedAttempt(attemptRaw), [attemptRaw]);
+  const txHash = savedAttempt?.txHash ?? null;
+
+  async function runExclusive(work: () => Promise<void>) {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      await work();
+    } catch {
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc(
+        "Não foi possível verificar a resposta. Consulte o estado antes de prosseguir.",
+      );
+      setStatusMeta("Não foi possível verificar a resposta. A chave da tentativa foi preservada.");
+    } finally {
+      lockRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function resetDecisionOnEdit() {
+    setConfirmation(false);
+    setReviewOpen(false);
+    if (lastRead) {
+      setIsStale(true);
+      setVerdictKind("stale");
+      setVerdictTitle("Verifique novamente.");
+      setVerdictDesc("Os dados mudaram. Consulte as regras para o par selecionado.");
+      setStatusMeta("");
+    }
+  }
 
   async function consult(ownLease: boolean) {
     setConfirmation(false);
-    const response = ownLease ? await fetch("/api/preflight", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action),
-    }) : await fetch("/api/public/transfer?" + new URLSearchParams({ asset, recipientRole: role }), { credentials: "omit" });
+    setReviewOpen(false);
+    const payload = {
+      action: "TRANSFER" as const,
+      args: { asset, recipientRole: role, amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS },
+    };
+
+    const response = ownLease
+      ? await fetch("/api/preflight", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        })
+      : await fetch(
+          `/api/public/transfer?${new URLSearchParams({ asset, recipientRole: role }).toString()}`,
+          { credentials: "omit" },
+        );
+
     if (!response.ok) {
-      setMessage(ownLease ? "Consulta da sessão indisponível ou expirada." : "Consulta pública indisponível. Os recibos publicados continuam acessíveis.");
+      setLastRead(null);
+      setIsStale(false);
+      setVerdictKind("unavailable");
+      if (ownLease) {
+        setVerdictTitle("Consulta da sessão indisponível.");
+        setVerdictDesc("Consulta da sessão indisponível ou expirada.");
+        setStatusMeta(
+          response.status === 401 || response.status === 403
+            ? "Sessão expirada ou não autorizada."
+            : "Serviço de consulta indisponível no momento.",
+        );
+      } else {
+        setVerdictTitle("Consulta pública indisponível.");
+        setVerdictDesc("Os recibos publicados na Sepolia continuam acessíveis.");
+        setStatusMeta("Consulta pública indisponível. Os recibos publicados continuam acessíveis.");
+      }
       return;
     }
-    const result = await response.json();
-    if (result.origin !== "eth_call" || result.chainId !== "11155111" || result.asset !== asset ||
-      result.recipientRole !== role || result.amountAtoms !== action.args.amountAtoms ||
-      !hashPattern.test(result.snapshot?.blockHash) || !hashPattern.test(result.snapshot?.manifestHash) ||
-      !hashPattern.test(result.policyRef?.configHash) || typeof result.materialResult?.allowed !== "boolean" ||
-      typeof result.administrativeResult?.allowed !== "boolean" ||
-      (ownLease ? result.mode !== undefined || !result.requestId : result.mode !== "public-read")) throw new Error("Resposta inválida");
-    const allowed = result.materialResult.allowed && result.administrativeResult.allowed;
-    const reason = result.materialResult.primaryReason ?? result.administrativeResult.code;
-    setMessage(`${ownLease ? "Sessão reservada" : "Consulta pública"} · Simulação de 30 ${asset} ${allowed ? "permitida" : "bloqueada (" + reason + ")"} no bloco ${result.snapshot.blockNumber}. Política na época ${result.policyRef.activationEpoch}.`);
-    setConfirmation(ownLease && allowed);
+
+    const raw: unknown = await response.json();
+    const parsed = parseTransferReadResponse(raw, {
+      ownLease,
+      asset,
+      recipientRole: role,
+      amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+    });
+    if (!parsed) {
+      throw new Error("Resposta fora do contrato canônico.");
+    }
+
+    setLastRead(parsed);
+    setIsStale(false);
+    const reason = parsed.primaryReason ?? parsed.administrativeCode;
+    const evidence = buildEvidenceFromRead(parsed);
+
+    if (parsed.allowed) {
+      setVerdictKind("allowed");
+      setVerdictTitle("Dentro das regras.");
+      setVerdictDesc(
+        ownLease
+          ? "4 regras atendidas na sessão reservada. Confirme o envio quando desejar."
+          : "4 regras atendidas na consulta pública. Inicie uma sessão para enviar.",
+      );
+      setStatusMeta(
+        `${ownLease ? "Sessão reservada" : "Consulta pública"} · 30 ${asset} permitida no bloco ${parsed.snapshot.blockNumber}. Política época ${parsed.policyRef.activationEpoch}.`,
+      );
+      setConfirmation(ownLease);
+    } else {
+      const human = describePublicReason(parsed);
+      setVerdictKind("blocked");
+      setVerdictTitle(human.title);
+      setVerdictDesc(human.description);
+      setStatusMeta(
+        `${ownLease ? "Sessão reservada" : "Consulta pública"} · bloqueada (${reason ?? "REGRA"}) no bloco ${parsed.snapshot.blockNumber}. Política época ${parsed.policyRef.activationEpoch}.`,
+      );
+      setConfirmation(false);
+    }
+
+    setActivity((prev) => [
+      {
+        id: parsed.requestId ?? `read-${parsed.snapshot.blockNumber}-${Date.now()}`,
+        kind: "QUERY",
+        timestampDisplay: evidence.timestampDisplay,
+        asset: parsed.asset,
+        amountAtoms: parsed.amountAtoms,
+        counterparty: RECIPIENT_META[parsed.recipientRole].label,
+        outcomeLabel: parsed.allowed ? "Permitida na consulta" : describePublicReason(parsed).title.replace(/\.$/, ""),
+        tone: parsed.allowed ? "ok" : "danger",
+        sourceTag: ownLease ? "Sessão · eth_call" : "Pública · eth_call",
+        evidence,
+      },
+      ...prev,
+    ]);
   }
 
-  async function acquire() {
-    resetDecision();
-    // The challenge does not allocate an instance. Acquisition is a separate, deliberate POST.
+  async function acquireLease() {
+    setConfirmation(false);
+    setLastRead(null);
+    setIsStale(false);
+
+    // Challenge does not allocate an instance. Acquisition is the explicit POST.
     const challenge = await fetch("/api/demo-sessions", { cache: "no-store" });
-    if (!challenge.ok) { setMessage("Admissão de sessões indisponível."); return; }
-    const response = await fetch("/api/demo-sessions", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction" },
-      body: JSON.stringify({ scenario: "transfer" }),
-    });
-    if (!response.ok) {
-      setMessage(response.status === 429 ? "Limite de admissões atingido. Continue explorando em modo de leitura." :
-        "Nenhuma sessão disponível. As consultas públicas continuam acessíveis.");
+    if (!challenge.ok) {
+      setVerdictKind("unavailable");
+      setVerdictTitle("Admissão indisponível.");
+      setVerdictDesc("Admissão de sessões indisponível no momento.");
+      setStatusMeta("Admissão de sessões indisponível.");
       return;
     }
-    const session = await response.json();
-    if (session.source !== "real" || session.scenario !== "transfer") { setMessage("Sessão real indisponível."); return; }
+
+    const response = await fetch("/api/demo-sessions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Lapllace-Intent": "start-transaction",
+      },
+      body: JSON.stringify({ scenario: "transfer" }),
+    });
+
+    if (!response.ok) {
+      setVerdictKind("unavailable");
+      setVerdictTitle(
+        response.status === 429 ? "Limite de admissões atingido." : "Nenhuma sessão disponível.",
+      );
+      const desc =
+        response.status === 429
+          ? "Limite de admissões atingido. Continue explorando em modo de leitura."
+          : "Nenhuma sessão disponível. As consultas públicas continuam acessíveis.";
+      setVerdictDesc(desc);
+      setStatusMeta(desc);
+      return;
+    }
+
+    const sessionBody: unknown = await response.json();
+    const parsedSession = parseDemoSessionResponse(sessionBody);
+    if (!parsedSession.ok) {
+      setVerdictKind("unavailable");
+      setVerdictTitle("Sessão real indisponível.");
+      setVerdictDesc(
+        parsedSession.reason === "synthetic"
+          ? "O ambiente respondeu em modo sintético. Sessões reais na Sepolia estão indisponíveis."
+          : "Resposta de sessão fora do contrato esperado.",
+      );
+      setStatusMeta("Sessão real indisponível.");
+      return;
+    }
+
     setLease(true);
     await consult(true);
   }
 
-  async function start() {
-    // Serialize first-time challenges in two tabs of the same browser.
-    if (navigator.locks) await navigator.locks.request("lapllace-g1-admission", acquire);
-    else await acquire();
+  async function handleStartSession() {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      await navigator.locks.request("lapllace-g1-admission", acquireLease);
+    } else {
+      await acquireLease();
+    }
   }
 
-  async function submit() {
-    if (!lease || !confirmation || journalSnapshot() !== "") return;
+  async function handleSubmitTransfer() {
+    if (!lease || !confirmation || readJournalSnapshot() !== "") return;
     setConfirmation(false);
-    const saved: Attempt = { id: crypto.randomUUID() };
-    remember(saved);
+    setReviewOpen(false);
+
+    const id =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `tx-${Date.now()}`;
+    const attemptRecord: PublicAttemptRecord = {
+      id,
+      asset,
+      recipientRole: role,
+      amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+    };
+    persistAttempt(attemptRecord);
+
     const response = await fetch("/api/demo-actions", {
-      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": saved.id }, body: JSON.stringify(action),
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": id,
+      },
+      body: JSON.stringify({
+        action: "TRANSFER",
+        args: { asset, recipientRole: role, amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS },
+      }),
     });
-    const data = await response.json();
+
+    const data = (await response.json().catch(() => ({}))) as {
+      txHash?: string;
+      status?: string;
+      code?: string;
+      requestId?: string;
+      details?: { txHash?: string };
+    };
+
     if (response.status === 422) {
-      remember(null);
-      setMessage("Operação negada na revalidação do envio. Consulte a sessão novamente.");
+      persistAttempt(null);
+      setVerdictKind("blocked");
+      setVerdictTitle("Operação negada na revalidação.");
+      setVerdictDesc("A transferência foi negada na revalidação do envio. Consulte a sessão novamente.");
+      setStatusMeta("Operação negada na revalidação do envio. Consulte a sessão novamente.");
       return;
     }
-    const hash = data.txHash ?? data.details?.txHash;
-    if (typeof hash === "string" && hashPattern.test(hash)) {
-      saved.txHash = hash;
-      remember(saved);
-      setMessage("Tentativa registrada. Consulte o recibo para verificar o resultado.");
-    } else { setMessage("Tentativa sem hash confirmado. A reconciliação da sessão está pendente."); }
+
+    const foundHash = data.txHash ?? data.details?.txHash;
+    if (isValidHexHash(foundHash)) {
+      attemptRecord.txHash = foundHash;
+      persistAttempt(attemptRecord);
+      setVerdictKind("pending");
+      setVerdictTitle("Tentativa registrada.");
+      setVerdictDesc("Envio submetido à Sepolia. Consulte o recibo para confirmar o bloco.");
+      setStatusMeta(`Tentativa registrada (${abbreviateHex(foundHash)}). Consulte o recibo.`);
+    } else {
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc("Tentativa sem hash confirmado. A reconciliação da sessão está pendente.");
+      setStatusMeta("Tentativa sem hash confirmado. A reconciliação da sessão está pendente.");
+    }
   }
 
-  async function receipt() {
-    if (!attempt) return;
-    const { id } = JSON.parse(attempt) as Attempt;
-    const response = txHash ? await fetch("/api/transactions/" + txHash, { cache: "no-store" }) :
-      await fetch("/api/demo-actions", { cache: "no-store", headers: { "Idempotency-Key": id } });
-    if (!response.ok) { setMessage("Recibo indisponível para esta sessão."); return; }
-    const result = await response.json();
-    const mined = result.receipt;
-    if (!txHash && typeof result.txHash === "string" && hashPattern.test(result.txHash)) remember({ id, txHash: result.txHash });
-    if (!hashPattern.test(result.txHash) || (txHash && result.txHash !== txHash) || !mined || mined.origin !== "receipt" || !hashPattern.test(mined.blockHash) ||
-      !["success", "reverted"].includes(mined.status)) { setMessage("Aguardando recibo canônico."); return; }
-    setMessage(`Recibo no bloco ${mined.blockNumber} · ${mined.status === "success" ? "transferência confirmada" : "transferência revertida"}.`);
+  async function handleCheckReceipt() {
+    if (!savedAttempt) return;
+    const response = txHash
+      ? await fetch(`/api/transactions/${txHash}`, { cache: "no-store" })
+      : await fetch("/api/demo-actions", {
+          cache: "no-store",
+          headers: { "Idempotency-Key": savedAttempt.id },
+        });
+
+    if (!response.ok) {
+      // Isolated 404 or transient failure MUST preserve attempt & Idempotency-Key!
+      setVerdictKind("pending");
+      setVerdictTitle("Recibo indisponível.");
+      setVerdictDesc(
+        "Recibo indisponível para esta sessão no momento. A tentativa e a chave foram preservadas.",
+      );
+      setStatusMeta("Recibo indisponível para esta sessão.");
+      return;
+    }
+
+    const raw: unknown = await response.json();
+    const parsed = parseReceiptResponse(raw, txHash);
+
+    if (parsed.state === "pending") {
+      if (!txHash && parsed.txHash) {
+        persistAttempt({ ...savedAttempt, txHash: parsed.txHash });
+      }
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc("Aguardando recibo canônico desta tentativa na Sepolia.");
+      setStatusMeta("Aguardando recibo canônico.");
+      return;
+    }
+
+    if (parsed.state === "invalid") {
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc("Aguardando recibo canônico compatível com esta tentativa.");
+      setStatusMeta("Aguardando recibo canônico.");
+      return;
+    }
+
+    if (!txHash) {
+      persistAttempt({ ...savedAttempt, txHash: parsed.txHash });
+    }
+
+    const succeeded = parsed.status === "success";
+    const resolvedAsset = savedAttempt.asset ?? asset;
+    const resolvedRole = savedAttempt.recipientRole ?? role;
+
+    setVerdictKind(succeeded ? "confirmed" : "reverted");
+    setVerdictTitle(succeeded ? "Transferência confirmada." : "Transferência revertida.");
+    setVerdictDesc(
+      succeeded
+        ? `Liquidação confirmada no bloco ${parsed.blockNumber} da Sepolia.`
+        : `Transação revertida no bloco ${parsed.blockNumber}. Os saldos foram preservados.`,
+    );
+    setStatusMeta(
+      `Recibo no bloco ${parsed.blockNumber} · ${succeeded ? "transferência confirmada" : "transferência revertida"}.`,
+    );
+
+    const receiptEvidence: EvidenceViewModel = {
+      kicker: "Recibo canônico",
+      title: succeeded ? "Comprovante da transferência." : "Comprovante de reversão.",
+      outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
+      outcomeTone: succeeded ? "ok" : "danger",
+      asset: resolvedAsset,
+      amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+      senderDisplay: "Instância reservada (Sepolia)",
+      recipientDisplay: RECIPIENT_META[resolvedRole].label,
+      timestampDisplay: `Bloco ${parsed.blockNumber}`,
+      sourceLabel: "Recibo confirmado em bloco (receipt)",
+      networkLabel: "Sepolia (11155111)",
+      note: succeeded
+        ? "Recibo confirmado na testnet Sepolia. Ativos fictícios sem valor monetário."
+        : "A execução reverteu em contrato; nenhuma movimentação de saldo ocorreu.",
+      explorerUrl: `${SEPOLIA_EXPLORER_TX_BASE}${parsed.txHash}`,
+      explorerLabel: "Ver transação na Sepolia",
+      technicalFields: [
+        { label: "Quantidade em atoms (10^-6)", value: PUBLIC_DEMO_AMOUNT_ATOMS },
+        { label: "Origem técnica", value: "receipt" },
+        { label: "Status do recibo", value: parsed.status },
+        { label: "Bloco", value: parsed.blockNumber },
+        { label: "Hash do bloco", value: parsed.blockHash },
+        { label: "Hash da transação", value: parsed.txHash },
+        { label: "Chave de idempotência", value: savedAttempt.id },
+      ],
+      rawPayload: parsed.raw,
+    };
+
+    setActivity((prev) => {
+      if (prev.some((item) => item.id === `receipt-${parsed.txHash}`)) return prev;
+      return [
+        {
+          id: `receipt-${parsed.txHash}`,
+          kind: "TRANSFER",
+          timestampDisplay: `Bloco ${parsed.blockNumber}`,
+          asset: resolvedAsset,
+          amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+          counterparty: RECIPIENT_META[resolvedRole].label,
+          outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
+          tone: succeeded ? "ok" : "danger",
+          sourceTag: "Recibo",
+          evidence: receiptEvidence,
+        },
+        ...prev,
+      ];
+    });
   }
 
-  function onQuery(event: FormEvent) { event.preventDefault(); void run(() => consult(lease)); }
-  return <main className={styles.panel}>
-    <h1>Transferências na Sepolia</h1>
-    <section>
-      <h2>Política e evidência pública</h2>
-      <p>No bloco 12.242.515, a política inicial fixava o limite por grupo em 25% e a carência em sete dias para EURf e USDf.</p>
-      <a href="https://sepolia.etherscan.io/tx/0xfe49e9407dd5304a0b7152658e125a1ce094a21c39488344fe96838742f73b96">Ver implantação da política</a>
-      <a href="https://sepolia.etherscan.io/tx/0xbfa4b3c567c9677f25270402a8a080112e63e220df0bb737457b7751e233fe97">Ver implantação do registro de elegibilidade</a>
-    </section>
-    <section>
-      <h2>{lease ? "Consultar minha sessão" : "Consultar a instância de referência"}</h2>
-      <p>A simulação verifica uma transferência de 30 unidades. Você pode consultar sem consumir uma vaga.</p>
-      <form action="/api/public/transfer" method="get" onSubmit={onQuery}>
-        <label>Moeda <select name="asset" value={asset} disabled={busy} onChange={e => { setAsset(e.target.value as Asset); resetDecision(); }}>
-          <option>EURf</option><option>USDf</option>
-        </select></label>
-        <label>Destinatário <select name="recipientRole" value={role} disabled={busy} onChange={e => { setRole(e.target.value as RecipientRole); resetDecision(); }}>
-          {Object.entries(recipientLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-        <button type="submit" disabled={busy}>Consultar regras</button>
-      </form>
-    </section>
-    <section>
-      <h2>Experiência transacional</h2>
-      {!lease && !attempt && (operational ? <>
-        <p>Ao iniciar, você ocupa uma instância exclusiva por cinco minutos. O envio exige uma confirmação separada.</p>
-        <button type="button" disabled={busy || attempt === null} onClick={() => void run(start)}>Iniciar experiência transacional</button>
-      </> : <p>Aguardando ativação das sessões na Sepolia.</p>)}
-      {lease && !attempt && <p>Sessão reservada. Consulte a operação para confirmar o envio.</p>}
-      {confirmation && !attempt && <button type="button" disabled={busy} onClick={() => void run(submit)}>Confirmar envio de 30 {asset}</button>}
-      {attempt && <>{txHash ? <a href={"https://sepolia.etherscan.io/tx/" + txHash}>Ver tentativa na Sepolia</a> :
-        <p>Tentativa pendente de reconciliação.</p>}
-        <button type="button" disabled={busy} onClick={() => void run(receipt)}>Verificar recibo</button></>}
-    </section>
-    <p role="status">{busy ? "Consultando…" : message}</p>
-  </main>;
+  function handleQuerySubmit(event: FormEvent) {
+    event.preventDefault();
+    void runExclusive(() => consult(lease));
+  }
+
+  const recipientInfo = RECIPIENT_META[role];
+  const concentrationProps = useMemo(() => {
+    if (!lastRead || isStale) return null;
+    return derivePublicConcentration(lastRead, recipientInfo.label);
+  }, [isStale, lastRead, recipientInfo.label]);
+
+  const ruleRows = useMemo(() => {
+    if (!lastRead || isStale) return [];
+    return buildPublicRuleRows(lastRead);
+  }, [isStale, lastRead]);
+
+  // If a saved attempt was loaded from sessionStorage after a page refresh, surface pending state clearly.
+  const effectiveVerdictKind: VerdictKind =
+    savedAttempt && verdictKind === "idle" ? "pending" : verdictKind;
+  const effectiveVerdictTitle = busy
+    ? "Consultando…"
+    : savedAttempt && verdictKind === "idle"
+      ? "Confirmação pendente."
+      : verdictTitle;
+  const effectiveVerdictDesc =
+    savedAttempt && verdictKind === "idle"
+      ? txHash
+        ? "Tentativa anterior preservada após recarregar a página. Consulte o recibo sem reenviar."
+        : "Tentativa pendente de reconciliação preservada após recarregar a página."
+      : verdictDesc;
+
+  const senderBalanceText = lastRead?.sender?.balanceAtoms
+    ? `${formatAtomsParts(lastRead.sender.balanceAtoms).compact} ${lastRead.asset}`
+    : null;
+
+  return (
+    <AppShell
+      activeSection={activeSection}
+      onSelectSection={setActiveSection}
+      showMarket={true}
+      activityCount={activity.length}
+      environmentKind={lease ? "sepolia-session" : "sepolia-read"}
+      environmentLabel={
+        lease ? "Sessão Sepolia · Ativos fictícios" : "Consulta Sepolia · Ativos fictícios"
+      }
+      suppressLiveRegion={true}
+      footerLeft={
+        <span>
+          {lease ? "Sessão reservada · Sepolia (11155111)" : "Consulta pública · Sepolia (11155111)"}
+        </span>
+      }
+      footerRight={
+        <div className={styles.footerGroup}>
+          <button
+            type="button"
+            className={styles.subtleBtn}
+            onClick={() => {
+              setActiveSection("transfer");
+              window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+            }}
+            data-testid="replay-workspace-assembly-btn"
+          >
+            <RotateCcwIcon size={13} />
+            <span>Rever montagem</span>
+          </button>
+          <button
+            type="button"
+            className={styles.subtleBtn}
+            onClick={() => setActiveSection("intro")}
+            data-testid="open-editorial-intro-btn"
+          >
+            Apresentação
+          </button>
+        </div>
+      }
+      dialogs={
+        <>
+          <ConfirmTransferDialog
+            open={reviewOpen}
+            asset={asset}
+            amountAtoms={PUBLIC_DEMO_AMOUNT_ATOMS}
+            senderDisplay="Instância reservada (Sepolia)"
+            recipientDisplay={recipientInfo.label}
+            policyContext={
+              lastRead
+                ? `Bloco ${lastRead.snapshot.blockNumber} · política época ${lastRead.policyRef.activationEpoch}`
+                : "Política ativa na Sepolia"
+            }
+            sourceLabel="Consulta on-chain na sessão (eth_call)"
+            networkLabel="Sepolia (11155111)"
+            confirmLabel={`Enviar 30 ${asset}`}
+            submitting={busy}
+            onCancel={() => setReviewOpen(false)}
+            onConfirm={() => void runExclusive(handleSubmitTransfer)}
+          />
+          <EvidenceDrawer
+            open={selectedEvidence !== null}
+            evidence={selectedEvidence}
+            onClose={() => setSelectedEvidence(null)}
+          />
+        </>
+      }
+    >
+      {activeSection === "intro" ? (
+        <EditorialOpening
+          active={activeSection === "intro"}
+          onEnterWorkspace={() => setActiveSection("transfer")}
+          environmentFootNote="Sepolia · ativos fictícios"
+        />
+      ) : null}
+
+      {activeSection === "transfer" ? (
+        <div ref={transferStageRef} className={styles.transferStage}>
+          <div className={styles.pageHeader}>
+            <div>
+              <p className={styles.kicker}>
+                {lease ? "Sessão Sepolia / " : "Sepolia / "}
+                {asset}
+              </p>
+              <h1 className={styles.pageTitle} data-assembly-target="0">
+                Transferir.
+              </h1>
+            </div>
+
+            <div className={styles.contextBalances} data-assembly-target="3">
+              <div className={styles.balanceItem}>
+                <span className={styles.balanceLabel}>Quantidade da demonstração</span>
+                <strong className={`${styles.balanceValue} tabular-nums`}>
+                  30,00<span className={styles.balanceUnit}>{asset}</span>
+                </strong>
+              </div>
+              {senderBalanceText ? (
+                <div className={styles.balanceItem}>
+                  <span className={styles.balanceLabel}>Saldo na consulta</span>
+                  <strong className={`${styles.balanceValue} tabular-nums`}>
+                    {senderBalanceText}
+                  </strong>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className={styles.workspace}>
+            <div className={styles.composer} data-assembly-target="1">
+              <form
+                action="/api/public/transfer"
+                method="get"
+                onSubmit={handleQuerySubmit}
+                className={styles.formBlock}
+                aria-label={lease ? "Consultar minha sessão" : "Consultar a instância de referência"}
+              >
+                <div className={styles.topRow}>
+                  <span className={styles.fieldLabel}>Quantidade da demonstração</span>
+                  <label className={styles.assetSelectWrap}>
+                    <span className="visually-hidden">Moeda</span>
+                    <select
+                      name="asset"
+                      value={asset}
+                      disabled={busy}
+                      className={styles.assetSelect}
+                      onChange={(e) => {
+                        setAsset(e.target.value as Asset);
+                        resetDecisionOnEdit();
+                      }}
+                      data-testid="public-asset-select"
+                    >
+                      <option value="EURf">EURf</option>
+                      <option value="USDf">USDf</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className={styles.amountDisplayBlock}>
+                  <div className={`${styles.amountHero} tabular-nums`} data-testid="public-demo-amount">
+                    30,00<span className={styles.amountUnit}>{asset}</span>
+                  </div>
+                  <p className={styles.helperLine}>
+                    Quantidade fixa da demonstração: 30 {asset}. A consulta em leitura não consome vaga.
+                  </p>
+                </div>
+
+                <div className={styles.recipientBlock}>
+                  <label htmlFor="public-recipient-select" className={styles.fieldLabel}>
+                    Destinatário
+                  </label>
+                  <div className={styles.recipientRow}>
+                    <span
+                      className={`${styles.avatar} ${recipientInfo.warning ? styles.avatarWarn : ""}`}
+                      aria-hidden="true"
+                    >
+                      {recipientInfo.initials}
+                    </span>
+                    <select
+                      id="public-recipient-select"
+                      name="recipientRole"
+                      value={role}
+                      disabled={busy}
+                      className={styles.recipientSelect}
+                      onChange={(e) => {
+                        setRole(e.target.value as RecipientRole);
+                        resetDecisionOnEdit();
+                      }}
+                      data-testid="public-recipient-select"
+                    >
+                      {(Object.keys(RECIPIENT_META) as RecipientRole[]).map((key) => (
+                        <option key={key} value={key}>
+                          {RECIPIENT_META[key].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className={styles.recipientDetail}>{recipientInfo.detail}</p>
+                </div>
+
+                <div className={styles.queryActionRow}>
+                  <button
+                    type="submit"
+                    className={styles.secondaryBtn}
+                    disabled={busy}
+                    data-testid="public-consult-btn"
+                  >
+                    Consultar regras
+                  </button>
+                </div>
+              </form>
+
+              <div className={styles.sessionStep}>
+                {!lease && !savedAttempt ? (
+                  operational ? (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        disabled={busy || attemptRaw === null}
+                        onClick={() => void runExclusive(handleStartSession)}
+                        data-testid="start-session-btn"
+                      >
+                        <span>Iniciar experiência transacional</span>
+                        <ArrowRightIcon size={16} />
+                      </button>
+                      <p className={styles.stepNote}>
+                        <LockIcon size={13} />
+                        <span>
+                          Ocupa uma instância exclusiva por 5 minutos. O envio exige uma confirmação separada.
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    <p className={styles.helperLine}>
+                      Aguardando ativação das sessões transacionais na Sepolia.
+                    </p>
+                  )
+                ) : null}
+
+                {lease && !savedAttempt && !confirmation ? (
+                  <p className={styles.helperLine}>
+                    Sessão reservada. Consulte a operação acima para liberar a confirmação de envio.
+                  </p>
+                ) : null}
+
+                {lease && confirmation && !savedAttempt ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.primaryBtn}
+                      disabled={busy}
+                      onClick={() => void runExclusive(handleSubmitTransfer)}
+                      data-testid="public-confirm-send-btn"
+                    >
+                      <span>Confirmar envio de 30 {asset}</span>
+                      <ArrowRightIcon size={16} />
+                    </button>
+                    <div className={styles.stepNoteRow}>
+                      <span className={styles.stepNote}>
+                        <LockIcon size={13} />
+                        <span>Envio assinado na instância reservada da Sepolia.</span>
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.textBtn}
+                        disabled={busy}
+                        onClick={() => setReviewOpen(true)}
+                      >
+                        Revisar detalhes
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>
+
+            <RuleVerdict
+              kind={busy ? "checking" : effectiveVerdictKind}
+              headingRight={lease ? "Sessão Sepolia" : "Consulta pública"}
+              title={effectiveVerdictTitle}
+              description={effectiveVerdictDesc}
+              statusMeta={busy ? undefined : statusMeta || undefined}
+              asStatusRegion={true}
+              primaryAction={
+                savedAttempt
+                  ? {
+                      label: "Verificar recibo",
+                      onClick: () => void runExclusive(handleCheckReceipt),
+                      disabled: busy,
+                      testId: "public-check-receipt-btn",
+                    }
+                  : null
+              }
+              secondaryLink={
+                txHash
+                  ? {
+                      label: "Ver tentativa na Sepolia",
+                      href: `${SEPOLIA_EXPLORER_TX_BASE}${txHash}`,
+                    }
+                  : null
+              }
+              concentration={concentrationProps}
+              rules={ruleRows}
+              onOpenEvidence={
+                lastRead && !isStale
+                  ? () => setSelectedEvidence(buildEvidenceFromRead(lastRead))
+                  : undefined
+              }
+              evidenceDisabled={!lastRead || isStale}
+              evidenceLabel="Ver evidência da consulta"
+              assemblyTarget="2"
+            />
+          </div>
+
+          <section className={styles.proofStrip} aria-label="Política e evidência pública na Sepolia">
+            <span>
+              Bloco 12.242.515 · política inicial: teto 25% por grupo e carência de 7 dias para EURf e USDf.
+            </span>
+            <div className={styles.proofLinks}>
+              {SEPOLIA_DEPLOY_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={styles.proofLink}
+                >
+                  <span>{link.label}</span>
+                  <ArrowUpRightIcon size={13} />
+                </a>
+              ))}
+            </div>
+          </section>
+
+          <LapLaceAssembly
+            ref={workspaceAssemblyRef}
+            rootRef={transferStageRef}
+            active={activeSection === "transfer"}
+            onceKey="lapllace-workspace-assembly-v1"
+            revealWithClipPath={false}
+          />
+        </div>
+      ) : null}
+
+      {activeSection === "market" ? (
+        <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+      ) : null}
+
+      {activeSection === "activity" ? (
+        <SessionActivityTable
+          rows={activity}
+          footnote="Consultas on-chain (eth_call) e recibos desta navegação na Sepolia."
+          onSelectEvidence={setSelectedEvidence}
+          onStartTransfer={() => setActiveSection("transfer")}
+        />
+      ) : null}
+
+      {activeSection === "rules" ? (
+        <ActivePolicyView
+          policyConfig={SEPOLIA_INITIAL_POLICY}
+          activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
+          configHash={lastRead?.policyRef.configHash ?? null}
+          sourceLabel={
+            lastRead
+              ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Época ${lastRead.policyRef.activationEpoch}`
+              : "Sepolia · Referência bloco 12.242.515"
+          }
+          footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
+          deployedLinks={SEPOLIA_DEPLOY_LINKS}
+        />
+      ) : null}
+    </AppShell>
+  );
 }
