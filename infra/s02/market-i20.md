@@ -60,6 +60,43 @@ A1 revisa os bytes e obtém autorização própria para o novo digest. Use o mes
 node infra/s02/market-i20.mjs preview $intentDir $renewedFile $renewedDigest positive-offer --original $originalFile
 ```
 
+### Sequência por recibo da renovação
+
+Use o nonce efetivamente registrado no plano renovado. A tabela mostra a projeção se os fundings originais consumirem os nonces administrativos 27 e 28 e os nonces iniciais de seller e buyer continuarem em 0 e 1. Todos os passos têm valor nativo zero, max fee de 100.000.016 wei/gas e prioridade de 100.000.000 wei/gas.
+
+| Etapa | Ator e nonce projetado | Teto gas | Teto wei | Recibo ou efeito exigido para avançar |
+| --- | --- | ---: | ---: | --- |
+| `positive-offer` | seller 0 | 2.084.358 | 208.435.833.349.728 | Os dois fundings originais confirmados. Oferta de 30 EURf, com ID de `OfferCreated`. |
+| `positive-proposal` | buyer 1 | 3.057.429 | 305.742.948.918.864 | ID da oferta anterior. Proposta a 1.078.000 micros, com ID e `termsHash` confirmados. |
+| `positive-seller-approve` | seller 1 | 170.378 | 17.037.802.726.048 | Proposta confirmada. `Approval` e allowance EURf de 30.000.000 átomos ao Market. |
+| `positive-buyer-approve` | buyer 2 | 170.378 | 17.037.802.726.048 | Approval do seller confirmado. `Approval` e allowance USDf de 32.340.000 átomos ao Market. |
+| `positive-accept` | seller 2 | 952.504 | 95.250.415.240.064 | Ambos os approvals e `termsHash` canônicos. `TradeSettled`, três `Transfer`, oferta/proposta liquidadas e allowances zero. |
+| `negative-offer` | seller 3 | 2.084.358 | 208.435.833.349.728 | Liquidação positiva confirmada. Novo ID de oferta de 30 EURf. |
+| `negative-proposal` | buyer 3 | 3.057.429 | 305.742.948.918.864 | ID da oferta negativa. Novo ID de proposta e `termsHash`. |
+| `negative-seller-approve` | seller 4 | 170.378 | 17.037.802.726.048 | Proposta negativa confirmada. Approval EURf exato. |
+| `negative-buyer-approve` | buyer 4 | 170.378 | 17.037.802.726.048 | Approval do seller confirmado. Approval USDf exato. |
+| `suspend-treasury` | admin 29 | 100.000 | 10.000.001.600.000 | Ambos os approvals, autorização administrativa e reserva de restauração. Evento e epoch suspenso confirmados. |
+| `negative-accept` | seller 5 | 521.114 | 52.111.408.337.824 | Suspensão confirmada e simulação isolada de `EligibilityChanged`. Recibo revertido, zero logs e posições preservadas. |
+| `restore-treasury` | admin 30 | 100.000 | 10.000.001.600.000 | Recibo negativo confirmado no fluxo normal. Na contingência, hash da suspensão, hash do aceite se existir, exclusão e autorização separada. Evento e epoch ativo confirmados. |
+
+Cada linha depende do recibo canônico anterior, com duas confirmações. Os IDs e `termsHash` vêm dos eventos e getters, sem copiar valores da simulação. Após autorização de cada fase, use `preview` e `check` no mesmo diário. Um `UNKNOWN` interrompe a sequência normal e preserva o intento. Use apenas a rota de contingência descrita abaixo se for necessário restaurar antes da reconciliação conclusiva do aceite negativo.
+
+```powershell
+$renewalArgs = @($intentDir, $renewedFile, $renewedDigest)
+$originalArgs = @('--original', $originalFile)
+node infra/s02/market-i20.mjs preview @renewalArgs $stepId @originalArgs
+# Somente o operador autorizado, após a assinatura privada da etapa:
+node infra/s02/market-i20.mjs assemble @renewalArgs $stepId $signatureFile @originalArgs
+$rawFile = Join-Path $intentDir "$stepId.raw"
+node infra/s02/market-i20.mjs submit @renewalArgs $stepId $rawFile @originalArgs
+node infra/s02/market-i20.mjs check @renewalArgs $stepId @originalArgs
+$recoveryArgs = @('--recover', $restoreFile, $restoreDigest)
+node infra/s02/market-i20.mjs preview @renewalArgs restore-treasury @recoveryArgs @originalArgs
+node infra/s02/market-i20.mjs check @renewalArgs restore-treasury @recoveryArgs @originalArgs
+```
+
+Reestime cada passo no estado real após o predecessor, incluindo ambos os approvals e a restauração. O aceite negativo usa o gás da simulação validada no estado suspenso. Exija a margem de 25% dentro do teto, taxas compatíveis, nonce estável, janela vigente e saldos suficientes com a reserva I10. Limites e saldos do Anvil servem à prova funcional. Se a leitura real exceder um teto, pause para nova revisão. [Limpeza após restauração](i20-cleanup-preflight.md)
+
 Use o mesmo diretório persistente privado por toda a operação. A1 confere o digest dos bytes e a autorização explícita da fase antes de preview, assinatura e envio. O operador usa Sepolia, EIP-1559, valor e destinatário congelados e exclusão pelo remetente/nonce.
 
 ```powershell

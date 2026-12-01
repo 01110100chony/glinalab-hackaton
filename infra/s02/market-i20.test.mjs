@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
-import { buildMigration, buildPlan, deploy, i10Reserve, migrationCaps, sellerGroup } from "./market-i20-plan.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { encodeEventTopics, encodeFunctionData, encodeFunctionResult, keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
+import { eligibilityRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
+import { buildMigration, buildPlan, deploy, encodeStep, fee, i10Reserve, migrationCaps, sellerGroup, tip } from "./market-i20-plan.mjs";
 import { checkReceipt, decodeReviewed, operate, renewRound, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
 import { checkRoundReadiness, summarizeRound } from "./market-i20-readiness.mjs";
 
@@ -185,8 +189,131 @@ async function renewalFixture(t) {
   const make = () => renewRound(rpc, directory, bytes, digest, {
     observeState: async () => structuredClone(after), verifyMigration: async () => before.migration,
   });
-  return { directory, bytes, digest, after, original, paths, transactions, blocks, rpc, make };
+  return { directory, bytes, digest, before, after, original, paths, transactions, blocks, historicalBalances, rpc, make };
 }
+
+async function cliFixture(t) {
+  const f = await renewalFixture(t);
+  const { directory, before, after, blocks, paths, transactions, historicalBalances } = f;
+  after.head.gasLimit = hex(30_000_000);
+  const reads = {};
+  const record = (method, args, result) => { reads[JSON.stringify([method, ...args])] = result; };
+  function getter(target, abi, functionName, args, blockHash, result) {
+    record("eth_call", [target, encodeFunctionData({ abi, functionName, args }), blockHash],
+      encodeFunctionResult({ abi, functionName, result }));
+  }
+  const transfer = { address: deploy.eur, topics: encodeEventTopics({ abi: restrictedCurrencyAbi,
+    eventName: "Transfer", args: { from: deploy.buyer, to: seller } }), data: toHex(60_000_000n, { size: 32 }) };
+  const link = { address: deploy.eligibility, topics: encodeEventTopics({ abi: eligibilityRegistryAbi,
+    eventName: "WalletLinked", args: { wallet: seller, groupId: sellerGroup } }), data: "0x" };
+  const migration = [
+    { id: "link-seller", role: "admin", from: deploy.admin, to: deploy.eligibility, functionName: "linkWallet",
+      args: [seller, sellerGroup], gas: migrationCaps.link, nonce: 25n, logs: [link] },
+    { id: "seed-seller", role: "buyer", from: deploy.buyer, to: deploy.eur, functionName: "transfer",
+      args: [seller, 60_000_000n], gas: migrationCaps.seed, nonce: 0n, logs: [transfer] },
+  ];
+  // Put the commercial buyer after its seed nonce while preserving the original funding amounts and journal paths.
+  before.players.buyer.sequence = after.players.buyer.sequence = [1n, 1n, 1n];
+  for (const [i, { logs, ...step }] of migration.entries()) {
+    const block = 98 + i;
+    const envelope = rpcEnvelope(JSON.parse(json({ ...step, data: encodeStep(step), value: 0n, maxFeePerGas: fee, maxPriorityFeePerGas: tip })));
+    const tx = { ...envelope, input: envelope.data, hash: hash(181 + i), chainId: hex(deploy.chainId),
+      blockNumber: hex(block), blockHash: hash(block), transactionIndex: "0x0" };
+    transactions.set(tx.hash, { tx, receipt: { transactionHash: tx.hash, from: tx.from, to: tx.to, blockNumber: tx.blockNumber,
+      blockHash: tx.blockHash, transactionIndex: tx.transactionIndex, type: "0x2", status: "0x1", logs,
+      gasUsed: "0x5208", effectiveGasPrice: hex(tip + 8n) } });
+    blocks.set(tx.blockNumber, { number: tx.blockNumber, hash: tx.blockHash, parentHash: hash(block - 1), baseFeePerGas: "0x8" });
+    migration[i] = { id: step.id, hash: tx.hash, blockNumber: tx.blockNumber, blockHash: tx.blockHash,
+      nonce: String(step.nonce), gas: String(step.gas) };
+  }
+  before.migration = migration;
+  getter(deploy.eligibility, eligibilityRegistryAbi, "walletState", [seller], hash(98), before.players.seller.wallet);
+  for (const [i, senderBalance] of [160_000_000n, 100_000_000n].entries()) {
+    const block = hash(98 + i);
+    getter(deploy.eur, restrictedCurrencyAbi, "balanceOf", [seller], block, i ? 60_000_000n : 0n);
+    getter(deploy.eur, restrictedCurrencyAbi, "balanceOf", [deploy.buyer], block, senderBalance);
+    getter(deploy.eur, restrictedCurrencyAbi, "groupBalance", [sellerGroup], block, i ? 150_000_000n : 90_000_000n);
+  }
+  const original = join(directory, "original.json");
+  const reviewed = json({ state: before, plan: buildPlan(before) });
+  const originalDigest = keccak256(reviewed);
+  await writeFile(original, reviewed);
+  for (const row of paths) await writeFile(row.path, json({ ...row.intent, digest: originalDigest }));
+  const fixturePath = join(directory, "fixture.json");
+  await writeFile(fixturePath, JSON.stringify({ after, blocks: Object.fromEntries(blocks), transactions: Object.fromEntries(transactions),
+    balances: Object.fromEntries(historicalBalances), reads }, (_, value) => typeof value === "bigint" ? `${value}n` : value));
+  const preloader = join(directory, "transport.mjs");
+  await writeFile(preloader, `import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { mock } from 'node:test';
+import * as real from ${JSON.stringify(new URL("./market-i20-plan.mjs", import.meta.url).href)};
+const { after, blocks, transactions, balances, reads } = JSON.parse(await readFile(${JSON.stringify(fixturePath)}, 'utf8'),
+  (_, value) => typeof value === 'string' && /^(0|[1-9][0-9]*)n$/.test(value) ? BigInt(value.slice(0, -1)) : value);
+mock.module(${JSON.stringify(new URL("./market-i20-plan.mjs", import.meta.url).href)},
+  { namedExports: { ...real, observe: async (_, { seller }) => {
+    assert.equal(seller, after.players.seller.address);
+    return structuredClone(after);
+  } } });
+globalThis.fetch = async (url, options) => {
+  assert.equal(url.href, 'https://fixture.invalid/');
+  const { method, params: [a,b] = [], id } = JSON.parse(options.body);
+  let result;
+  switch (method) {
+    case 'eth_chainId': result = '0xaa36a7'; break;
+    case 'eth_getBlockByNumber': result = blocks[a === 'latest' ? after.head.number : a]; break;
+    case 'eth_getTransactionByHash': result = transactions[a]?.tx; break;
+    case 'eth_getTransactionReceipt': result = transactions[a]?.receipt; break;
+    case 'eth_getBalance': assert.equal(b.requireCanonical, true); result = '0x' + balances[a + ':' + b.blockHash].toString(16); break;
+    case 'eth_getTransactionCount': result = '0x' + Object.values(after.players).find(actor => actor.address === a).sequence[0].toString(16); break;
+    case 'eth_estimateGas': assert.equal(b, after.head.number); result = '0x61a80'; break;
+    case 'eth_call':
+      assert.equal(b.requireCanonical, true);
+      result = reads[JSON.stringify([method, a.to, a.data, b.blockHash])];
+      if (result === undefined && a.from === after.players.seller.address && a.to === real.deploy.market &&
+          a.data.startsWith('0x386b8b0c') && b.blockHash === after.head.hash) result = '0x';
+      break;
+    default: assert.fail('unexpected RPC ' + method);
+  }
+  assert.notEqual(result, undefined, 'missing fixture for ' + method);
+  return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+};`);
+  const run = (...args) => promisify(execFile)(process.execPath, ["--experimental-test-module-mocks", "--import", pathToFileURL(preloader).href,
+    fileURLToPath(new URL("./market-i20.mjs", import.meta.url)), ...args],
+  { env: { ...process.env, SEPOLIA_RPC_URL: "https://fixture.invalid/", SEPOLIA_ARCHIVE_RPC_URL: "" }, windowsHide: true });
+  return { ...f, original, originalDigest, run };
+}
+
+test("v2 CLI goes from the two original funding receipts to a renewed offer preflight without writes", async t => {
+  const f = await cliFixture(t);
+  const entries = await readdir(f.directory);
+  const journals = await Promise.all(f.paths.map(({ path }) => readFile(path, "utf8")));
+  const { stdout } = await f.run("renew", f.directory, f.original, f.originalDigest);
+  const bytes = Buffer.from(stdout);
+  const reviewed = JSON.parse(stdout);
+  assert.equal(reviewed.plan.steps.length, 12);
+  assert.deepEqual(reviewed.plan.actorFunding, { seller: "0", buyer: "0" });
+  const digest = keccak256(bytes);
+  assert.notEqual(digest, f.originalDigest);
+  const renewed = join(f.directory, "renewed.json");
+  await writeFile(renewed, bytes);
+  const preview = (...args) => f.run("preview", f.directory, renewed, digest, ...args);
+  const result = JSON.parse((await preview("positive-offer", "--original", f.original)).stdout);
+  assert.equal(result.status, "READY_FOR_REVIEW");
+  assert.equal(result.step.nonce, "0");
+  assert.equal(result.step.gas, "2084358");
+  assert.equal(result.measuredGas, "400000");
+  assert.equal(result.marginGas, "500000");
+  assert.equal(result.step.data, reviewed.plan.steps[0].data);
+  assert.match(result.signingHash, /^0x[0-9a-f]{64}$/);
+  await assert.rejects(preview("fund-buyer", "--original", f.original), { stderr: /Etapa fora do plano/ });
+  await assert.rejects(preview("positive-proposal", "--original", f.original), { stderr: /Aguardando recibo e efeitos de positive-offer/ });
+  assert.deepEqual((await readdir(f.directory)).sort(), [...entries, "renewed.json"].sort());
+  assert.deepEqual(await Promise.all(f.paths.map(({ path }) => readFile(path, "utf8"))), journals);
+  t.diagnostic(JSON.stringify({ evidence: "synthetic RPC", originalDigest: f.originalDigest, renewedDigest: digest,
+    reconciledFunding: reviewed.plan.renewal.funding, renewedSteps: reviewed.plan.steps.length, status: result.status,
+    step: result.step.id, nonce: result.step.nonce, measuredGas: result.measuredGas, marginGas: result.marginGas, gasCap: result.step.gas,
+    journalsUnchanged: true }));
+});
 
 test("renews only an expired and pristine commercial window using the original funding journal", async t => {
   const f = await renewalFixture(t);
