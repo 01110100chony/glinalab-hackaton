@@ -45,6 +45,33 @@ O operador reconciliou `fund-seller` na Sepolia no bloco 12.248.281, hash `0x361
 
 `fund-buyer` é a próxima operação autorizada. O preflight completo depende das leituras EIP-1898 por hash. Na sessão de A1, os RPCs públicos recusaram essas leituras ou limitaram a consulta. Preserve o nonce 28, o digest e os limites acima ao repetir com o RPC de arquivo autorizado.
 
+### Concluir funding do buyer
+
+No PowerShell que tem `SEPOLIA_ARCHIVE_RPC_URL` configurado, use o operador local da raiz do projeto. O modo `Execute` repete o preflight, confere o recibo do seller, o nonce 28, o destinatário, o valor e as taxas autorizados. Se já houver intento, ele reconcilia pelo hash gravado. Consulte o resultado após duas confirmações.
+
+```powershell
+Set-Location -LiteralPath 'C:\projetos2026\glinalab-laplace\glinalab-laplace'
+if (-not $env:SEPOLIA_ARCHIVE_RPC_URL) { throw 'RPC de arquivo autorizado indisponível neste PowerShell.' }
+& '.\.local\coordination\i20-funding-owner.ps1' -Actor buyer -Mode Execute
+# Após a segunda confirmação
+& '.\.local\coordination\i20-funding-owner.ps1' -Actor buyer -Mode Check
+```
+
+O diário local ainda estava sem intento e a leitura Sepolia retornou `latest = pending = 28`, com `275.306.198.266.416 wei` no buyer. O `preview` completo continua dependente do RPC de arquivo. Teto de `554.755.910.574.704 wei`, incluindo o crédito de `528.832.006.426.880 wei`.
+
+### Próximas autorizações agrupadas
+
+Os valores abaixo delimitam as fases para uma única revisão. I10 e I20 precisam de instâncias disjuntas para completar os percursos controlados. As capacidades de teste usam somente signers dedicados, manifesto verificado, janela de até 30 minutos e uma réplica sobre o mesmo SQLite. Reestime cada ação após o recibo anterior.
+
+| Fase | Limites de referência a revisar | Dependência de execução |
+| --- | --- | --- |
+| Railway e perfis dedicados | Um deploy no serviço `glinalab-hackaton`, ambiente `production`, com créditos existentes. Ajuste direcionado de proprietário do `/data` durante a virada. Ativar apenas a partição, signer e quota do ensaio. | Q10 elegível para o SHA publicado, tar verificado, health e volume gravável pelo UID do runtime. Exclua chaves administrativas do host. [Preparação Railway](RAILWAY.md#preparar-a-promoção-no-windows) |
+| I10 | Um envio permitido e uma reversão operacional separada de 30 EURf cada, teto combinado de `157.259.701.403.472 wei`. | Instância G1 disjunta, signer e destinatários verificados. A UI bloqueia a negativa. Nomeie a reserva, o nonce e as taxas no perfil final. |
+| I20 positivo | Até cinco ações, `6.435.047 gas` e `643.504.802.960.752 wei`, com allowances exatas. | Fundings confirmados, dois atores isolados, preflights individuais e IDs derivados dos recibos. |
+| I20 reversão e restauração | Sete etapas de referência, `6.203.657 gas` e `620.365.799.258.512 wei`, incluindo reserva para restauração. A limpeza de allowances e oferta tem envelope próprio. | Revisar com A2 a contingência e os recibos da rodada positiva antes de habilitar a suspensão. |
+| Lens G3 | `29.182.212 gas` e `2.918.221.666.915.392 wei` no preflight de referência a `100.000.016 wei/gas`. | I20 aceito e nonce real medido antes do deploy. Confirmar o bytecode e ativar o binding autenticado somente após o recibo. [Operador Lens](../../infra/s02/lens-preflight.md) |
+| Capacidade para Q21 e banca | Começar com instâncias de transferência disjuntas. A tabela abaixo compara as alternativas de preparo e os créditos de uso. | Aprovar o número e os perfis após a revisão de orçamento e manter a exploração acessível sem lease. |
+
 ## Autonomia de ensaio · corte incremental
 
 Use o [provider atual](../../packages/server/src/session/g1-signer-provider.ts) com os signers dedicados no runtime e mantenha o operador administrativo separado. O provider hoje valida a Sepolia, o endereço, o saldo, as taxas e o gas. Os handlers enumeram ações e usam idempotência e quota no SQLite. A autorização de ensaio acrescenta uma janela explícita com manifesto, capacidades, ordem, ações e argumentos aprovados, limites por passo e teto do lote. O agente chama as rotas já existentes. A1 usa o mesmo diário para verificar recibo e próximo passo.

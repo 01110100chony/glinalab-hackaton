@@ -137,3 +137,14 @@ Os blocos seguintes reutilizam as mesmas sessões. A2 entregou o preflight do Le
 - A3 concluiu `ctx_cb0876e8e5db` em `8844c72`, integrado em `49edb28`. Com perfil sintético e Anvil, o standalone Windows de A3 emitiu uma única sessão por ator, comprovou isolamento em dois navegadores e expirou as capacidades. A1 incluiu o launcher no stage e verificou a recusa sem perfil no smoke. A emissão no tar Linux e o aceite em Sepolia seguem pendentes.
 
 - A5 concluiu `ctx_ae3b689cba44` em `6b55f4b`, integrado em `566900b`. Passaram 19 testes, lint, sintaxe do workflow e recolha do artefato anterior com o mesmo SHA-256 do handoff. O replay Linux do candidato passou e os quatro JS e mapas são idênticos aos pinos publicados. O Orca aceitou `ctx_55bf5e82593a` para A5 provar a origem dos intervalos residuais. [Evidência do replay](infra/q10/next-server-replay.md#replay-dos-quatro-bundles)
+
+### Convergência após `7a1cc07`
+
+| Frente | Bloco ativo ou encaminhamento | Evidência e dependência |
+| --- | --- | --- |
+| A2 | `ctx_bbf4cf463e03` · I20 operacional, Lens condicional e governança | Orca aceitou. Usa Anvil para dependências de recibo e política enquanto Sepolia aguarda. |
+| A3 | `ctx_071b23e6f5ab` · standalone G1/G2/G3 e perfis de ensaio | Orca aceitou. Valida o pacote integrado, preserva os signers no cofre e usa mocks para IA até os gates próprios. |
+| A4 | [Handoff manual atualizado](docs/handoff/A4-G1-G2-G3.md) | `495dea9` integrado em `268ae67`. Build, nove E2E e sete de acessibilidade passaram. Próximo corte inclui recuperação I10, U11 e a comparação P11 no navegador. |
+| A5 | `ctx_55bf5e82593a` · atribuição residual Q10 | Sessão confirmada em trabalho. Pré-release integral segue após a comprovação física. |
+
+A1 confirmou nonce 28 em `latest` e `pending`. O diário do buyer segue sem intento. O RPC público recusou a leitura histórica necessária ao preflight. O [comando exato](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#concluir-funding-do-buyer) preserva o escopo e o teto já autorizados. O [bloco de autorizações](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#próximas-autorizações-agrupadas) incorpora a verificação do volume Railway e a separação de I10 e I20.
