@@ -158,3 +158,15 @@ A1 confirmou nonce 28 em `latest` e `pending`. O diário do buyer segue sem inte
 - O Orca aceitou `ctx_9d90006ecbd1` para A2 preparar a renovação da janela I20 sem reemitir os fundings. A janela de negociação do plano atual termina em 02/12 às 01h43 BRT. A1 confirmou `fund-buyer:HASH_REQUIRED` e `buyer:INSUFFICIENT_NATIVE_RESERVE` no verificador de prontidão. O preflight de envio no RPC público de arquivo deu 429.
 - A2 concluiu `ctx_9d90006ecbd1`. O delta `b6a2f6b` entrou em `eb9033b`. A renovação depende dos recibos originais, estado intacto e revisão do novo digest. A3 concluiu `ctx_66bcd1e986ee` em `60573b8`, integrado em `993c24a`. O CLI confirmou `validated` offline e nove testes de provider passaram. Operação I20 na Sepolia e inferência autenticada seguem condicionadas aos seus envelopes. [Operador I20](infra/s02/market-i20.md) · [Spike sintético](packages/decision/README.md)
 - A5 concluiu `ctx_debabd9697e7` em `67d951d`, integrado em `602aa35`. A1 confirmou o SHA-256 do relatório de transformações e repetiu 28 testes Q10. A prova vincula mais 5.533 colunas, com 37.166 pendentes. O Orca aceitou `ctx_cb551add2178` para obter testemunho intermediário do SWC com os mesmos pinos. [Evidência Q10](infra/q10/next-server-replay.md)
+
+## Checkpoint de continuidade e critério Q10
+
+| Sessão | Encaminhamento confirmado | Trabalho e dependências |
+| --- | --- | --- |
+| A2 | `ctx_426a622e3a8e`, em execução | Fechar a prontidão I20 e a renovação, testar em Anvil e reestimar a sequência quando os dois recibos estiverem disponíveis. |
+| A3 | `ctx_572b89265cc2`, em execução | Validar a integração dos percursos no candidato e preparar a execução autenticada de JEV e Azure Foundry. Chamadas externas preservam as autorizações e os gates próprios. |
+| A4 | [Handoff manual preparado](docs/handoff/A4-G1-G2-G3.md). Recebimento não observado. | Publicar `495dea9` e fechar I10, U11 e P11 contra o harness Anvil. Remoto ainda em `fb2d016` na conferência. |
+| A5 | Orca aceitou `msg_a281917f9a53` no `ctx_cb551add2178`, em execução | Janela de 12h42 a 13h27 BRT para decidir a prova Q10. Conferir o inventário por componente dos quatro bundles e manter o gate bloqueado enquanto houver origem, licença ou aviso sem evidência. |
+| A1 | Base publicada `1cbfa55` | Atualizar o protocolo de continuidade, verificar funding em leitura e revalidar a preparação Railway enquanto Q10 e I20 avançam. |
+
+A1 adota [atribuição por componente](infra/q10-ci-distribuicao.md#critério-vigente-para-o-artefato-linux) e preserva a inspeção dirigida para contribuições ambíguas. A entrega exige inventário fechado e pré-release integral no SHA consolidado. O último tar verificado permanece inelegível. O preflight do funding buyer foi recusado pelo RPC público de arquivo com HTTP 429 e o diário permanece sem intento.

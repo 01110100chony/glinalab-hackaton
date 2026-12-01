@@ -1,5 +1,7 @@
 # Q10 · Proveniência de sete avisos no runtime Linux
 
+Para fechar `next-server`, aplique o [critério vigente por componente distribuído](q10-ci-distribuicao.md#critério-vigente-para-o-artefato-linux). As análises por intervalo abaixo permanecem como evidência histórica e servem para resolver contribuições de origem ambígua.
+
 Revisão sobre `aa050dc88adbe9858d7ce1ee98db1eeb3af5dbe7`. O candidato auditado foi montado por A1 a partir de `afd160c301da50db51f3c3612a3e4e4c3585f137`, Linux x64, build `9Rw_zRrxDEzy1g7pqHwlW`. A1 já verificou o smoke offline a 512 MiB. Esta revisão reutilizou o mesmo tar e os cinco tarballs npm existentes. [Evidência do candidato](q10-ci-distribuicao.md#ensaio-linux)
 
 ## Conteúdo efetivamente auditado

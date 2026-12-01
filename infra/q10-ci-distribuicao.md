@@ -1,5 +1,29 @@
 # Q10 · CI hospedada e distribuição Node
 
+## Critério vigente para o artefato Linux
+
+Os itens 9.5 e 13.5 exigem licenças admissíveis, declaração das dependências e possibilidade de auditoria. A atribuição de cada coluna gerada pelo compilador ou minificador era um controle interno. A unidade de aceite passa a ser o componente efetivamente distribuído, inclusive quando seu código estiver incorporado em um bundle. [Edital recebido](../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026.pdf)
+
+| Evidência | O que comprova | Limite |
+|---|---|---|
+| Pacote oficial, digest e proveniência do publicador | Identidade e integridade do pacote. Uma atestação verificada também vincula o build ao publicador e à revisão. | A licença da raiz do pacote não cobre por si só dependências incorporadas. |
+| Inventário dos módulos emitidos, externos e avisos upstream | Identidade e licença de cada componente, incluindo código vendorizado, runtime gerado de terceiros e imports resolvidos na extração. | A lista precisa corresponder aos bytes distribuídos. Manifests e source maps isolados podem omitir código gerado ou vendorizado. |
+| Reprodução fixada do build e hashes dos arquivos no tar | Vínculo entre os insumos inventariados, os bundles emitidos e o artefato promovido. | Igualdade de bytes demonstra reprodução. A compatibilidade depende do inventário e dos textos upstream. |
+| Atribuição dirigida de intervalos | Identidade de uma contribuição que continua ambígua após conferir o grafo, os insumos e as saídas. | Aplicar quando possa revelar um componente adicional ou alterar a licença ou o aviso necessário. |
+
+Para os quatro bundles de `next-server`, use as três primeiras evidências em conjunto. Exija no relatório:
+
+1. Identidade do tarball upstream e da revisão, receita e toolchain fixadas, com registro verificável das alterações do projeto. Compare os quatro JS e os quatro mapas com os hashes das emissões reproduzidas. Vincule cada arquivo distribuído ao inventário do tar.
+2. Inventário fechado por bundle com módulos efetivamente emitidos e seus insumos, código vendorizado, runtime ou templates emitidos por ferramentas e destinos externos. Use os registros da compilação, mapas e configuração upstream em conjunto. Para imports dinâmicos, documente os alvos alcançáveis na configuração entregue. Se uma contribuição não puder ser vinculada a um componente inventariado, mantenha o achado aberto e use a inspeção dirigida.
+3. Para cada componente, origem e versão ou revisão, licença upstream admissível e avisos aplicáveis com conteúdo e hash conferidos na extração final. Inclua a declaração de dependências. Componentes de origem ou licença desconhecida, licenças incompatíveis, avisos ausentes e divergências de hash continuam bloqueantes.
+4. CI e pré-release integral Linux do mesmo SHA publicado. Confirme lockfile, inventário físico, avisos, smoke e limites do runtime. A promoção usa o digest do mesmo tar e exige `eligible: true` no relatório.
+
+O timebox de 01/12 é de **12h42 a 13h27 BRT** para comparar os métodos e decidir a próxima prova. A1 adota o critério por componente. A5 usa a reprodução já obtida e verifica se o inventário fecha antes de emitir um parecer. Se ainda faltar evidência, preserve o `unknown-component`, indique qual contribuição não foi identificada e faça somente a investigação dirigida que possa resolvê-la. O candidato de `5c7ca33` continua `eligible: false`. [Pré-release Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46678216904) · [Replay dos quatro bundles](q10/next-server-replay.md#replay-dos-quatro-bundles)
+
+Na rodada de 01/12, A1 verificou pelo `pacote` do npm 11.11.0 duas assinaturas do registro e a atestação SLSA de `next@16.4.6`. A atestação vincula o SHA-512 do pacote upstream ao workflow de publicação de `vercel/next.js`, à tag `v16.4.6` e ao commit `54b876b6b161b0ecda19562eb264bec637e60d6d`. Os mapas fixados classificam todos os caminhos declarados, com 335 fontes em cada App Page, 161 em App Route e 129 em Pages. A vedação para fechar o gate continua sendo qualquer contribuição sem componente identificável ou sem aviso aplicável. [Atestação do registro npm](https://registry.npmjs.org/-/npm/v1/attestations/next@16.4.6) · [Inventário dos mapas](q10/next-server-map-inventory.json)
+
+## Histórico inicial
+
 Base de trabalho `e710651b431164c23dbc46d37285588949aef794`, branch `test/reliability-core`. S01 tem [evidência no bootstrap](../docs/evidence/bootstrap-local.md). O diff entre o SHA hospedado e a base de Q10 contém apenas [o registro de S02](s02-sepolia.md). S02 permanece bloqueado por recursos e é independente do aceite de CI em Q10.
 
 ## GitHub Actions
