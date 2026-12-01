@@ -5,7 +5,7 @@ Documentação operacional e visual do frontend do LapLlace (Desafio 09 · Hackl
 ## Direção visual e arquitetura
 
 - **Identidade:** *Editorial Financeiro — Grafite & Jade* (`#0C100E`, `#141A16`, `#1B231E`, `#2C3730`, `#F1F1E9`, `#A6B3A9`, `#C5E8D5`, `#13251A`, `#FFB0A3`, `#E7CE9D`), preservando os temas `Obsidian` e `Alabaster` com tokens coerentes.
-- **Tipografia (Q10 / A4-I10):** pilhas de sistema (`system-ui`, `Georgia` apenas no destaque editorial da abertura e `ui-monospace` para hashes/atoms). Todas as importações de WOFF2 foram removidas de `apps/web/src/app/layout.tsx` (os arquivos físicos em `apps/web/src/app/fonts/` permanecem para coordenação de remoção com A1/A5).
+- **Tipografia (Q10 / A4-I10):** pilhas de sistema (`system-ui`, `Georgia` no destaque editorial e `ui-monospace` para hashes e atoms). A4 retirou as importações de WOFF2. A1 retirou os 18 arquivos do checkout integrado e preservou os avisos auditados. A5 verifica a ausência no tar Linux.
 - **Dependências novas:** nenhuma (`0` pacotes adicionados ao `package.json` / `package-lock.json`). Toda a composição, diálogos nativos (`<dialog>`), expansões (`<details>`) e a coreografia `LapLaceAssembly` (Canvas 2D + WAAPI) foram implementadas sem bibliotecas externas.
 
 ## Caminhos integrados

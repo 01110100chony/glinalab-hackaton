@@ -64,3 +64,16 @@ A5 concluiu `ctx_7dd7cd88fb67` e reproduziu o pacote oficial com um único manif
 ### Revisão das atribuições
 
 A5 entregou `ctx_c6de8da5f996` no commit `a5b1121`. A1 revisou e integrou o delta em `c4ddbab`. A comparação dos quatro source maps confirmou os 325 caminhos distintos da tag. Restam os intervalos sem origem explícita no mapa e o aviso aplicável a `client-only`. O próximo run coleta os hashes dos externos por bundle a partir do tar recém-extraído. No snapshot histórico, o novo coletor registrou 23 destinos físicos, `critters` ausente, quatro chamadas não literais e nenhuma resolução fora da extração. Passaram 10 fixtures Python, 12 Node e lint focado. A5 retoma a verificação física quando o corte de A4 estiver integrado ou houver novos bytes ou avisos para conferir. [Evidência de Q10](infra/q10-notice-sources.md#correspondência-das-fontes-por-bundle-em-b6ac0b5)
+
+## Checkpoint após a implantação do Market
+
+A1 verificou o [recibo e o manifesto G2](docs/evidence/market-sepolia.md). A1 integrou o checkpoint Git de A4 `fe0b940` no merge local `7889d9d` e removeu do candidato os 18 WOFF2 que o frontend deixou sem referências. A worktree A4 preserva as alterações concorrentes. O remoto de A4 ainda apontava para `fb2d016` na sondagem. O proprietário encaminha o [handoff manual consolidado](docs/handoff/A4-G1-G2-G3.md) e recolhe a publicação da branch e os testes de produto.
+
+| Sessão | Bloco e despacho aceito pelo Orca | Checkpoint |
+| --- | --- | --- |
+| A2 | S02/C21/I20 e P12 local · `ctx_eefddd8cc07e` | Atores, custódia, funding/allowances e envelopes com estimativa por ação. P12 local em paralelo. |
+| A3 | B11/B12/B13, P11 e IA local · `ctx_65b0463c363f` | Composição G1/G2, cookies, recuperação e rotas Next. P11 contra P10 e adapters condicionados aos gates. |
+| A5 | Q10/Q11/Q12 · `ctx_f797a3ae9a25` | Avisos restantes, tar sem WOFF2, smoke Linux e validação independente dos percursos. |
+| A4 | I10/U11/P11 preparado para encaminhamento manual | Checkpoint remoto, percurso local e evidência visual. |
+
+O caminho crítico passa pelo pacote Q10, pelo aceite I10 e pela prova de custódia e configuração dos atores G2 que antecede I20. O Market deixa de ser dependência de deploy. P11, P12 e os adapters avançam localmente. As [autorizações consolidadas](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md) separam os tetos observados das projeções que ainda exigem medição.
