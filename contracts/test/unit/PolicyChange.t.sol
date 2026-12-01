@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {PolicyConfig, PolicyRef} from "../../src/interfaces/PolicyTypes.sol";
 import {MarketLens} from "../../src/lens/MarketLens.sol";
+import {Market} from "../../src/market/Market.sol";
 import {MarketBook} from "../../src/market/MarketBook.sol";
 import {PolicyRegistry} from "../../src/registry/PolicyRegistry.sol";
 import {ReviewedPolicyRegistry} from "../../src/registry/ReviewedPolicyRegistry.sol";
@@ -144,5 +145,74 @@ contract PolicyChangeTest is MarketFixture {
         (uint256 renewed, uint256 newProposal, bytes32 newTerms) = canonicalProposal();
         accept(renewed, newProposal, newTerms);
         require(market.offerStatus(renewed) == MarketBook.OfferStatus.Settled);
+    }
+
+    function testReturningToSameHashDoesNotReviveConsumedOrUnusedReviews() public {
+        ReviewedPolicyRegistry target = ReviewedPolicyRegistry(address(policies));
+        (PolicyConfig memory original,) = policies.activePolicyConfig();
+        (PolicyConfig memory strict,) = policies.activePolicyConfig();
+        strict.eur.maxConcentrationBps = 1000;
+        uint256 first = policies.proposePolicy(strict, active);
+        uint256 competing = policies.proposePolicy(strict, active);
+        uint256 firstReview = reviewCandidate(first, active);
+        uint256 competingReview = reviewCandidate(competing, active);
+        VM.prank(ACTIVATOR);
+        PolicyRef memory changed = target.activatePolicy(first, firstReview, active);
+        PolicyRef memory restored = activateConfig(original, changed);
+        require(restored.configHash == active.configHash && restored.activationEpoch == 3);
+
+        VM.prank(ACTIVATOR);
+        VM.expectRevert(PolicyRegistry.PolicyChanged.selector);
+        target.activatePolicy(first, firstReview, restored);
+        VM.prank(ACTIVATOR);
+        VM.expectRevert(PolicyRegistry.PolicyChanged.selector);
+        target.activatePolicy(competing, competingReview, restored);
+        require(target.review(firstReview).base.activationEpoch == 1);
+        require(target.review(competingReview).base.activationEpoch == 1);
+        require(policies.activePolicy().activationEpoch == 3);
+
+        PolicyRef memory renewed = activateConfig(strict, restored);
+        require(renewed.configHash == changed.configHash && renewed.activationEpoch == 4);
+    }
+
+    function testEligibilityChangeBetweenReviewAndActivationRemainsIndependent() public {
+        ReviewedPolicyRegistry target = ReviewedPolicyRegistry(address(policies));
+        MarketLens lens = new MarketLens(market);
+        (uint256 offerId, uint256 proposalId, bytes32 termsHash) = canonicalProposal();
+        approve(AMOUNT, GROSS);
+        (PolicyConfig memory config,) = policies.activePolicyConfig();
+        config.usd.maxConcentrationBps = 2600;
+        uint256 candidateId = policies.proposePolicy(config, active);
+        uint256 reviewId = reviewCandidate(candidateId, active);
+        registry.setWalletSuspended(TREASURY, true);
+        registry.setWalletSuspended(TREASURY, false);
+
+        {
+            (MarketLens.TradePreview memory live, MarketLens.TradePreview memory proposed) =
+                lens.compareTrade(config, offerId, proposalId);
+            require(live.materialAllowed && proposed.materialAllowed);
+            require(live.administrativeCode == MarketLens.AdministrativeCode.EligibilityChanged);
+            require(proposed.administrativeCode == live.administrativeCode && proposed.requiresReconsent);
+            require(live.observedActive.activationEpoch == 1 && proposed.observedActive.activationEpoch == 1);
+        }
+        VM.expectRevert(Market.EligibilityChanged.selector);
+        accept(offerId, proposalId, termsHash);
+
+        uint256 renewed = propose(offerId, BUYER, BID_RATE, BUYER_EXPIRY);
+        bytes32 renewedHash = market.getProposal(offerId, renewed).terms.termsHash;
+        VM.prank(ACTIVATOR);
+        active = target.activatePolicy(candidateId, reviewId, active);
+        MarketLens.TradePreview memory afterActivation = lens.previewTrade(config, offerId, renewed);
+        require(afterActivation.materialAllowed && afterActivation.requiresReconsent);
+        require(afterActivation.administrativeCode == MarketLens.AdministrativeCode.PolicyChanged);
+        require(afterActivation.observedActive.activationEpoch == 2);
+        VM.expectRevert(MarketBook.PolicyChanged.selector);
+        accept(offerId, renewed, renewedHash);
+
+        require(eur.allowance(SELLER, address(market)) == AMOUNT && usd.allowance(BUYER, address(market)) == GROSS);
+        require(eur.balanceOf(SELLER) == 60_000_000 && usd.balanceOf(TREASURY) == 15_000_000);
+        (uint256 freshOffer, uint256 freshProposal, bytes32 freshTerms) = canonicalProposal();
+        accept(freshOffer, freshProposal, freshTerms);
+        require(market.offerStatus(freshOffer) == MarketBook.OfferStatus.Settled);
     }
 }
