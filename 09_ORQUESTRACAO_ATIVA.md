@@ -89,3 +89,7 @@ Os três chats Codex apareceram como `working` no Orca. O candidato `9cca33e` fo
 ## Checkpoint do novo seller e da autonomia
 
 A1 confirmou as duas provas de custódia e mediu o envelope inicial na Sepolia. O vínculo e seed aguardam aprovação por bloco. O Orca aceitou `ctx_b50c026e33fd` para A2 preparar essa etapa e a contingência de restauração. A3 concluiu P11 no Next em `297d408`, em revisão de A1, e recebeu `ctx_8ef4c5894d02` para proteger a janela autônoma no provider e no SQLite existentes. O [perfil de ensaio](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md#autonomia-de-ensaio--corte-incremental) mantém a carteira administrativa sob custódia humana. Construção continua em Anvil enquanto Q10 bloqueia ativação no Railway.
+
+O proprietário aprovou vínculo e seed e assinou localmente o vínculo. A1 integrou o operador de A2 em `1d2c228` e fixou os limites autorizados em `5bef27b`. O recibo do vínculo precede a estimativa isolada do seed. O [estado operacional](STATUS.md) registra a leitura na Sepolia.
+
+O Orca registrou limite em `ctx_8ef4c5894d02` e depois recebeu a entrega final `afc9a3d` de A3. A worktree do especialista contém somente `debug.log` fora do Git. A5 recebeu a revisão independente dos perfis em `ctx_7c1c59db1afa`. A1 integrou separadamente a rota P11 em `0f7f7c3` e repetiu typecheck, lint focado, build Webpack, seis testes com Next/Anvil e sete API. O candidato anterior publicado `0f8de02` completou `offline` e `licenses`. [CI](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46566967156)
