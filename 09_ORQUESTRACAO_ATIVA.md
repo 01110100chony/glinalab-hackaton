@@ -77,3 +77,5 @@ A1 verificou o [recibo e o manifesto G2](docs/evidence/market-sepolia.md). A1 in
 | A4 | I10/U11/P11 preparado para encaminhamento manual | Checkpoint remoto, percurso local e evidência visual. |
 
 O caminho crítico passa pelo pacote Q10, pelo aceite I10 e pela prova de custódia e configuração dos atores G2 que antecede I20. O Market deixa de ser dependência de deploy. P11, P12 e os adapters avançam localmente. As [autorizações consolidadas](docs/operations/SEPOLIA-G1-G2-AUTHORIZATION.md) separam os tetos observados das projeções que ainda exigem medição.
+
+Os três chats Codex apareceram como `working` no Orca. O candidato `9cca33e` foi publicado em `verify/q10-next-materialized`. Passaram typecheck, lint, build standalone, 22 casos Playwright (incluindo I10 e U11 com HTTP interceptado), quatro casos do host Market com Next em produção local e 11 casos dos operadores e do pool. A [pré-release Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46564901609) confirmou zero WOFF2 e manteve três achados de atribuição. O passo seguinte é incorporar o delta de A5 e validar o SHA resultante.
