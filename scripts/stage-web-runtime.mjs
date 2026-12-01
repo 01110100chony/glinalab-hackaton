@@ -51,6 +51,18 @@ const publicExists = await stat(publicDir).then(() => true, (error) => {
 });
 if (publicExists) await cp(publicDir, join(destination, "apps/web/public"), { recursive: true });
 
+// The standalone trace sees the default condition, while React Server Components
+// also need the rejecting entry point. Keep both when the marker is distributed.
+for (const marker of ["node_modules/client-only", "node_modules/next/dist/compiled/client-only"]) {
+  const installed = join(repo, marker, "error.js");
+  const staged = join(destination, marker);
+  const manifest = await stat(join(staged, "package.json")).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (manifest?.isFile()) await cp(installed, join(staged, "error.js"), { force: false });
+}
+
 const canonicalDestination = await realpath(destination);
 const entries = await readdir(destination, { recursive: true, withFileTypes: true });
 const packages = [];
