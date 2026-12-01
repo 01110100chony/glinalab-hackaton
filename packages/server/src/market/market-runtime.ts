@@ -11,6 +11,9 @@ import type { TransferDraft, TransferFeeLimits } from "../../../chain/src/transf
 import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts";
 import { openLocalMarketStore } from "./market-store.ts";
 import type { MarketLimits } from "./market-store.ts";
+import { assertRehearsalDraft, checkRehearsalBinding, confirmRehearsalNonce, rehearsalLimits, rehearsalStep } from "../session/rehearsal.ts";
+import type { Rehearsal } from "../session/rehearsal.ts";
+import { verifyMarketRehearsal } from "./rehearsal-evidence.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Local Market runtime is server-only");
 
@@ -20,12 +23,14 @@ type Config = Readonly<{
   binding: MarketBinding;
   transport: Transport;
   // A controller supplies preparation and submission as distinct operations.
-  prepare: (role: MarketActor, draft: TransferDraft, limits: TransferFeeLimits) => Promise<Serialized>;
+  prepare: (role: MarketActor, draft: TransferDraft, limits: TransferFeeLimits, beforeSign?: () => void) => Promise<Serialized>;
   submit: (bytes: Serialized) => Promise<string>;
   limits: TransferFeeLimits;
   capacity?: MarketLimits;
   assertStorage?: () => void;
   lens?: LensTarget;
+  rehearsal?: Rehearsal;
+  executionReady?: () => boolean;
 }>;
 
 function unavailable(error: unknown) {
@@ -36,19 +41,29 @@ function unavailable(error: unknown) {
 
 /** Role is derived from an issued capability, never from DemoAction or a request parameter.
  */
-export function createLocalMarketRuntime({ databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens }: Config) {
+export function createLocalMarketRuntime({
+  databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens, rehearsal, executionReady = () => true,
+}: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
   const comparisonLens = lens && Object.freeze({ ...lens });
   if (binding.chainId === "11155111" && (!capacity || !assertStorage)) throw new Error("Verified Market capacity required");
   const openStore = (readOnly = false) => {
     assertStorage?.();
-    return openLocalMarketStore(databasePath, binding, capacity, readOnly);
+    return openLocalMarketStore(databasePath, binding, capacity, readOnly, rehearsal);
   };
   const fees = Object.freeze({ ...limits });
   const adapter = createLocalMarketAdapter(transport, binding);
   const observe = createCallReceiptReader(transport, binding.chainId);
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+  if (rehearsal) {
+    if (rehearsal.kind !== "g2") throw new Error("Market rehearsal binding required");
+    checkRehearsalBinding(rehearsal, binding, (step) => {
+      if (step.role === "sender") return null;
+      const call = adapter.plan(step.action, step.role);
+      return call.ok ? call : null;
+    });
+  }
 
   return {
     chainId: binding.chainId,
@@ -57,6 +72,7 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
       const store = openStore();
       try {
         store.assertWritable();
+        if (rehearsal) store.installRehearsal(rehearsal);
       } finally {
         store.close();
       }
@@ -99,6 +115,7 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
     },
 
     async issue(ttlMs = 300_000) {
+      if (!executionReady() || rehearsal && !rehearsal.open()) return null;
       await adapter.verify();
       const store = openStore();
       try {
@@ -131,13 +148,21 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
         const actor = store.authorize(token);
         if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const replay = store.lookup(token, key, action);
+        const step = rehearsalStep(rehearsal, actor, action);
+        const authorized = () => {
+          if (rehearsal && (!step || !rehearsal.open())) throw new Error("Market rehearsal unavailable");
+        };
         if (replay) {
           if (!replay.ok || !recover || replay.action.status !== "CREATED") return replay;
+          if (rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+          if (!executionReady()) return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
           const acquired = store.reserve(token, key, action, true);
           if (!acquired?.ok || !("claimId" in acquired) || !acquired.claimId) return acquired;
           requestId = acquired.action.requestId;
           claimId = acquired.claimId;
         }
+        if (rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (!executionReady()) return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
         const call = adapter.plan(action, actor);
         if (!call.ok) return call;
         const observation = await adapter.preflight(action, actor, capacity?.maxAmountAtoms);
@@ -150,15 +175,26 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
           requestId = reservation.action.requestId;
           claimId = "claimId" in reservation ? reservation.claimId : undefined;
         }
-        const nonce = await client.getTransactionCount({ address: call.sender, blockTag: "pending" });
+        const witness = rehearsal && step ? () => verifyMarketRehearsal(client, rehearsal, step, action,
+          binding.market.address, store.rehearsalEvidence) : undefined;
+        if (witness) await witness();
+        const nonce = step ? await confirmRehearsalNonce(client, step) :
+          await client.getTransactionCount({ address: call.sender, blockTag: "pending" });
         if (!Number.isSafeInteger(nonce) || nonce < 0) throw new Error("Invalid fixture nonce");
         const draft = Object.freeze<TransferDraft>({
           chainId: Number(binding.chainId), from: call.sender, to: call.target, data: call.data, value: 0n, nonce,
         });
+        if (step) assertRehearsalDraft(step, draft, call.data);
+        const approvedLimits = rehearsalLimits(step, fees);
         assertStorage?.();
         store.assertClaim(requestId, claimId);
-        const bytes = await prepare(actor, draft, fees);
-        const txHash = await verifySignedCall(bytes, draft, fees);
+        authorized();
+        const bytes = await prepare(actor, draft, approvedLimits, rehearsal ? () => {
+          assertStorage?.();
+          store.assertClaim(requestId!, claimId);
+          authorized();
+        } : undefined);
+        const txHash = await verifySignedCall(bytes, draft, approvedLimits);
         const metadata = { requestId, nonce: String(nonce), txHash };
         assertStorage?.();
         const signed = store.record({ ...metadata, state: "SIGNED" }, token, claimId);
@@ -166,6 +202,11 @@ export function createLocalMarketRuntime({ databasePath, binding: input, transpo
         crossedSigningFence = true;
         let state: "BROADCAST" | "UNKNOWN" = "UNKNOWN";
         try {
+          if (step && witness) {
+            await witness();
+            await confirmRehearsalNonce(client, step);
+            authorized();
+          }
           assertStorage?.();
           const returned = await submit(bytes);
           if (typeof returned === "string" && returned.toLowerCase() === txHash) state = "BROADCAST";

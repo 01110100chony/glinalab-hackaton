@@ -4,6 +4,9 @@ import type { Hash32, TransactionState } from "@lapllace/contracts-api";
 import type { MarketBinding, MarketAction, MarketActor } from "../../../chain/src/market-local.ts";
 import { openDatabase } from "../database.ts";
 import { ensureLeaseSchema } from "../session/leases.ts";
+import { installRehearsal, rehearsalJournal } from "../session/rehearsal-journal.ts";
+import { rehearsalStep } from "../session/rehearsal.ts";
+import type { Rehearsal } from "../session/rehearsal.ts";
 import { atomic, checkedActionUpdate, checkedHash, expectChange, transactionHashPattern, transitionSources } from "../transfer/action-state.ts";
 import type { ActionUpdate } from "../transfer/action-state.ts";
 import { executionClaims } from "../transfer/execution-claim.ts";
@@ -49,9 +52,10 @@ function canonical(value: MarketAction["args"] | { configHash: string; activatio
 // Market capabilities and actions have a separate journal within the shared volume.
 export type MarketLimits = Readonly<{ maxAmountAtoms: bigint; maxBidRateMicros: bigint; maxActions: number; windowMs: number }>;
 
-export function openLocalMarketStore(path: string, binding: MarketBinding, limits?: MarketLimits, readOnly = false) {
+export function openLocalMarketStore(path: string, binding: MarketBinding, limits?: MarketLimits, readOnly = false, rehearsal?: Rehearsal) {
   const db = readOnly ? new DatabaseSync(path, { readOnly: true }) : openDatabase(path);
   const { instanceId, manifestHash, market, policyRegistry, tokens, treasury, actors, deploymentBlock } = binding;
+  const journal = binding.chainId === "11155111" ? rehearsalJournal(db, "g2", instanceId, rehearsal) : undefined;
   const target = (item: typeof market) => [item.address.toLowerCase(), item.codeHash.toLowerCase()];
   const exclusive = [market.address, policyRegistry.address, tokens.EURf.address, tokens.USDf.address, treasury, actors.seller, actors.buyer]
     .map((address) => address.toLowerCase());
@@ -163,14 +167,18 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
       (!("baseAmountAtoms" in input.args) || BigInt(input.args.baseAmountAtoms) <= limits.maxAmountAtoms) &&
       (!("bidRateMicros" in input.args) || BigInt(input.args.bidRateMicros) <= limits.maxBidRateMicros);
     const row = byKey.get(tokenHash, keyHash) as PendingRow | undefined;
+    const step = rehearsalStep(rehearsal, actor, input)?.number;
     if (row) {
       if (row.body_hash !== bodyHash) return { ok: false as const, code: "IDEMPOTENCY_CONFLICT" as const };
-      if (recover && row.state === "CREATED" && !withinLimits) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+      if (recover && row.state === "CREATED" && (!withinLimits || journal && !journal.canReserve(step, row.request_id))) {
+        return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+      }
       const reply = { ok: true as const, created: false, action: projection(row) };
       const claimId = recover && row.state === "CREATED" ? writer().claim(row.request_id, Date.now()) : null;
       return claimId ? { ...reply, claimId } : reply;
     }
     if (!reserveNew) return null;
+    if (journal && !journal.canReserve(step)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
     if (pending.get(instanceId)) return { ok: false as const, code: "TX_STATUS_UNKNOWN" as const };
     const now = Date.now();
     if (limits) {
@@ -185,6 +193,7 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
       INSERT INTO local_market_actions(request_id, instance_id, token_hash, actor, key_hash, body_hash, payload, state)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'CREATED')
     `).run(requestId, instanceId, tokenHash, actor, keyHash, bodyHash, payload).changes);
+    journal?.bind(step, requestId);
     if (limits) expectChange(db.prepare("INSERT INTO demo_market_admissions VALUES (?, ?, ?)").run(requestId, instanceId, now).changes);
     const claimId = writer().claim(requestId, now);
     if (!claimId) throw new Error("Initial market execution claim unavailable");
@@ -194,10 +203,13 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
   return {
     close: () => db.close(),
     assertWritable: () => atomic(db, () => undefined),
+    installRehearsal: (profile: Rehearsal) => installRehearsal(db, profile),
+    rehearsalEvidence: (step: number) => journal?.evidence(step),
     authorize,
     issue(ttlMs: number) {
       if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > 300_000) throw new Error("Invalid local lease lifetime");
       return atomic(db, () => {
+        if (journal && !journal.open()) return null;
         if (db.prepare("SELECT 1 FROM local_market_instances WHERE instance_id = ?").get(instanceId)) return null;
         if (binding.chainId === "11155111") {
           const used = (table: "demo_real_addresses" | "demo_market_real_addresses") => {
@@ -257,7 +269,13 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         if (!matches.get(instanceId, revision)) throw new Error("Market binding differs");
         const row = byId.get(requestId, instanceId) as PendingRow | undefined;
         if (!row) throw new Error("Unknown market action");
-        if (state === "SIGNED") writer().assertCurrent(requestId, claimId);
+        if (state === "SIGNED") {
+          writer().assertCurrent(requestId, claimId);
+          const step = rehearsalStep(rehearsal, row.actor, JSON.parse(row.payload));
+          if (step && nonce !== String(step.nonce) || journal && !journal.matches(step?.number, requestId)) {
+            throw new Error("Market rehearsal is closed or unbound");
+          }
+        }
         if (state === "SIGNED" && (!token || authorize(token) !== row.actor || hash(token) !== row.token_hash)) throw new Error("Active actor required");
         if (row.state !== "CREATED" && (row.tx_hash !== txHash || row.nonce !== nonce)) throw new Error("Action metadata differs");
         if (state === row.state) {

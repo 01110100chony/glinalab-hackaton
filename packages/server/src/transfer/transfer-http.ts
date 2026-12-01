@@ -28,6 +28,7 @@ type Config = Readonly<{
   receiptTransport?: Parameters<typeof createTransferReconciler>[1];
   assertStorage?: () => void;
   recoveryOrigin?: string;
+  rehearsal?: boolean;
 }>;
 
 const targetRoles = [...ASSETS, "eligibilityRegistry", "policyRegistry"] as const;
@@ -190,7 +191,7 @@ export function createTransferHttp(config?: Config) {
 
     async postAction(request: Request) {
       const recover = isRecoveryRequest(request);
-      if (recover && !recoveryOriginMatches(request, config?.recoveryOrigin)) return error(...errors.forbidden);
+      if ((recover || config?.rehearsal) && !recoveryOriginMatches(request, config?.recoveryOrigin)) return error(...errors.forbidden);
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");
       if (!idempotencyKey?.trim() || idempotencyKey.length > 256 || new URL(request.url).search || !isDemoAction(input) || input.action !== "TRANSFER") {
