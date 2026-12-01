@@ -49,6 +49,9 @@ test("bounds 14 operations by actor, preserves I10, and requires mined terms bef
   const tampered = json(edited);
   assert.throws(() => decodeReviewed(tampered, keccak256(tampered)), /rodada I20/);
   const accept = plan.steps.find(step => step.id === "positive-accept");
+  assert.equal(accept.gas, "952504");
+  assert.equal(plan.sellerCap, "598309095729440");
+  assert.equal(plan.gasCostWei, "1315718410514912");
   assert.equal(accept.data, null);
   assert.throws(() => resolveStep(accept, new Map()), /termsHash/);
   const resolved = resolveStep(accept, new Map([["positive-proposal", { offerId: 7n, proposalId: 9n, termsHash: hash(2) }]]));
