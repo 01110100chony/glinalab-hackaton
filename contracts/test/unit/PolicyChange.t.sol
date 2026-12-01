@@ -5,6 +5,8 @@ import {PolicyConfig, PolicyRef} from "../../src/interfaces/PolicyTypes.sol";
 import {MarketLens} from "../../src/lens/MarketLens.sol";
 import {Market} from "../../src/market/Market.sol";
 import {MarketBook} from "../../src/market/MarketBook.sol";
+import {SettlementPreview} from "../../src/market/SettlementPreview.sol";
+import {TransferRules} from "../../src/policy/TransferRules.sol";
 import {PolicyRegistry} from "../../src/registry/PolicyRegistry.sol";
 import {ReviewedPolicyRegistry} from "../../src/registry/ReviewedPolicyRegistry.sol";
 import {MarketFixture} from "./Pricing.t.sol";
@@ -144,6 +146,71 @@ contract PolicyChangeTest is MarketFixture {
         active = restored;
         (uint256 renewed, uint256 newProposal, bytes32 newTerms) = canonicalProposal();
         accept(renewed, newProposal, newTerms);
+        require(market.offerStatus(renewed) == MarketBook.OfferStatus.Settled);
+    }
+
+    function testDemoMixedPolicyImpactAndStaleConsentAfterReviewedActivation() public {
+        uint256 smallAmount = 5_000_000;
+        uint256 small = offer(smallAmount, OFFER_EXPIRY);
+        uint256 smallProposal = propose(small, BUYER, BID_RATE, BUYER_EXPIRY);
+        (uint256 large, uint256 largeProposal,) = canonicalProposal();
+        approve(AMOUNT, GROSS);
+        MarketLens lens = new MarketLens(market);
+        (PolicyConfig memory candidate,) = policies.activePolicyConfig();
+        candidate.eur.maxConcentrationBps = 1000;
+
+        MarketLens.TradePreview memory denied;
+        {
+            (MarketLens.TradePreview memory live, MarketLens.TradePreview memory next) =
+                lens.compareTrade(candidate, small, smallProposal);
+            require(live.materialAllowed && next.materialAllowed && next.failedStep == type(uint8).max);
+            require(!live.requiresReconsent && next.requiresReconsent && next.decision.failureMask == 0);
+            (MarketLens.TradePreview memory liveLarge, MarketLens.TradePreview memory nextLarge) =
+                lens.compareTrade(candidate, large, largeProposal);
+            require(liveLarge.materialAllowed && !nextLarge.materialAllowed && nextLarge.failedStep == 0);
+            require(nextLarge.decision.failureMask == 64 && nextLarge.decision.maxIncomingAtoms == 10_000_000);
+            require(nextLarge.decision.primaryFailure == TransferRules.Failure.Concentration);
+            require(live.blockNumber == nextLarge.blockNumber && live.blockTimestamp == nextLarge.blockTimestamp);
+            require(next.evaluatedConfigHash == nextLarge.evaluatedConfigHash);
+            denied = nextLarge;
+        }
+
+        active = activateConfig(candidate, active);
+        require(active.activationEpoch == 2 && active.configHash == denied.evaluatedConfigHash);
+        MarketLens.TradePreview memory stale = lens.previewTrade(candidate, small, smallProposal);
+        require(stale.materialAllowed && stale.requiresReconsent && stale.decision.failureMask == 0);
+        require(stale.administrativeCode == MarketLens.AdministrativeCode.PolicyChanged);
+        MarketBook.Proposal memory existing = market.getProposal(small, smallProposal);
+        VM.expectRevert(MarketBook.PolicyChanged.selector);
+        accept(small, smallProposal, existing.terms.termsHash);
+
+        TransferRules.Decision memory direct = eur.previewTransfer(SELLER, BUYER, AMOUNT);
+        require(
+            direct.failureMask == denied.decision.failureMask && direct.primaryFailure == denied.decision.primaryFailure
+        );
+        require(
+            direct.maxIncomingAtoms == denied.decision.maxIncomingAtoms
+                && direct.availableAt == denied.decision.availableAt
+        );
+        require(eur.previewTransfer(SELLER, BUYER, smallAmount).failureMask == 0);
+        {
+            (uint256 fresh, uint256 proposal, bytes32 terms) = canonicalProposal();
+            VM.expectRevert(
+                abi.encodeWithSelector(
+                    SettlementPreview.SettlementPolicyDenied.selector,
+                    denied.failedStep,
+                    direct.primaryFailure,
+                    direct.failureMask,
+                    direct.availableAt,
+                    direct.maxIncomingAtoms
+                )
+            );
+            accept(fresh, proposal, terms);
+            require(eur.balanceOf(SELLER) == 60_000_000 && usd.allowance(BUYER, address(market)) == GROSS);
+        }
+        uint256 renewed = offer(smallAmount, OFFER_EXPIRY);
+        uint256 newProposal = propose(renewed, BUYER, BID_RATE, BUYER_EXPIRY);
+        accept(renewed, newProposal, market.getProposal(renewed, newProposal).terms.termsHash);
         require(market.offerStatus(renewed) == MarketBook.OfferStatus.Settled);
     }
 
