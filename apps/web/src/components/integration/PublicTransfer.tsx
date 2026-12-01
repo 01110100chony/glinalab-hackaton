@@ -255,14 +255,14 @@ export function PublicTransfer({
 
     const response = ownLease
       ? await fetch("/api/preflight", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
       : await fetch(
-          `/api/public/transfer?${new URLSearchParams({ asset, recipientRole: role }).toString()}`,
-          { credentials: "omit" },
-        );
+        `/api/public/transfer?${new URLSearchParams({ asset, recipientRole: role }).toString()}`,
+        { credentials: "omit" },
+      );
 
     if (!response.ok) {
       setLastRead(null);
@@ -471,9 +471,9 @@ export function PublicTransfer({
     const response = txHash
       ? await fetch(`/api/transactions/${txHash}`, { cache: "no-store" })
       : await fetch("/api/demo-actions", {
-          cache: "no-store",
-          headers: { "Idempotency-Key": savedAttempt.id },
-        });
+        cache: "no-store",
+        headers: { "Idempotency-Key": savedAttempt.id },
+      });
 
     if (!response.ok) {
       // Isolated 404 or transient failure MUST preserve attempt & Idempotency-Key!
@@ -691,17 +691,17 @@ export function PublicTransfer({
         <div ref={transferStageRef} className={styles.transferStage}>
           <div className={styles.pageHeader}>
             <div>
-              <p className={styles.kicker}>
+              <p className={styles.kicker} data-build-layer="text">
                 {lease ? "Sessão Sepolia / " : "Sepolia / "}
                 {asset}
               </p>
-              <h1 className={styles.pageTitle} data-assembly-target="0">
+              <h1 className={styles.pageTitle} data-build-layer="text">
                 Transferir.
               </h1>
             </div>
 
-            <div className={styles.contextBalances} data-assembly-target="3">
-              <div className={styles.balanceItem}>
+            <div className={styles.contextBalances} data-build-layer="frame">
+              <div className={styles.balanceItem} data-build-layer="leaf">
                 <span className={styles.balanceLabel}>Quantidade da demonstração</span>
                 <strong className={`${styles.balanceValue} tabular-nums`}>
                   30,00<span className={styles.balanceUnit}>{asset}</span>
@@ -719,7 +719,7 @@ export function PublicTransfer({
           </div>
 
           <div className={styles.workspace}>
-            <div className={styles.composer} data-assembly-target="1">
+            <div className={styles.composer} data-build-layer="frame">
               <form
                 action="/api/public/transfer"
                 method="get"
@@ -727,7 +727,7 @@ export function PublicTransfer({
                 className={styles.formBlock}
                 aria-label={lease ? "Consultar minha sessão" : "Consultar a instância de referência"}
               >
-                <div className={styles.topRow}>
+                <div className={styles.topRow} data-build-layer="text">
                   <span className={styles.fieldLabel}>Quantidade da demonstração</span>
                   <label className={styles.assetSelectWrap}>
                     <span className="visually-hidden">Moeda</span>
@@ -749,22 +749,31 @@ export function PublicTransfer({
                 </div>
 
                 <div className={styles.amountDisplayBlock}>
-                  <div className={`${styles.amountHero} tabular-nums`} data-testid="public-demo-amount">
+                  <div
+                    className={`${styles.amountHero} tabular-nums`}
+                    data-testid="public-demo-amount"
+                    data-build-layer="text"
+                  >
                     30,00<span className={styles.amountUnit}>{asset}</span>
                   </div>
-                  <p className={styles.helperLine}>
+                  <p className={styles.helperLine} data-build-layer="text">
                     Quantidade fixa da demonstração: 30 {asset}. A consulta em leitura não consome vaga.
                   </p>
                 </div>
 
                 <div className={styles.recipientBlock}>
-                  <label htmlFor="public-recipient-select" className={styles.fieldLabel}>
+                  <label
+                    htmlFor="public-recipient-select"
+                    className={styles.fieldLabel}
+                    data-build-layer="text"
+                  >
                     Destinatário
                   </label>
-                  <div className={styles.recipientRow}>
+                  <div className={styles.recipientRow} data-build-layer="frame">
                     <span
                       className={`${styles.avatar} ${recipientInfo.warning ? styles.avatarWarn : ""}`}
                       aria-hidden="true"
+                      data-build-layer="leaf"
                     >
                       {recipientInfo.initials}
                     </span>
@@ -787,7 +796,9 @@ export function PublicTransfer({
                       ))}
                     </select>
                   </div>
-                  <p className={styles.recipientDetail}>{recipientInfo.detail}</p>
+                  <p className={styles.recipientDetail} data-build-layer="text">
+                    {recipientInfo.detail}
+                  </p>
                 </div>
 
                 <div className={styles.queryActionRow}>
@@ -877,19 +888,19 @@ export function PublicTransfer({
               primaryAction={
                 savedAttempt
                   ? {
-                      label: "Verificar recibo",
-                      onClick: () => void runExclusive(handleCheckReceipt),
-                      disabled: busy,
-                      testId: "public-check-receipt-btn",
-                    }
+                    label: "Verificar recibo",
+                    onClick: () => void runExclusive(handleCheckReceipt),
+                    disabled: busy,
+                    testId: "public-check-receipt-btn",
+                  }
                   : null
               }
               secondaryLink={
                 txHash
                   ? {
-                      label: "Ver tentativa na Sepolia",
-                      href: `${SEPOLIA_EXPLORER_TX_BASE}${txHash}`,
-                    }
+                    label: "Ver tentativa na Sepolia",
+                    href: `${SEPOLIA_EXPLORER_TX_BASE}${txHash}`,
+                  }
                   : null
               }
               concentration={concentrationProps}
@@ -901,7 +912,7 @@ export function PublicTransfer({
               }
               evidenceDisabled={!lastRead || isStale}
               evidenceLabel="Ver evidência da consulta"
-              assemblyTarget="2"
+              buildLayers={true}
             />
           </div>
 
@@ -930,7 +941,6 @@ export function PublicTransfer({
             rootRef={transferStageRef}
             active={activeSection === "transfer"}
             onceKey="lapllace-workspace-assembly-v1"
-            revealWithClipPath={false}
           />
         </div>
       ) : null}

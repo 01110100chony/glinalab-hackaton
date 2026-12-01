@@ -41,6 +41,24 @@ Use esses bytes na promoção aprovada. O branch de validação pode receber che
 
 Para preparar o contexto fora do repositório, use `python3 -B infra/q10/prepare_railway.py "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR" "$UPLOAD_DIR"`. O script revalida o par, copia o tar e gera um Dockerfile com a mesma imagem Node usada no smoke. Nenhum fonte, `.env` ou log do runner entra na imagem. Antes da promoção, verifique que o processo como UID/GID `65534:65534` pode abrir o volume e os arquivos privados do serviço e que health usa `/api/health`. O contexto aprovado pode ser enviado com `railway up "$UPLOAD_DIR" --path-as-root --project "$PROJECT_ID" --environment production --service glinalab-hackaton`. Use o serviço existente e o `CMD` da imagem. [Dockerfile no Railway](https://docs.railway.com/builds/dockerfiles) · [Envio por diretório](https://docs.railway.com/cli/up)
 
+### Preparar a promoção no Windows
+
+Use o SHA completo e o ID do run `Q10 Linux candidate verification` da mesma ref. Deixe os diretórios de download e upload fora da worktree. A preparação abaixo é local. O envio usa o projeto `49a82319-688d-487b-82ca-acfe0bd0ceb5`, o serviço `glinalab-hackaton` e o ambiente `production`, que a CLI confirmou na checagem de 01/12.
+
+```powershell
+$run = gh run view $q10RunId --json headSha,conclusion,workflowName | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $run.workflowName -ne 'Q10 Linux candidate verification' `
+    -or $run.conclusion -ne 'success' -or $run.headSha -cne $candidateSha) {
+    throw 'O run Q10 não confirma o SHA candidato.'
+}
+gh run download $q10RunId --name "q10-runtime-$candidateSha" --dir $artifactDir
+if ($LASTEXITCODE -ne 0) { throw 'Artefato Q10 indisponível.' }
+python -B infra/q10/prepare_railway.py $candidateSha $artifactDir $uploadDir
+if ($LASTEXITCODE -ne 0) { throw 'Contexto preservado sem promoção.' }
+```
+
+A verificação SSH de 01/12 encontrou `/data` com proprietário `0:0` e modo `755`. No serviço atual, o operador SSH tem UID 0. Nos caminhos previstos, `lapllace.sqlite`, os arquivos auxiliares e `.lapllace-g1-volume` ainda estavam ausentes. O UID `65534` do novo runtime precisa gravar no diretório pai para que SQLite crie WAL e SHM. Na virada aprovada, confirme de novo o mountpoint e eventuais arquivos existentes. Ajuste somente o proprietário de `/data` e dos arquivos do LapLlace que precisarem de acesso, para `65534:65534`, sem operação recursiva. Inicialize o banco e o marcador com modo `0600` apenas se ausentes. Preserve outros arquivos, volume e plano. Valide health e a reabertura do banco no contêiner novo antes de habilitar admissões.
+
 ## Validação do host
 
 1. Pelo shell autorizado, confira a versão do Node, o volume `/data` e a conectividade para o RPC Sepolia. A chave do deploy em Sepolia permanece no keystore local do proprietário.
@@ -48,6 +66,8 @@ Para preparar o contexto fora do repositório, use `python3 -B infra/q10/prepare
 3. Verifique `/api/health`, página e assets, fluxo de sessão e consumo de memória no limite de 512 MB. O teste de transferência real em I10 ainda depende do manifesto on-chain e da API integrada. Use um único deploy por candidato verificado para preservar os créditos.
 
 O volume está disponível no runtime do serviço. Execute a verificação de disco no contêiner em execução. [Volumes do Railway](https://docs.railway.com/volumes)
+
+Os [templates de runtime](../../packages/server/examples/README.md) documentam configuração offline inicial e perfis autenticados de ensaio. O harness aceita o diretório de stage pelo `LAPLACE_TEST_STANDALONE_ROOT` e usa o launcher da própria extração. No Windows Turbopack com Anvil, os sete casos de G1/G2/G3 passaram. O ensaio com atores e signers aprovados fica para o host promovido.
 
 ## Ativação de G1
 

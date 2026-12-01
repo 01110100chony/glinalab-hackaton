@@ -76,12 +76,12 @@ jobs:
           test "$status" -le 1
           jq -e '.bundles | length == 4 and all(.[]; .js and .sourceMap)' "$work/compare/comparison.json" >/dev/null
           jq -r '.bundles | to_entries[] | "- `\(.key)` \(.value.status) (\(.value.correlated)/\(.value.mappedSources))"' "$work/compare/comparison.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: Check whether compilation emitted stats
+      - name: Check whether compilation emitted diagnostic files
         id: evidence
         if: '!cancelled()'
         shell: bash
         run: |
-          if compgen -G "$RUNNER_TEMP/q10-replay/output/*/stats.json" >/dev/null; then
+          if compgen -G "$RUNNER_TEMP/q10-replay/output/*/before-minify/*.runtime.prod.js" >/dev/null; then
             echo 'available=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Retain diagnostic evidence
@@ -93,6 +93,7 @@ jobs:
             ${{ runner.temp }}/q10-replay/output/*/stats.json
             ${{ runner.temp }}/q10-replay/output/*/modules.json
             ${{ runner.temp }}/q10-replay/output/*/emit-manifest.json
+            ${{ runner.temp }}/q10-replay/output/*/before-minify/*.runtime.prod.js*
             ${{ runner.temp }}/q10-replay/compare/*.runtime.prod.js*
             ${{ runner.temp }}/q10-replay/compare/comparison.json
           if-no-files-found: error

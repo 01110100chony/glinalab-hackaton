@@ -62,7 +62,7 @@ interface RuleVerdictProps {
   evidenceDisabled?: boolean;
   evidenceLabel?: string;
   extraFooter?: ReactNode;
-  assemblyTarget?: string;
+  buildLayers?: boolean;
 }
 
 export function RuleVerdict({
@@ -83,7 +83,7 @@ export function RuleVerdict({
   evidenceDisabled = false,
   evidenceLabel = "Ver evidência da consulta",
   extraFooter,
-  assemblyTarget,
+  buildLayers = true,
 }: RuleVerdictProps) {
   const isDanger = kind === "blocked" || kind === "reverted";
   const isWarn = kind === "stale" || kind === "unavailable" || kind === "pending";
@@ -111,21 +111,27 @@ export function RuleVerdict({
     return <InfoIcon size={17} />;
   };
 
+  const layerAttr = (kindName: "frame" | "text" | "leaf") => (buildLayers ? kindName : undefined);
+
   return (
     <aside
       className={styles.verdict}
       aria-label={headingLeft}
       data-testid="rule-verdict"
       data-verdict-kind={kind}
-      data-assembly-target={assemblyTarget}
+      data-build-layer={layerAttr("frame")}
     >
-      <div className={styles.topRow}>
+      <div className={styles.topRow} data-build-layer={layerAttr("text")}>
         <span>{headingLeft}</span>
         <span>{headingRight}</span>
       </div>
 
       <div className={styles.statusBlock}>
-        <div className={`${styles.iconCircle} ${iconClass}`} aria-hidden="true">
+        <div
+          className={`${styles.iconCircle} ${iconClass}`}
+          aria-hidden="true"
+          data-build-layer={layerAttr("leaf")}
+        >
           {renderIcon()}
         </div>
 
@@ -135,10 +141,14 @@ export function RuleVerdict({
           aria-atomic={asStatusRegion ? "true" : undefined}
           data-testid="verdict-status-region"
         >
-          <h2 className={titleClass} data-testid="verdict-title">
+          <h2 className={titleClass} data-testid="verdict-title" data-build-layer={layerAttr("text")}>
             {title}
           </h2>
-          <p className={styles.description} data-testid="verdict-description">
+          <p
+            className={styles.description}
+            data-testid="verdict-description"
+            data-build-layer={layerAttr("text")}
+          >
             {description}
           </p>
           {statusMeta ? (
@@ -192,7 +202,11 @@ export function RuleVerdict({
       {concentration ? <ConcentrationIndicator {...concentration} /> : null}
 
       {rules && rules.length > 0 ? (
-        <details className={styles.rulesDisclosure} data-testid="rules-disclosure">
+        <details
+          className={styles.rulesDisclosure}
+          data-testid="rules-disclosure"
+          data-build-layer={layerAttr("leaf")}
+        >
           <summary className={styles.rulesSummary}>
             <span>{rulesSummaryLabel}</span>
             <ChevronDownIcon size={15} className={styles.chevron} />
@@ -219,6 +233,7 @@ export function RuleVerdict({
               onClick={onOpenEvidence}
               disabled={evidenceDisabled}
               data-testid="open-evidence-btn"
+              data-build-layer={layerAttr("leaf")}
             >
               <FileSearchIcon size={15} />
               <span>{evidenceLabel}</span>

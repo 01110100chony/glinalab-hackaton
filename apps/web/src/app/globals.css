@@ -1,4 +1,5 @@
 @layer reset {
+
   html,
   body,
   main,
@@ -214,5 +215,24 @@
   .mono-tech {
     font-family: var(--font-mono-stack);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Transient client-only construction hooks applied during active LapLaceAssembly */
+  [data-swarm-hide="frame"] {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+    outline-color: transparent !important;
+  }
+
+  [data-swarm-hide="frame"]::before,
+  [data-swarm-hide="frame"]::after {
+    opacity: 0 !important;
+  }
+
+  [data-swarm-hide="leaf"],
+  [data-swarm-hide="text"] {
+    clip-path: inset(0 100% 100% 0) !important;
   }
 }

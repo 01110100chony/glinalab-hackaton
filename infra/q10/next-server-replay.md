@@ -58,3 +58,81 @@ No candidato `566900b`, o job Linux reproduziu os quatro JS e seus mapas com has
 | Pages | 20 de 129 |
 
 O status dos quatro registros é `module-record-incomplete`. Os limites finitos de apresentação dos stats não aumentaram a contagem da recolha para os dois bundles já avaliados. Os intervalos gerados continuam sob o gate físico até que a origem seja demonstrada.
+## Run `46588918015` e testemunho pré-minificação
+
+Os quatro JS e os quatro mapas reproduzidos em `566900b` conferem com os pinos publicados. O digest do comparador é `2d57a22a7eef6d01e6ec4ff7ff46fd46d735d5f14153fd6b8dc312c6597140f1`. O primeiro recorte novo trata chamadas de `require` interno com ID literal de um factory presente. `import_statement` e `module_raw` usam essa forma no template `runtime_template.rs` de Rspack v1.6.7, blob Git `4f07ca6a14db5484c43d2a0bc89ff5ef02543d77`, SHA-256 `841fc2f24894dc9be2631fc680879941562c4264a9ca9507e83c6fadf9ccb925`. [Run Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46588918015) · [Template Rust pinado](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L740-L796) · [Emissão de `module_raw`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L1095-L1120)
+
+O [plugin diagnóstico](next-server-preminify.mjs) lê `sourceAndMap()` no estágio 399, imediatamente anterior ao estágio 400 de SWC, do `lib.rs` pinado no blob Git `9312dcadec912849273f2a445feb7fbf87d6779c`, SHA-256 `471182bd2610f41fde2c988e7f50ee39ce46a6620433342956bfb52f68a04a34`. O plugin grava cópias fora dos assets do compilador e registra seus hashes. Ao fim de cada perfil ele exige os SHA-256 publicados dos JS e dos mapas finais. Divergência falha o job e retém separadamente as capturas disponíveis para diagnóstico. A confirmação de bytes e mapas após instrumentação depende desse teste no Linux. [Estágio do minimizador](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_swc_js_minimizer/src/lib.rs#L159-L201)
+
+O [correlator](inspect-next-factory-requires.mjs) vincula a chamada antes e depois pelo ID do factory proprietário, ID literal do alvo e vínculo com o terceiro parâmetro do factory. Exige unicidade dos dois lados e restringe o crédito às colunas da chamada integral dentro de um intervalo pendente. Registra linha, início, fim e SHA-256 do trecho nos dois estágios. Rejeita vínculos com função alheia, reatribuição, chamadas ambíguas e intervalos adulterados. O vínculo identifica a forma de emissão da chamada. O corpo do módulo chamado, os getter tables, prefixos e pontuação adjacente ficam sujeitos à sua própria prova.
+
+| Bundle | Chamadas candidatas | Intervalos tocados | Colunas candidatas | Colunas pendentes |
+|---|---:|---:|---:|---:|
+| App Page estável | 232 | 67 | 12.292 | 41.622 |
+| App Route | 27 | 13 | 1.429 | 9.525 |
+| App Page experimental | 232 | 67 | 12.565 | 42.349 |
+| Pages | 8 | 5 | 378 | 5.842 |
+
+A primeira execução leu os quatro pares exatos do run existente. O JSON de candidatos tem SHA-256 `ac89c447fa1c58fb912667fc54d74ce3449d5727e2d1b2c872dccd8f5b9128f6`. As 26.664 colunas acima são candidatas e as 99.338 pendências permanecem. As fixtures aprovam a associação do par esperado e rejeitam troca de binding, duplicação, shadowing, intervalo parcial e hash divergente.
+
+```sh
+# Diagnóstico dos candidatos com o artefato já existente.
+node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$artifact/compare" "$tag/packages/next"
+# Depois que A1 verificar o novo run instrumentado e seu artefato.
+node infra/q10/inspect-next-factory-requires.mjs "$installed_next" "$new_artifact/compare" "$tag/packages/next" "$new_artifact/output"
+```
+
+O segundo comando exige manifesto do perfil, hashes das capturas e pinos dos arquivos finais. Guarde o relatório por intervalo no handoff antes de pedir qualquer mudança no gate. A emissão no runner novo e a classificação dos resíduos fora deste grupo continuam pendentes.
+
+## Replay instrumentado de `19bbd1e`
+
+A prova Linux preservou byte a byte os quatro JS e quatro mapas. A1 conferiu o artefato extraído com o correlator, que vinculou 499 chamadas e 26.664 colunas a capturas anteriores ao SWC. O relatório resultante tem SHA-256 `7b8585f6b6dfe16cac53b289bb5f07e119a0bf0d2fca1e9cf6a0d2533fd1345b`. [Replay instrumentado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46675798138)
+
+| Bundle | Colunas vinculadas | Colunas ainda sem atribuição |
+|---|---:|---:|
+| App Page estável | 12.292 | 29.330 |
+| App Route | 1.429 | 8.096 |
+| App Page experimental | 12.565 | 29.784 |
+| Pages | 378 | 5.464 |
+
+A atribuição parcial é evidência de proveniência. O checker físico ainda exige prova integral e os avisos correspondentes para promover o tar.
+
+## Partição do resíduo no run `46675798138`
+
+Os quatro JS e mapas finais permaneceram idênticos após instrumentar a compilação. O relatório original de factories tem SHA-256 `7b8585f6b6dfe16cac53b289bb5f07e119a0bf0d2fca1e9cf6a0d2533fd1345b` e vinculou as 499 chamadas previstas. A extensão compara a tabela de factories com o wrapper de cache/dispatch no mesmo bloco lexical e usa o factory ID, número de parâmetros e modo estrito para vincular o cabeçalho e o fecho. Para exports, vincula somente os tokens das chaves quando a tabela e o proprietário são únicos nos dois estágios. Os corpos dos getters continuam em aberto. A forma do factory e a geração da tabela de exports constam dos emissores Rspack 1.6.7 já usados no replay. [Run instrumentado](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46675798138) · [Emissão da tabela de factories, blob `73740f3`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_javascript/src/runtime.rs#L179-L272) · [Emissão de exports, blob `659bd38`](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/init_fragment.rs#L350-L398)
+
+| Bundle | Chamadas já ligadas | Factories | Wrapper de cache | Chaves de export | Próximo de fonte | Minificador ou desconhecido | Saldo sem prova integral |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| App Page estável | 12.292 | 11.320 | 117 | 995 | 4.913 | 11.985 | 16.898 |
+| App Route | 1.429 | 2.534 | 117 | 214 | 1.598 | 3.633 | 5.231 |
+| App Page experimental | 12.565 | 11.684 | 117 | 995 | 4.913 | 12.075 | 16.988 |
+| Pages | 378 | 1.220 | 117 | 545 | 1.082 | 2.500 | 3.582 |
+
+O relatório reparte todas as 99.338 colunas sem sobreposição. As três classes estruturais novas vinculam 29.975 colunas à captura. Restam 42.699, incluindo 12.506 entre pontos do mapa cujo `sourcesContent` coincide com o mapa pré-minificação. Essa coincidência orienta a auditoria e mantém essas colunas pendentes. Exemplos incluem enums transformados sem ponto próprio no mapa e inicializadores de imports que atravessam o escopo de um factory. Os 30.193 restantes incluem imports concatenados, compatibilidade de default export e fragmentos sem testemunho único de emissão. A maior peça ainda aberta de App Page estável tem 905 colunas em `227:6246–7151`.
+
+```sh
+node infra/q10/inspect-next-factory-requires.mjs --residual "$installed_next" "$artifact/compare" "$tag/packages/next" "$artifact/output" > residual.json
+```
+
+Esta execução offline usou as capturas e os pinos do run existente. O SHA-256 de `residual.json` é `06cfc5161171da73fe94989bca34613533a6f463680ec71744441e8ee8e1ab84`. Cada peça registra coordenadas e hash final. Peças vinculadas carregam também as coordenadas e hash da captura. Fixtures rejeitam alteração de wrapper e chaves, hash divergente e sobreposição na entrada ou no vínculo. O gate ainda exige atribuição integral e os avisos físicos no tar do candidato. Este relatório não é consumido pelo verificador físico e nenhuma regra de aceite foi alterada.
+
+## Imports concatenados, compatibilidade e enums da mesma captura
+
+O modo `--transforms` trabalha apenas nas peças ainda pendentes da partição anterior. Os imports exigem a marca de emissão `/* import */` no testemunho pré-minificação, o binding de `require` da tabela de factories, ID literal e par único por proprietário. A prova conserva o digest do módulo ou do seu mapa de entrada quando o conteúdo coincide nos mapas pré e pós-minificação. Requests externos precisam estar no inventário auditado. O wrapper de compatibilidade exige o binding de import imediatamente anterior e o mesmo blob de runtime no `sourcesContent` dos dois mapas. O digest desse blob é `f9ef4641e158384bec68a77c63d2d15ae99e033147046839124cb8b582d221c8`. O template EJS Rspack tem Git blob `899e2c7ae3f69d080cd639815fa13cd12a0f578e` e SHA-256 `baa9574b482135fb0e1d0bdd70eaa4a55adba40cfad060da2a1adfbedd049cf1`. [Emissor de imports e compatibilidade](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_core/src/runtime_template.rs#L740-L796) · [Template de compatibilidade](https://github.com/web-infra-dev/rspack/blob/v1.6.7/crates/rspack_plugin_runtime/src/runtime_module/runtime/compat_get_default_export.ejs)
+
+Para enums, o verificador exige o caminho e os bytes idênticos da declaração TypeScript na tag e nos dois `sourcesContent`. Depois compara nome, valor e ordem dos membros literais com o inicializador no JavaScript pré-minificação e com as atribuições da saída. A prova numérica exige o receiver correto nos dois lados da atribuição reversa. Os hashes da fonte e das duas fatias identificam cada vínculo. A posição de pontos vizinhos do mapa não concede cobertura.
+
+| Bundle | Imports | Compatibilidade | Enums | Sem prova integral |
+|---|---:|---:|---:|---:|
+| App Page estável | 633 | 16 | 1.624 | 14.625 |
+| App Route | 55 | 8 | 642 | 4.526 |
+| App Page experimental | 633 | 16 | 1.624 | 14.715 |
+| Pages | 25 | 8 | 249 | 3.300 |
+
+O delta vincula 5.533 colunas da captura `46675798138`. Restam 37.166, das quais 7.750 são próximas de fontes mapeadas e 29.416 ficam na classe minificador ou desconhecido. Um ensaio de desambiguação de imports repetidos pelos vizinhos imediatos não acrescentou vínculos. Para cobrir o restante, é preciso um vínculo de chunk e escopo do módulo concatenado por chamada, ou um mapa intermediário de SWC que preserve posições no JS pré-minificação antes da composição com o mapa de origem. Ele deve ser acompanhado de saída final idêntica aos oito pinos. Continuam pendentes o fechamento integral e o vínculo de avisos físicos por SHA no tar. O lote de pré-release `5c7ca33` manteve `eligible=false` por um `unknown-component`. [Pré-release 46678216904](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46678216904)
+
+```sh
+node infra/q10/inspect-next-factory-requires.mjs --transforms "$installed_next" "$artifact/compare" "$tag/packages/next" "$artifact/output" > transforms.json
+```
+
+O modo também usa TypeScript 5.9.3 do lockfile para ler declarações. O SHA-256 de `transforms.json` é `0288a042da190281decb34cee7ada8fa44aa6dc161f344358aa12f084ce2debb`. Os negativos cobrem incompatibilidade de binding, reatribuição antes do wrapper, falta de marca de emissão, valor de enum adulterado, troca de receiver, divergência das fontes e sobreposição de intervalos. O replay é leitura dos artefatos, sem nova compilação.
