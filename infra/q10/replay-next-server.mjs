@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,7 +16,14 @@ const pins = {
   "packages/next/taskfile-webpack.js": "de12bc445d5f80d8db9148862838c0bd63ddb249fe65a6dd1838bfb273c2a358",
   "packages/next/webpack-plugins/devtools-ignore-list-plugin.js": "ebf3ea581fc085feec6fde0004d1983fe3eca9e86c755da9afcdcffad09bc532",
 };
-const entrypoints = ["app-page", "app-route"];
+const appEntries = ["app-page", "app-route"];
+export const replayJobs = {
+  stable: { job: "next_bundle_app_prod_turbo", options: { turbo: true, bundleType: "app" }, entries: appEntries, retain: appEntries, suffix: "turbo" },
+  experimental: { job: "next_bundle_app_prod_turbo_experimental", options: { turbo: true, bundleType: "app", experimental: true },
+    entries: appEntries, retain: ["app-page"], suffix: "turbo-experimental" },
+  pages: { job: "next_bundle_pages_prod_turbo", options: { turbo: true, bundleType: "pages" },
+    entries: ["pages", "pages-api"], retain: ["pages"], suffix: "turbo" },
+};
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fileHash = (file) => digest(readFileSync(file));
 const canonicalPath = (root, path) => relative(root, path).split(sep).join("/");
@@ -28,52 +35,74 @@ export function verifyUpstream(root) {
   for (const [name, expected] of Object.entries(pins)) assert.equal(fileHash(join(root, name)), expected, name);
 }
 
-export function makeConfig(configFactory, output) {
-  const config = configFactory({ turbo: true, bundleType: "app" });
-  assert.deepEqual(Object.keys(config.entry).sort(), entrypoints);
+export function makeConfig(configFactory, output, profile = replayJobs.stable) {
+  const config = configFactory(profile.options);
+  assert.deepEqual(Object.keys(config.entry).sort(), profile.entries);
   assert.equal(config.devtool, "source-map");
   assert.equal(config.mode, "production");
   assert.equal(config.optimization.minimize, true);
   return { ...config, output: { ...config.output, path: output } };
 }
 
-export function readModuleSources(stats, entrypoint, root) {
+function modulePathFor(item, root) {
+  const candidates = [item.nameForCondition, ...((item.identifier ?? "").split("!").at(-1).split("|"))];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const normalized = candidate.replaceAll("\\", "/");
+    const local = canonicalPath(root, candidate);
+    const runnerPath = normalized.match(/^\/(?:[\w.@+-]+\/)*packages\/next\/(dist\/.+)$/u)?.[1];
+    const path = (isAbsolute(candidate) && local.startsWith("dist/")) ? local : runnerPath;
+    if (path && /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.m?js$/u.test(path)
+      && !path.split("/").some((part) => part === "." || part === "..")) return path;
+  }
+  return null;
+}
+
+export function readModuleSources(stats, entrypoint, root, seed = root) {
   const assets = stats.entrypoints?.[entrypoint];
   assert.ok(assets?.chunks?.length, `Missing stats chunks for ${entrypoint}`);
   const chunks = new Map(stats.chunks.map((chunk) => [chunk.id, chunk]));
   const rows = new Map();
-  // Shared entry modules may be listed under an optimization-generated parent.
-  function visit(item) {
-    const resource = item.nameForCondition;
-    if (resource && isAbsolute(resource)) {
-      const modulePath = canonicalPath(root, resource);
-      const inputMap = resource + ".map";
-      if (modulePath.startsWith("dist/compiled/") && existsSync(resource)) {
-        const row = { module: modulePath, source: modulePath, sha256: fileHash(resource) };
+  const seen = new Set();
+  function visit(item, selected) {
+    const belongs = Array.isArray(item.chunks) && item.chunks.length
+      ? item.chunks.some((id) => assets.chunks.includes(id)) : selected;
+    if (belongs) {
+      const modulePath = modulePathFor(item, root);
+      if (modulePath && !seen.has(modulePath)) addSources(modulePath);
+    }
+    for (const child of [...(item.modules ?? []), ...(item.children ?? [])]) visit(child, belongs);
+  }
+  function addSources(modulePath) {
+    seen.add(modulePath);
+    const resource = join(seed, modulePath);
+    const inputMap = resource + ".map";
+    if (modulePath.startsWith("dist/compiled/") && existsSync(resource)) {
+      const row = { module: modulePath, source: modulePath, sha256: fileHash(resource) };
+      rows.set(JSON.stringify(row), row);
+    }
+    if (existsSync(resource) && existsSync(inputMap)) {
+      const map = JSON.parse(readFileSync(inputMap, "utf8"));
+      for (const [index, path] of map.sources.entries()) {
+        const original = resolve(dirname(join(root, modulePath)), map.sourceRoot ?? "", path);
+        const source = canonicalPath(root, original);
+        const content = map.sourcesContent?.[index];
+        if (!source.startsWith("src/") || typeof content !== "string" || !existsSync(original)) continue;
+        const sha256 = digest(content);
+        assert.equal(fileHash(original), sha256, `Map content differs from upstream source: ${source}`);
+        const row = { module: modulePath, source, sha256 };
         rows.set(JSON.stringify(row), row);
       }
-      if (modulePath.startsWith("dist/") && existsSync(inputMap)) {
-        const map = JSON.parse(readFileSync(inputMap, "utf8"));
-        for (const [index, path] of map.sources.entries()) {
-          const original = resolve(dirname(resource), map.sourceRoot ?? "", path);
-          const source = canonicalPath(root, original);
-          const content = map.sourcesContent?.[index];
-          if (!source.startsWith("src/") || typeof content !== "string" || !existsSync(original)) continue;
-          const sha256 = digest(content);
-          assert.equal(fileHash(original), sha256, `Map content differs from upstream source: ${source}`);
-          const row = { module: modulePath, source, sha256 };
-          rows.set(JSON.stringify(row), row);
-        }
-      }
     }
-    for (const child of item.modules ?? []) visit(child);
   }
   for (const id of assets.chunks) {
     assert.ok(chunks.has(id), `Missing stats chunk ${id}`);
     const chunk = chunks.get(id);
-    assert.ok(chunk.modules?.length && !chunk.filteredModules, `Incomplete stats chunk ${id}`);
-    for (const item of chunk.modules) visit(item);
+    for (const item of chunk.modules ?? []) visit(item, true);
   }
+  // The run's limited chunk presentation omitted dependent/concatenated groups. The
+  // root table still carries explicit chunk IDs. Do not inherit membership there.
+  for (const item of stats.modules ?? []) visit(item, false);
   return [...rows.keys()].sort().map((key) => rows.get(key));
 }
 
@@ -81,20 +110,48 @@ function json(destination, filename, value) {
   writeFileSync(join(destination, filename), JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
 }
 
-export function writeEvidence(destination, stats, next) {
-  json(destination, "stats.json", stats);
+function collectRecords(destination, stats, next, profile, seed = next) {
   const records = {};
-  for (const name of entrypoints) {
-    const bundle = `${name}-turbo.runtime.prod.js`;
-    const sources = readModuleSources(stats, name, next);
+  for (const name of profile.retain) {
+    const bundle = `${name}-${profile.suffix}.runtime.prod.js`;
+    const sources = readModuleSources(stats, name, next, seed);
     assert.ok(sources.some((row) => row.source === `src/server/route-modules/${name}/module.ts`), `Missing route module source: ${name}`);
     records[bundle] = { jsSha256: fileHash(join(destination, bundle)), mapSha256: fileHash(join(destination, bundle + ".map")), sources };
   }
   json(destination, "modules.json", records);
+  return records;
+}
+
+export function writeEvidence(destination, stats, next, profile = replayJobs.stable) {
+  json(destination, "stats.json", stats);
+  const records = collectRecords(destination, stats, next, profile);
   json(destination, "emit-manifest.json", { upstreamCommit, pins, seedSha256, node: process.versions.node, pnpm: "10.33.0", rspack: "1.6.7",
-    job: "next_bundle_app_prod_turbo", statsSha256: fileHash(join(destination, "stats.json")),
+    job: profile.job, statsSha256: fileHash(join(destination, "stats.json")),
     modulesSha256: fileHash(join(destination, "modules.json")), bundles: Object.fromEntries(Object.entries(records).map(([name, row]) =>
       [name, { jsSha256: row.jsSha256, mapSha256: row.mapSha256, moduleSources: row.sources.length }])) });
+}
+
+function recollect(artifact, next, seed, destination, expectedManifestSha256) {
+  const manifest = readFileSync(join(artifact, "emit-manifest.json"));
+  assert.equal(digest(manifest), expectedManifestSha256, "Unexpected emit manifest digest");
+  const evidence = JSON.parse(manifest);
+  assert.equal(evidence.upstreamCommit, upstreamCommit);
+  assert.equal(evidence.seedSha256, seedSha256);
+  const profile = Object.values(replayJobs).find(({ job }) => job === evidence.job);
+  assert.ok(profile, evidence.job);
+  const statsFile = join(artifact, "stats.json");
+  assert.equal(fileHash(statsFile), evidence.statsSha256);
+  const assets = Object.keys(evidence.bundles).sort();
+  assert.deepEqual(assets, profile.retain.map((name) => `${name}-${profile.suffix}.runtime.prod.js`).sort());
+  mkdirSync(destination);
+  for (const name of assets) {
+    const { jsSha256, mapSha256 } = evidence.bundles[name];
+    for (const [file, sha] of [[name, jsSha256], [name + ".map", mapSha256]]) {
+      assert.equal(fileHash(join(artifact, file)), sha, file);
+      copyFileSync(join(artifact, file), join(destination, file));
+    }
+  }
+  collectRecords(destination, JSON.parse(readFileSync(statsFile, "utf8")), resolve(next), profile, resolve(seed));
 }
 
 function capture(rspack, config) {
@@ -119,8 +176,15 @@ function installedManifest(from, name) {
 }
 
 async function run() {
-  const [source, output, seed, ...extra] = process.argv.slice(2);
-  assert.ok(source && output && extra.length === 0, "Usage: node replay-next-server.mjs <upstream checkout> <new output directory> <pinned seed tarball>");
+  const args = process.argv.slice(2);
+  if (args[0] === "--recollect") {
+    assert.equal(args.length, 6, "Usage: --recollect <artifact> <tag packages/next> <unpacked published Next> <new output directory> <emit manifest SHA-256>");
+    return recollect(...args.slice(1));
+  }
+  const [source, output, seed, group = "stable", ...extra] = args;
+  assert.ok(source && output && extra.length === 0, "Usage: <upstream checkout> <new output directory> <pinned seed tarball> [stable|experimental|pages]");
+  assert.ok(Object.hasOwn(replayJobs, group), group);
+  const profile = replayJobs[group];
   assert.equal(`${process.platform}/${process.arch}`, "linux/x64");
   assert.equal(process.versions.node, "24.14.1");
   const root = resolve(source === "--verify-upstream" ? output : source);
@@ -148,7 +212,7 @@ async function run() {
   // Taskr runs in packages/next. Rspack uses that context for module identifiers and maps.
   process.chdir(next);
   const configFactory = fromNext("./next-runtime.webpack-config.js");
-  const config = makeConfig(configFactory, destination);
+  const config = makeConfig(configFactory, destination, profile);
   for (const entry of Object.values(config.entry)) {
     assert.ok(existsSync(entry) && existsSync(entry + ".map"), `Missing intermediate input or map: ${canonicalPath(root, entry)}`);
   }
@@ -156,8 +220,8 @@ async function run() {
   const stats = await capture(fromNext("@rspack/core"), config);
   if (stats.hasErrors()) throw new Error(stats.toString("errors-warnings"));
   const data = stats.toJson({ all: false, assets: true, entrypoints: true, chunks: true, ids: true, chunkModules: true,
-    modules: true, nestedModules: true, reasons: true, modulesSpace: Infinity, chunkModulesSpace: Infinity, nestedModulesSpace: Infinity });
-  writeEvidence(destination, data, next);
+    modules: true, nestedModules: true, reasons: true, modulesSpace: 100_000, chunkModulesSpace: 100_000, nestedModulesSpace: 100_000 });
+  writeEvidence(destination, data, next, profile);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await run();

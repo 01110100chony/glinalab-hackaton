@@ -13,7 +13,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,23 +58,30 @@ jobs:
           test "$(openssl dgst -sha512 -binary "$work/codec.tgz" | openssl base64 -A)" = 'T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=='
           tar -xzf "$work/codec.tgz" --strip-components=1 -C "$work/reference/node_modules/@jridgewell/sourcemap-codec"
           node infra/q10/correlate-next-server-emit.mjs "$work/reference/node_modules/next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a > "$work/anchors.json"
-      - name: Capture two production bundles and compare digests
-        timeout-minutes: 6
+      - name: Capture the four distributed production bundles and compare digests
+        timeout-minutes: 12
         shell: bash
         run: |
           work="$RUNNER_TEMP/q10-replay"
-          node infra/q10/replay-next-server.mjs "$GITHUB_WORKSPACE/upstream-next" "$work/output" "$work/next.tgz"
+          mkdir "$work/output" "$work/compare"
+          for profile in stable experimental pages; do
+            node infra/q10/replay-next-server.mjs "$GITHUB_WORKSPACE/upstream-next" "$work/output/$profile" "$work/next.tgz" "$profile"
+          done
+          for asset in stable/app-page-turbo stable/app-route-turbo experimental/app-page-turbo-experimental pages/pages-turbo; do
+            cp "$work/output/$asset.runtime.prod.js" "$work/output/$asset.runtime.prod.js.map" "$work/compare/"
+          done
+          jq -s add "$work"/output/*/modules.json > "$work/compare/modules.json"
           status=0
-          node infra/q10/correlate-next-server-emit.mjs "$work/reference/node_modules/next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a "$work/output" > "$work/output/comparison.json" || status=$?
+          node infra/q10/correlate-next-server-emit.mjs "$work/reference/node_modules/next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a "$work/compare" > "$work/compare/comparison.json" || status=$?
           test "$status" -le 1
-          jq -e '.bundles["app-page-turbo.runtime.prod.js"].js and .bundles["app-route-turbo.runtime.prod.js"].js' "$work/output/comparison.json" >/dev/null
-          jq -r '.bundles | to_entries[] | "- `\(.key)` \(.value.status)"' "$work/output/comparison.json" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.bundles | length == 4 and all(.[]; .js and .sourceMap)' "$work/compare/comparison.json" >/dev/null
+          jq -r '.bundles | to_entries[] | "- `\(.key)` \(.value.status) (\(.value.correlated)/\(.value.mappedSources))"' "$work/compare/comparison.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Check whether compilation emitted stats
         id: evidence
         if: '!cancelled()'
         shell: bash
         run: |
-          if [[ -s "$RUNNER_TEMP/q10-replay/output/stats.json" ]]; then
+          if compgen -G "$RUNNER_TEMP/q10-replay/output/*/stats.json" >/dev/null; then
             echo 'available=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Retain diagnostic evidence
@@ -83,11 +90,10 @@ jobs:
         with:
           name: q10-next-server-emit-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/q10-replay/output/app-page-turbo.runtime.prod.js*
-            ${{ runner.temp }}/q10-replay/output/app-route-turbo.runtime.prod.js*
-            ${{ runner.temp }}/q10-replay/output/stats.json
-            ${{ runner.temp }}/q10-replay/output/modules.json
-            ${{ runner.temp }}/q10-replay/output/emit-manifest.json
-            ${{ runner.temp }}/q10-replay/output/comparison.json
+            ${{ runner.temp }}/q10-replay/output/*/stats.json
+            ${{ runner.temp }}/q10-replay/output/*/modules.json
+            ${{ runner.temp }}/q10-replay/output/*/emit-manifest.json
+            ${{ runner.temp }}/q10-replay/compare/*.runtime.prod.js*
+            ${{ runner.temp }}/q10-replay/compare/comparison.json
           if-no-files-found: error
           retention-days: 3

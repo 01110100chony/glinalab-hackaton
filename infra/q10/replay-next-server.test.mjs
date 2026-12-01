@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
-import { makeConfig, readModuleSources, writeEvidence } from "./replay-next-server.mjs";
+import { makeConfig, readModuleSources, replayJobs, writeEvidence } from "./replay-next-server.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -18,6 +18,16 @@ test("reuses stable production App Page and App Route with a fresh output path",
   assert.deepEqual(configured, { ...original, output: { ...original.output, path: "/scratch/output" } });
   assert.equal(original.output.path, "/upstream/compiled");
   assert.throws(() => makeConfig(() => ({ ...original, entry: { ...original.entry, pages: "pages.js" } }), "/scratch/output"));
+  for (const [profile, options, entries, retained] of [
+    [replayJobs.experimental, { turbo: true, bundleType: "app", experimental: true }, ["app-page", "app-route"], ["app-page"]],
+    [replayJobs.pages, { turbo: true, bundleType: "pages" }, ["pages", "pages-api"], ["pages"]],
+  ]) {
+    makeConfig((actual) => {
+      assert.deepEqual(actual, options);
+      return { ...original, entry: Object.fromEntries(entries.map((name) => [name, `${name}.js`])) };
+    }, "/scratch/output", profile);
+    assert.deepEqual(profile.retain, retained);
+  }
 });
 
 test("reads only selected chunks and verifies nested modules against original source bytes", (context) => {
@@ -35,19 +45,25 @@ test("reads only selected chunks and verifies nested modules against original so
   write("dist/esm/server/module.js.map", JSON.stringify(map));
   const bundled = write("dist/compiled/dep/index.js", "dependency");
   const other = write("dist/compiled/other/index.js", "unrelated chunk");
+  write("dist/compiled/from-root/index.js", "explicit root chunk");
+  write("dist/compiled/from-child/index.js", "visible dependent child");
   const stats = { entrypoints: { "app-page": { chunks: [1] } }, chunks: [
-    { id: 1, modules: [{ modules: [{ nameForCondition: route }, { nameForCondition: bundled }] }, { nameForCondition: route }] },
+    { id: 1, modules: [{ children: [{ nameForCondition: route }, { nameForCondition: bundled },
+      { nameForCondition: "/home/runner/work/upstream/packages/next/dist/compiled/from-child/index.js" }] }, { filteredChildren: 3 }] },
     { id: 2, modules: [{ nameForCondition: other }] },
-  ] };
+  ], modules: [{ children: [
+    { identifier: "javascript/esm|/loader.js!/home/runner/work/upstream/packages/next/dist/compiled/from-root/index.js|layer", chunks: [1] },
+    { nameForCondition: other, chunks: [2] }, { nameForCondition: other },
+  ] }] };
   assert.deepEqual(readModuleSources(stats, "app-page", root), [
     { module: "dist/compiled/dep/index.js", source: "dist/compiled/dep/index.js", sha256: hash("dependency") },
+    { module: "dist/compiled/from-child/index.js", source: "dist/compiled/from-child/index.js", sha256: hash("visible dependent child") },
+    { module: "dist/compiled/from-root/index.js", source: "dist/compiled/from-root/index.js", sha256: hash("explicit root chunk") },
     { module: "dist/esm/server/module.js", source: "src/server/module.ts", sha256: hash("original source") },
   ]);
   assert.throws(() => readModuleSources(stats, "app-route", root), /Missing stats chunks/);
   write("src/server/module.ts", "different bytes");
   assert.throws(() => readModuleSources(stats, "app-page", root), /Map content differs from upstream source/);
-  stats.chunks[0].filteredModules = 1;
-  assert.throws(() => readModuleSources(stats, "app-page", root), /Incomplete stats chunk/);
 });
 
 test("writes comparator records and binds all emitted files to the manifest", (context) => {
