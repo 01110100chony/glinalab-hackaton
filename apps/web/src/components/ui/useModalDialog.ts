@@ -19,12 +19,11 @@ function isPointerOutsideDialog(event: PointerEvent, dialog: HTMLDialogElement):
 
 /**
  * Coordinates React open state with native HTMLDialogElement.showModal(),
- * restores focus to the opener on close, and adds light-dismiss fallback when closedBy is unsupported.
+ * and adds a light-dismiss fallback when closedBy is unsupported.
  */
 export function useModalDialog({ open, onClose }: UseModalDialogOptions) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const onCloseRef = useRef(onClose);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -39,16 +38,7 @@ export function useModalDialog({ open, onClose }: UseModalDialogOptions) {
     const handleClose = () => {
       const value = dialog.returnValue;
       dialog.returnValue = "";
-      const opener = previousFocusRef.current;
-      previousFocusRef.current = null;
       onCloseRef.current(value);
-      if (opener && opener.isConnected && typeof opener.focus === "function") {
-        window.requestAnimationFrame(() => {
-          if (opener.isConnected) {
-            opener.focus();
-          }
-        });
-      }
     };
 
     dialog.addEventListener("close", handleClose);
@@ -82,9 +72,6 @@ export function useModalDialog({ open, onClose }: UseModalDialogOptions) {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      if (document.activeElement instanceof HTMLElement && !dialog.contains(document.activeElement)) {
-        previousFocusRef.current = document.activeElement;
-      }
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
