@@ -36,6 +36,7 @@ const usageFields = ["input_tokens", "output_tokens", "prompt_tokens", "completi
 const unavailable = { status: "unavailable" } as const;
 
 type Name = "typesafe-jev" | "jev-ai-gateway" | "azure-microsoft-decision" | "azure-openai-case-suggestion";
+export type DecisionProviderName = Exclude<Name, "azure-openai-case-suggestion">;
 type Transport = (url: URL, init: RequestInit) => Promise<Response>;
 type ProviderConfig = Readonly<{
   model: string; resourceOrigin?: string;
@@ -54,11 +55,16 @@ function endpoint(provider: Name, resourceOrigin?: string) {
   return new URL(foundry ? "/providers/microsoft/v1/systemone" : "/openai/v1/chat/completions", origin);
 }
 
+export function validateProviderTarget(provider: Name, config: Pick<ProviderConfig, "model" | "resourceOrigin">) {
+  if (!identifier(config.model)) throw new Error("Invalid advisory configuration");
+  return endpoint(provider, config.resourceOrigin);
+}
+
 function createTransport(provider: Name, config: ProviderConfig) {
-  const { access, model } = config;
+  const { access } = config;
   if (!access) return undefined;
-  const url = endpoint(provider, config.resourceOrigin);
-  if (!identifier(model) || !access.key || /[\r\n]/.test(access.key)) throw new Error("Invalid advisory configuration");
+  const url = validateProviderTarget(provider, config);
+  if (!access.key || /[\r\n]/.test(access.key)) throw new Error("Invalid advisory configuration");
   const auth = provider.startsWith("azure-") ? ["api-key", access.key] : ["authorization", "Bearer " + access.key];
   return async (input: unknown, signal: AbortSignal) => {
     const body = JSON.stringify(input);
@@ -113,7 +119,7 @@ function provenance(provider: Name, config: ProviderConfig, request: DecisionReq
   };
 }
 
-export function createDecisionProvider(provider: Exclude<Name, "azure-openai-case-suggestion">, config: ProviderConfig): DecisionProvider {
+export function createDecisionProvider(provider: DecisionProviderName, config: ProviderConfig): DecisionProvider {
   const send = createTransport(provider, config);
   return {
     async assess(request, signal) {
