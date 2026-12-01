@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { assertPublished, hash } from "./next-server-preminify.mjs";
 import { emissionScaffold, loadGeneratorSources } from "./next-server-emission.mjs";
 import { compareGraphWithEmission } from "./next-server-chunk-graph.mjs";
+import { assertNextSeedSwcHelpers, auditInnerEmission, classifyNativeExternals, verifyInnerEmitterSources } from "./next-server-inner-emission.mjs";
 import { replayJobs } from "./replay-next-server.mjs";
 import inventory from "./next-server-map-inventory.json" with { type: "json" };
 
@@ -13,6 +14,11 @@ const manifests = {
   stable: "6006558ef1c61ad84fe422e833003ddeeb83658ad726a348dfb077325864d9c8",
   experimental: "5206c235bd5101062ed236c0da1b71f038c12353261b66c4b4cfdf8661cbc57e",
   pages: "4992f69cfa3f0eae8f4b088d6ad51068db68bc582857357df6af37817a64adb3",
+};
+const nativeManifests = {
+  stable: "9631d9e09e2876c3a54e06e9e3bbb8d1725f8a1715e8f39ea2ea87ee98eccdf9",
+  experimental: "dc65f76899ebafb07bf68a8f33c1767b6ccdcae1d3b0eb4faae921ab2d596c8c",
+  pages: "9db769c4984b34e5b22b65c763d05bd77b0f8487c5bd936a75624d75f1039991",
 };
 const distFile = /^dist\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[cm]?js$/u;
 const ownFile = /^src\/(?:[\w@+-][\w.@+-]*\/)*[\w.@+-]+\.[cm]?[jt]sx?$/u;
@@ -47,8 +53,10 @@ function walk(node, fn) {
 export function emittedModuleNames(text, parse, scaffold) {
   const concat = new Set();
   const external = new Set();
-  const tree = parse(text, { ecmaVersion: "latest", onComment(block, body) {
+  const comments = [];
+  const tree = parse(text, { ecmaVersion: "latest", onComment(block, body, start, end) {
     if (block) return;
+    if (scaffold) comments.push({ type: "Line", value: body, start, end });
     const marker = /^ (CONCATENATED MODULE|EXTERNAL MODULE|DEFERRED EXTERNAL MODULE): (.+)$/u.exec(body);
     if (marker) (marker[1] === "CONCATENATED MODULE" && !marker[2].startsWith('external "') ? concat : external).add(marker[2]);
   } });
@@ -68,7 +76,7 @@ export function emittedModuleNames(text, parse, scaffold) {
   assert.ok([...concat].every((name) => physicalId(canonicalId(name))), "Unexpected concatenated identity");
   const payload = new Set([...concat, ...factories].map(canonicalId).filter(physicalId));
   return { payload: [...payload].sort(), factoryCount: factories.length, concatenatedCount: concat.size, external: [...external].sort(),
-    externalFactoryRequests: Object.fromEntries([...wrappers].sort()), ...(scaffold && { scaffold: scaffold(tree) }) };
+    externalFactoryRequests: Object.fromEntries([...wrappers].sort()), ...(scaffold && { scaffold: scaffold(tree, comments, payload, factories) }) };
 }
 
 export function reconcileExternalLabels(emission, knownRequests) {
@@ -90,18 +98,20 @@ export function compareSourceSets(expected, observed) {
     extra: [...observed].filter((item) => !expected.has(item)).sort() };
 }
 
-function mappedPayload(read, names) {
+function mappedPayload(read, names, checkNextSeed) {
   const tagged = new Set();
   const compiled = new Set();
   const physicalSha256 = {};
   for (const name of names) {
-    const digest = hash(read.next(name));
+    const input = read.next(name);
+    const digest = hash(input);
     physicalSha256[name] = digest;
     if (name.startsWith("dist/compiled/")) {
       assert.equal(digest, reviewedSource.get(name), `Unreviewed vendored input: ${name}`);
       compiled.add(JSON.stringify([name, digest]));
       continue;
     }
+    if (checkNextSeed) checkNextSeed(name, input);
     const map = JSON.parse(read.next(name + ".map"));
     assert.equal(map.sources.length, map.sourcesContent.length);
     assert.ok(map.sources.length, name);
@@ -132,13 +142,20 @@ export function verifyChunkGraphEvidence(baseline, witness, graphBytes) {
 }
 
 function run() {
-  const [artifact, installed, tag, rspackSources, graphArtifact, ...extra] = process.argv.slice(2);
+  const [artifact, installed, tag, rspackSources, graphArtifact, innerSources, ...extra] = process.argv.slice(2);
   assert.ok(artifact && installed && tag && !extra.length,
-    "Usage: <run 46675798138 artifact> <official Next package> <tag packages/next> [pinned Rspack source directory] [native graph artifact]");
+    "Usage: <run 46675798138 artifact> <official Next package> <tag packages/next> [pinned Rspack source directory] [native graph artifact] [inner emission source directory]");
   const generator = rspackSources ? loadGeneratorSources(rspackSources) : null;
+  const innerEmitter = innerSources && verifyInnerEmitterSources(innerSources);
   const tooling = createRequire(join(resolve(installed), "package.json"));
   const { parse, version } = tooling("acorn");
   assert.equal(version, inventory.tooling.acorn);
+  const checkedSeeds = new Set();
+  const checkNextSeed = innerEmitter && ((name, input) => {
+    if (checkedSeeds.has(name)) return;
+    assertNextSeedSwcHelpers(name, input.toString("utf8"), parse, innerEmitter.helpers);
+    checkedSeeds.add(name);
+  });
   const read = { next: (path) => readFileSync(join(installed, path)), tag: (path) => readFileSync(join(tag, path)) };
   const bundles = {};
   for (const [profile, job] of Object.entries(replayJobs)) {
@@ -148,6 +165,7 @@ function run() {
     const manifest = JSON.parse(manifestBytes);
     const native = graphArtifact && join(graphArtifact, "output", profile);
     const nativeManifest = native && readFileSync(join(native, "emit-manifest.json"));
+    if (innerEmitter) assert.equal(hash(nativeManifest), nativeManifests[profile], "Unexpected native graph manifest");
     const graph = native && verifyChunkGraphEvidence(manifest, JSON.parse(nativeManifest), readFileSync(join(native, "chunk-graph.json")));
     for (const entry of job.retain) {
       const bundle = `${entry}-${job.suffix}.runtime.prod.js`;
@@ -177,8 +195,12 @@ function run() {
         } else payload.add(JSON.stringify([path, digest]));
       }
       const jsText = js.toString("utf8");
-      const emission = emittedModuleNames(jsText, parse, generator && ((tree) => emissionScaffold(jsText, tree, generator, runtimeSources)));
-      const { tagged, compiled, physicalSha256 } = mappedPayload(read, emission.payload);
+      const emission = emittedModuleNames(jsText, parse, generator && ((tree, comments, inputs, factories) => {
+        const report = emissionScaffold(jsText, tree, generator, runtimeSources);
+        if (innerEmitter) report.inner = auditInnerEmission(jsText, tree, comments, report.rows, inputs, factories);
+        return report;
+      }));
+      const { tagged, compiled, physicalSha256 } = mappedPayload(read, emission.payload, checkNextSeed);
       const mapped = new Set([...tagged, ...compiled]);
       assert.deepEqual(compareSourceSets(mapped, payload), { missing: [], extra: [] });
       assert.deepEqual([...runtime.keys()].sort(), [...reviewedSource.keys()].filter((path) => path.startsWith(runtimePrefix)).sort());
@@ -186,6 +208,15 @@ function run() {
       const externalGaps = reconcileExternalLabels(emission, knownRequests);
       const nativeGraph = graph && { manifestSha256: hash(nativeManifest), graphSha256: graph.sha256,
         ...compareGraphWithEmission(graph.assets[bundle], physicalSha256, emission.externalFactoryRequests) };
+      if (innerEmitter) {
+        for (const key of ["preMinOnly", "graphOnly", "mismatchedFiles", "unmatchedExternalFactories"]) {
+          assert.deepEqual(nativeGraph[key], [], `Native graph mismatch ${key} for ${bundle}`);
+        }
+        assert.deepEqual(externalGaps, [], `Unexpected emitted external for ${bundle}`);
+        const known = new Set(inventory.bundles[bundle].externalCalls
+          .filter(({ target }) => !["missing", "nonliteral", "outside-snapshot"].includes(target)).map(({ request }) => request));
+        nativeGraph.classifiedExternalLabels = classifyNativeExternals(nativeGraph.unclassifiedNativeModules, known);
+      }
       bundles[bundle] = { factoryCount: emission.factoryCount, concatenatedCount: emission.concatenatedCount,
         physicalInputs: physicalSha256, nextSourceCount: tagged.size, vendoredSourceCount: compiled.size,
         runtimeTemplates: Object.fromEntries([...runtime].sort()), externalLabels: emission.external,
@@ -194,7 +225,9 @@ function run() {
     }
   }
   console.log(JSON.stringify({ scope: "pre-minification source and module cross-check",
-    ...(generator && { rspackGeneratorSourcePins: generator.sourcePins }), bundles }, null, 2));
+    ...(generator && { rspackGeneratorSourcePins: generator.sourcePins }),
+    ...(innerEmitter && { innerSourcePins: innerEmitter.sourcePins, nextSeedSwc: { inputs: checkedSeeds.size, helperCatalogue: innerEmitter.helpers.size } }),
+    bundles }, null, 2));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) run();

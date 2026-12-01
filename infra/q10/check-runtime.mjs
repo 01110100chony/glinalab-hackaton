@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { consumerPath, embeddedDirectory, markerDirectory, markerFindings } from "./client-only-release.mjs";
 import clientOnly from "./client-only-release.json" with { type: "json" };
 import reviewed from "./reviewed-components.json" with { type: "json" };
+import nextServerReview from "./next-server-review.json" with { type: "json" };
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const publishedNotices = "THIRD-PARTY-NOTICES";
@@ -297,7 +298,7 @@ export async function auditRuntime(directory, references = repo) {
           ...(embeddedHashes.size ? [embeddedDirectory + "/LICENSE"] : [])] });
     }
   }
-  for (const [directory, record] of Object.entries(reviewed.bundles)) {
+  for (const [directory, record] of Object.entries({ ...reviewed.bundles, ...nextServerReview.bundles })) {
     const hashes = componentHashes(directory);
     if (!hashes.size) continue;
     const issues = reviewedContentFindings("reviewed-bundle", directory, record, hashes, verifiedNotices, nextManifestSha256);
