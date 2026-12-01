@@ -108,3 +108,9 @@ O vínculo e o seed de 60 EURf estão confirmados. A1 reabriu o intento e valido
 | A3 | `ctx_0548491f0068` | G1/G2 e P11 demonstrados em build Next com Anvil, isolamento de capacidade e adapters consultivos. |
 | A4 | [Bloco para encaminhamento manual](docs/handoff/A4-G1-G2-G3.md) | Publicação do checkpoint, ações I10/U11, comparação P11 e roteiro. |
 | A5 | `ctx_19ececf5b39f` | Q10 resolvido por atribuição ou substituição verificável, pré-release Linux e evidência independente. |
+
+As três sessões existentes foram vistas em execução. A2 entregou `aac8ca5` e a simulação I20 pós-seed. A1 integrou P12, reproduziu a suíte de 83 casos e o snapshot, e atualizou o envelope do funding após medir o aceite real em simulação. O proprietário autorizou os dois fundings administrativos. A assinatura e a reconciliação seguem o operador aprovado.
+
+A3 entregou a prova conjunta G1/G2/P11 em Next com SQLite e Anvil. A1 integrou `3648b8c` e `4e932af`. A5 entregou o par de promoção Q10, a origem de 252 getters e a matriz independente de conservação, integrados em `d7d77d1` e `295ad05`. Passaram 29 testes Node focados e 11 Python na integração.
+
+Os blocos seguintes reutilizam as mesmas sessões. A2 entregou o preflight do Lens em `ctx_0dc196db95bd`, integrado em `3d8f2a7`. Dois RPCs estimaram 23.345.769 gas no mesmo bloco para o Market implantado. O teto com margem é 29.182.212 gas e precisa de preflight com nonce final e autorização própria. A2 prepara a limpeza I20 em `ctx_f2bff3f68a85`. A3 integra a configuração autenticada do Lens em `ctx_94d71efcf875`. A5 segue com a atribuição e verificação física em `ctx_61ffbb7163fb`. A1 mantém o marcador e o lockfile.

@@ -32,7 +32,7 @@ Verifique o inventário, as atribuições e o smoke da extração Linux antes de
 Para promover um candidato, recupere `runtime.tar` e `release-report.json` do mesmo run Q10 aprovado e confira os bytes antes de montar o runtime. O verificador é somente leitura e exige o SHA completo do candidato, os resultados do artefato Linux e o digest do tar. Ele pressupõe a origem do relatório no run de CI correspondente.
 
 ```sh
-node scripts/verify-release-bundle.mjs "$CANDIDATE_SHA" release-report.json runtime.tar
+python3 -B infra/q10/prerelease.py --verify-promotion "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR"
 ```
 
 Use esses bytes na promoção aprovada. O branch de validação pode receber checkpoints enquanto o branch associado ao serviço permanece no último deploy aprovado.
@@ -80,3 +80,9 @@ A navegação pública exibe as evidências de implantação sem cookie de lease
 No modo real, configure `LAPLACE_G1_PUBLIC_ORIGIN` (origem HTTPS exata), `LAPLACE_G1_ADMISSION_KEY` (32 bytes aleatórios em base64url no cofre do host), `LAPLACE_G1_PUBLIC_INSTANCE_IDS` (IDs separados por vírgulas), `LAPLACE_G1_MAX_ACQUISITIONS` e `LAPLACE_G1_ACQUISITION_WINDOW_MS` (inteiros positivos). Gere o segredo uma vez pelo operador e mantenha-o estável nos reinícios. A quota é global ao SQLite e se aplica também a navegadores que apagam cookies. Ela limita a velocidade de consumo; um visitante persistente ainda pode esgotar as vagas públicas ao longo de várias janelas.
 
 Reserve QA, ensaio e banca no inventário global antes de planejar o deploy. Escolha os IDs da janela ao verificar o perfil. Monte somente catálogo, manifesto, digest e signers participantes correspondentes no runtime. Um visitante não escolhe o perfil. Antes de trocar um perfil com tráfego, suspenda novas admissões e preserve o runtime anterior até expirarem os leases ativos e o reconciliador resolver todas as tentativas CREATED, SIGNED, BROADCAST ou UNKNOWN. Se o estado estiver indeterminado, adie a troca. Mantenha o mesmo SQLite e volume. O acesso da banca usa o mesmo botão anônimo. [Planejador S02 e custos](../../infra/s02/pool-planner.md)
+
+## Ativação do leitor P11
+
+Após I20 e liberação de G3, use a evidência `VERIFIED_DEPLOYMENT` do [operador do Lens](../../infra/s02/lens-preflight.md). O arquivo UTF-8 de até 2.048 bytes contém `schemaVersion: "1"`, `chainId: "11155111"`, `marketManifestHash` com prefixo `0x`, `market` e `lens: { address, codeHash }`. Fixe seu caminho absoluto em `LAPLACE_G3_LENS_CONFIG_PATH` e o SHA-256 dos bytes em `LAPLACE_G3_LENS_CONFIG_SHA256`, sem prefixo. Reinicie o host após montar a configuração. O [manifesto do piloto G2](../evidence/market-sepolia-pilot.manifest.json) identifica os atores já vinculados.
+
+P11 usa o lease G2 existente em modo de leitura. O adapter confere o runtime do Lens e seu `market()` no snapshot canônico da comparação. Sem binding verificado, a comparação retorna `503 SNAPSHOT_UNAVAILABLE` e G2 conserva seu estado próprio. O leitor não aciona o provider de assinatura ou o reconciliador.
