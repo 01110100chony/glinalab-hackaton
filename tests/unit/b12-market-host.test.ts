@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import { marketAbi } from "../../packages/chain/src/abi/market.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
+import { runMarketAdmission } from "../../packages/server/src/market/market-admission.ts";
 import type { G1SignerProvider } from "../../packages/server/src/session/g1-host.ts";
 
 const digest = (n: number) => toHex(n, { size: 32 });
@@ -189,6 +190,32 @@ test("P11 never provisions a signer, initializes a journal or consumes a Market 
   assert.equal(signerCalls, 0);
   assert.equal(switches.sends, 0);
   assert.deepEqual(readFileSync(files.database), before);
+});
+
+test("An interrupted operator export cannot reissue a reserved Market pair", async (t) => {
+  const { directory, host, files } = scenario(t);
+  const running = host();
+  const first = join(directory, "first");
+  // Present an I/O failure after the real SQLite reservation commits.
+  const driver = {
+    async checkRehearsalAdmission() { return origin; },
+    async issue() {
+      const pair = await running.issue();
+      if (pair) mkdirSync(join(first, "READY"));
+      return pair;
+    },
+  };
+  assert.equal(await runMarketAdmission(["--issue", first], driver), "incomplete");
+  assert.equal(await runMarketAdmission(["--issue", first], driver), "invalid-destination");
+  const restarted = host();
+  const second = join(directory, "second");
+  assert.equal(await runMarketAdmission(["--issue", second], {
+    ...driver, issue: () => restarted.issue(),
+  }), "incomplete");
+  assert.equal(existsSync(join(second, "READY")), false);
+  using db = openDatabase(files.database);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 1);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 2);
 });
 
 test("Market host optionally activates only a verified Sepolia configuration", async (t) => {

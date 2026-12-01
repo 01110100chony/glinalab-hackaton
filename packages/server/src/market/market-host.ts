@@ -26,6 +26,7 @@ type Configured = {
   provisionExecution: () => Promise<boolean>;
   rehearsal: boolean;
   hasLens: boolean;
+  origin: string;
 };
 type Unavailable = { status: "blocked" | "offline"; code?: string };
 type State = Configured | Unavailable;
@@ -140,7 +141,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       }
     }
     return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
-      provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens) };
+      provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens), origin };
   }
 
   const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
@@ -205,6 +206,11 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     async status() {
       const host = await state();
       return host.status === "ready" ? { status: host.status } : { status: host.status, code: host.code };
+    },
+    async checkRehearsalAdmission() {
+      if (!env.LAPLACE_G2_REHEARSAL_PATH || !env.LAPLACE_G2_REHEARSAL_SHA256) return null;
+      const host = await state();
+      return host.status === "ready" && host.runtime.canIssueRehearsal() ? host.origin : null;
     },
     // Trusted controller only. Each returned bearer capability is issued to
     // exactly one actor vault/context. There is no public role-selection route.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "@playwright/test";
 import { createPublicClient, createWalletClient, custom, http, keccak256, parseTransaction, stringToHex, toHex } from "viem";
 import type { Abi, Address, Hash, Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -20,6 +21,7 @@ import { openDatabase } from "../../packages/server/src/database.ts";
 import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
 import { createLocalG1SignerProvider } from "../../packages/server/src/session/g1-signer-provider.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
+import { runMarketAdmission } from "../../packages/server/src/market/market-admission.ts";
 import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
@@ -176,6 +178,73 @@ async function startProductionNext(t: TestContext, environment: Record<string, s
     await delay(250);
   }
   throw new Error("Production Next unavailable");
+}
+
+async function proveAdmissionDriver(t: TestContext, base: string, market: {
+  environment: Record<string, string>; dependencies: Parameters<typeof createMarketHost>[1];
+  clock: bigint; policyRef: { configHash: Hex; activationEpoch: string };
+}, databasePath: string, file: (name: string) => string) {
+  const outputParent = file("operator");
+  mkdirSync(outputParent, { mode: 0o700 });
+  const output = (name: string) => join(outputParent, name);
+  const host = (patch: Record<string, string> = {}) => createMarketHost({ ...market.environment, ...patch }, market.dependencies);
+  const withoutProfile = host({ LAPLACE_G2_REHEARSAL_PATH: "", LAPLACE_G2_REHEARSAL_SHA256: "" });
+  assert.equal(await runMarketAdmission(["--issue", output("absent")], withoutProfile), "unavailable");
+  assert.equal(await runMarketAdmission(["--issue", output("tampered")], host({ LAPLACE_G2_REHEARSAL_SHA256: "0".repeat(64) })), "unavailable");
+  assert.ok(!existsSync(output("absent")) && !existsSync(output("tampered")));
+  const issue = host();
+  assert.equal(await runMarketAdmission(["--check", output("pair")], issue), "ready");
+  assert.equal(existsSync(output("pair")), false);
+  using db = openDatabase(databasePath);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 0);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_instances").get()?.count, 0);
+  const pairs = [output("pair"), output("race")];
+  const outcomes = await Promise.all(pairs.map((path) => runMarketAdmission(["--issue", path], host())));
+  assert.equal(outcomes.filter((status) => status === "issued").length, 1);
+  const published = pairs.filter((path) => existsSync(join(path, "READY")));
+  assert.equal(published.length, 1);
+  const lease = db.prepare("SELECT expires_at FROM local_market_instances").get();
+  assert.ok(typeof lease?.expires_at === "number" && lease.expires_at > Date.now() && lease.expires_at - Date.now() <= 300_000);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = async (actor: "seller" | "buyer") => {
+    const statePath = join(published[0], actor + ".json");
+    const state = JSON.parse(readFileSync(statePath, "utf8"));
+    assert.equal(state.cookies.length, 1);
+    const { value, ...cookie } = state.cookies[0];
+    assert.deepEqual(cookie, { name: "lapllace_market", domain: "localhost", path: "/api", expires: Number(lease.expires_at) / 1000,
+      httpOnly: true, secure: true, sameSite: "Strict" });
+    const digest = createHash("sha256").update(value).digest("hex");
+    assert.ok(db.prepare("SELECT actor FROM local_market_actors WHERE token_hash = ?").get(digest)?.actor === actor);
+    return browser.newContext({ storageState: statePath });
+  };
+  const seller = await context("seller");
+  const buyer = await context("buyer");
+  const localBase = base.replace("127.0.0.1", "localhost");
+  const sellerPage = await seller.newPage();
+  const buyerPage = await buyer.newPage();
+  for (const page of [sellerPage, buyerPage]) {
+    assert.equal((await page.goto(localBase + "offers"))?.status(), 200);
+    assert.equal(await page.evaluate(() => document.cookie), "");
+  }
+  const action = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(market.clock + 3600n),
+    expectedPolicy: market.policyRef } };
+  const preflight = (page: typeof sellerPage) => page.evaluate(async (input) => (await fetch("/api/preflight", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  })).status, action);
+  assert.equal(await preflight(sellerPage), 200);
+  assert.equal(await preflight(buyerPage), 403);
+  assert.equal(await sellerPage.evaluate(async () => (await fetch("/api/demo-actions", {
+    headers: { "X-Lapllace-Action-Scope": "transfer", "Idempotency-Key": "scope-check" },
+  })).status), 401);
+  assert.equal((await fetch(base + "offers")).status, 401);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actions").get()?.count, 0);
+  db.exec("UPDATE local_market_instances SET expires_at = 0");
+  for (const page of [sellerPage, buyerPage]) assert.equal((await page.reload())?.status(), 401);
+  assert.equal(await runMarketAdmission(["--issue", output("restart")], host()), "unavailable");
+  assert.equal(existsSync(output("restart")), false);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 2);
+  t.diagnostic("I20 operator driver: two private Playwright states, two isolated browser contexts, no action reservations or submissions");
 }
 
 test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
@@ -394,7 +463,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
   const convergence = process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
-  const production = convergence || process.env.LAPLACE_TEST_G1_NEXT === "1";
+  const driverMode = process.env.LAPLACE_TEST_I20_DRIVER_NEXT === "1";
+  const production = convergence || driverMode || process.env.LAPLACE_TEST_G1_NEXT === "1";
   const setupMarket = async () => {
     const keys = [generatePrivateKey(), generatePrivateKey()];
     const [seller, buyer] = keys.map((key) => privateKeyToAccount(key).address);
@@ -460,20 +530,32 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       limits: { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000",
         maxCostWei: "2700000000000000", maxAmountAtoms: "32340000", maxActions: 6, windowMs: 300_000 },
     }));
+    const profileEnv: Record<string, string> = driverMode ? (() => {
+      const controlPath = file("i20-control");
+      const profilePath = file("i20-profile.json");
+      const feeLimits = { maxGas: "900000", maxFeePerGas: "3000000000", maxPriorityFeePerGas: "1000000000", maxCostWei: "2700000000000000" };
+      const profile = JSON.stringify({ schemaVersion: "1", chainId: "11155111", instanceId, manifestHash: "0x" + manifestSha256,
+        deadlineUtc: new Date(Date.now() + 600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), controlPath,
+        maxTotalCostWei: feeLimits.maxCostWei, steps: [{ role: "seller", sender: actors.seller, target: market, nonce: "0",
+          limits: feeLimits, input: { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String(clock + 3600n),
+            expectedPolicy: policyRef } } }] });
+      writeFileSync(controlPath, "open\n", { mode: 0o600 });
+      writeFileSync(profilePath, profile, { mode: 0o600 });
+      return { LAPLACE_G2_REHEARSAL_PATH: profilePath, LAPLACE_G2_REHEARSAL_SHA256: createHash("sha256").update(profile).digest("hex") };
+    })() : {};
     const environment = {
       LAPLACE_G2_MODE: "real", LAPLACE_G2_CONFIG_PATH: file("g2-config.json"), LAPLACE_G2_SIGNERS_PATH: file("g2-signers.json"),
-      LAPLACE_G2_PUBLIC_ORIGIN: "https://fixture.invalid", LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 14).toString("base64url"),
-      LAPLACE_SQLITE_PATH: databasePath,
+      LAPLACE_G2_PUBLIC_ORIGIN: driverMode ? "https://localhost" : "https://fixture.invalid",
+      LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 14).toString("base64url"), LAPLACE_SQLITE_PATH: databasePath, ...profileEnv,
     };
     const dependencies = { volumeRoot, transport };
     const operatorHost = createMarketHost(environment, dependencies);
-    const capabilities = await operatorHost.issue();
-    assert.ok(capabilities);
+    const capabilities = driverMode ? undefined : await operatorHost.issue();
     const lensConfig = { schemaVersion: "1", chainId: "11155111", marketManifestHash: "0x" + manifestSha256, market, lens: await target(lens) };
     return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups,
       lensConfig, unrelatedLens: await target(unrelatedLens) };
   };
-  const market = convergence ? await setupMarket() : undefined;
+  const market = convergence || driverMode ? await setupMarket() : undefined;
   let marketSubmissions = 0;
   let dropMarketAcknowledgment = false;
   const lensReads: { blockHash: Hash; requireCanonical: boolean }[] = [];
@@ -509,6 +591,12 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   if (production) t.after(() => { proxy.closeAllConnections(); proxy.close(); });
   const upstream = "http://127.0.0.1:" + proxyPort;
   const base = production ? await startProductionNext(t, { ...env, ...market?.environment }, volumeRoot, upstream) : await listen(t, host);
+  if (driverMode) {
+    assert.ok(market);
+    await proveAdmissionDriver(t, base, market, databasePath, file);
+    assert.equal(marketSubmissions + submissions, 0);
+    return;
+  }
   async function call(prefix: string, path: string, status: number, input?: unknown, cookie?: string, key?: string) {
     const result = await fetch(prefix + path, {
       method: input ? "POST" : "GET", ...(input ? { body: JSON.stringify(input) } : {}),
@@ -598,7 +686,9 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   assert.equal(submissions, 1);
   assert.equal(await client.getTransactionCount({ address: sender }), 1);
   if (market) {
-    const marketCookie = (role: "seller" | "buyer") => "lapllace_market=" + market.capabilities.tokens[role];
+    assert.ok(market.capabilities);
+    const { tokens } = market.capabilities;
+    const marketCookie = (role: "seller" | "buyer") => "lapllace_market=" + tokens[role];
     const mixed = (role: "seller" | "buyer") => cookie + "; " + marketCookie(role);
     const read = (path: string, role: "seller" | "buyer", key: string, scope?: "transfer" | "market") =>
       fetch(base + path, { headers: { cookie: mixed(role), "Idempotency-Key": key,

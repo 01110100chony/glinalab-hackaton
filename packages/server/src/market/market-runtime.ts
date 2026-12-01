@@ -114,6 +114,16 @@ export function createLocalMarketRuntime({
       }
     },
 
+    canIssueRehearsal() {
+      if (!executionReady() || !rehearsal?.open()) return false;
+      const store = openStore(true);
+      try {
+        return store.canIssue();
+      } finally {
+        store.close();
+      }
+    },
+
     async issue(ttlMs = 300_000) {
       if (!executionReady() || rehearsal && !rehearsal.open()) return null;
       await adapter.verify();

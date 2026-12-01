@@ -154,6 +154,21 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     return actor === "buyer" || actor === "seller" ? actor : null;
   }
 
+  function canIssue() {
+    if (journal && !journal.open()) return false;
+    if (db.prepare("SELECT 1 FROM local_market_instances WHERE instance_id = ?").get(instanceId)) return false;
+    if (binding.chainId === "11155111") {
+      const used = (table: "demo_real_addresses" | "demo_market_real_addresses") => {
+        const find = db.prepare(`SELECT is_controller FROM ${table} WHERE chain_id = ? AND address = ?`);
+        return exclusive.some((address) => find.get(binding.chainId, address)) ||
+          controllers.some((address) => find.get(binding.chainId, address)?.is_controller === 0);
+      };
+      return !used("demo_real_addresses") && !used("demo_market_real_addresses");
+    }
+    const find = db.prepare("SELECT 1 FROM local_market_resources WHERE address = ?");
+    return !exclusive.some((address) => find.get(address));
+  }
+
   function reservation(token: string, key: string, input: MarketAction, reserveNew: boolean, recover = false) {
     const actor = authorize(token);
     if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
@@ -206,22 +221,11 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     installRehearsal: (profile: Rehearsal) => installRehearsal(db, profile),
     rehearsalEvidence: (step: number) => journal?.evidence(step),
     authorize,
+    canIssue,
     issue(ttlMs: number) {
       if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > 300_000) throw new Error("Invalid local lease lifetime");
       return atomic(db, () => {
-        if (journal && !journal.open()) return null;
-        if (db.prepare("SELECT 1 FROM local_market_instances WHERE instance_id = ?").get(instanceId)) return null;
-        if (binding.chainId === "11155111") {
-          const used = (table: "demo_real_addresses" | "demo_market_real_addresses") => {
-            const find = db.prepare(`SELECT is_controller FROM ${table} WHERE chain_id = ? AND address = ?`);
-            return exclusive.some((address) => find.get(binding.chainId, address)) ||
-              controllers.some((address) => find.get(binding.chainId, address)?.is_controller === 0);
-          };
-          if (used("demo_real_addresses") || used("demo_market_real_addresses")) return null;
-        } else {
-          const find = db.prepare("SELECT 1 FROM local_market_resources WHERE address = ?");
-          if (exclusive.some((address) => find.get(address))) return null;
-        }
+        if (!canIssue()) return null;
         const expiresAt = Date.now() + ttlMs;
         expectChange(db.prepare("INSERT INTO local_market_instances VALUES (?, ?, ?)").run(instanceId, revision, expiresAt).changes);
         if (binding.chainId === "11155111") {

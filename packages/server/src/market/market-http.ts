@@ -10,7 +10,8 @@ import type { createLocalMarketRuntime } from "./market-runtime.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
 
-const cookieName = "lapllace_market";
+export const marketCookieName = "lapllace_market";
+export const marketCookiePath = "/api";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const decimal = /^(0|[1-9][0-9]{0,19})$/;
 const uint64 = (1n << 64n) - 1n;
@@ -47,7 +48,7 @@ function cookies(request: Request) {
 }
 
 export function hasMarketCapability(request: Request) {
-  return cookies(request).some((part) => part.startsWith(cookieName + "="));
+  return cookies(request).some((part) => part.startsWith(marketCookieName + "="));
 }
 
 export async function isMarketAction(request: Request) {
@@ -56,8 +57,8 @@ export async function isMarketAction(request: Request) {
 }
 
 function capability(request: Request) {
-  const cookiesFound = cookies(request).filter((part) => part.startsWith(cookieName + "="));
-  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(cookieName.length + 1) : "";
+  const cookiesFound = cookies(request).filter((part) => part.startsWith(marketCookieName + "="));
+  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(marketCookieName.length + 1) : "";
   return tokenPattern.test(token) ? token : null;
 }
 
@@ -65,7 +66,7 @@ export function localMarketCookie(token: string, expiresAt: number, secure = fal
   if (!tokenPattern.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
     throw new Error("Invalid fixture capability");
   }
-  return `${cookieName}=${token}; Path=/api; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+  return `${marketCookieName}=${token}; Path=${marketCookiePath}; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
 }
 
 function readCursor(encoded: string, sign: (encoded: string) => Buffer): MarketCursor | null {
