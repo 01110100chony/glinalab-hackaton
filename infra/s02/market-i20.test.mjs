@@ -113,7 +113,9 @@ test("separates the new seller's link and 60 EURf seed from custody and gas fund
   state.players.buyer.nativeWei += plan.buyerTopUp;
   delete state.migration;
   const bytes = json({ state, plan: buildMigration(state) });
-  assert.deepEqual(decodeReviewed(bytes, keccak256(bytes)).steps.map(step => step.id), ["link-seller", "seed-seller"]);
+  const authorized = decodeReviewed(bytes, keccak256(bytes));
+  assert.deepEqual(authorized.steps.map(step => [step.id, step.gas]), [["link-seller", "304843"], ["seed-seller", "270873"]]);
+  assert.equal(authorized.gasCostWei, "57571609211456");
   actor.eurGroup = 160000001n;
   assert.throws(() => buildMigration(state), /cap/);
   actor.address = deploy.passiveApproved;
