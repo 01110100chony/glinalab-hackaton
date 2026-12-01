@@ -2,21 +2,21 @@
 
 O [workflow de diagnóstico](../../.github/workflows/q10-next-server-replay.yml) usa Ubuntu 24.04 x64, Node 24.14.1 e pnpm 10.33.0. O checkout público tem de estar no commit `54b876b6b161b0ecda19562eb264bec637e60d6d` da tag Next `v16.4.6`, com arquivos rastreados limpos. O [construtor](replay-next-server.mjs) verifica os SHA-256 do lockfile, patch do Rspack 1.6.7, configuração e plugins. Usa instalação com lock congelado e scripts desabilitados e verifica a versão do Rspack, do binding Linux e do carregador de mapas antes do build. [Receita upstream](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L2906-L2916) · [Lock upstream](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/pnpm-lock.yaml)
 
-O job semeia `packages/next/dist` com os bytes do pacote público Next 16.4.6, fixado em `954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a`. A listagem desse tar confirmou os dois `dist/esm/server/route-modules/{app-page,app-route}/module.js` com seus mapas, além do alias `dist/build/webpack/alias/react-dom-server.js`. O job aplica a configuração upstream estável `{turbo: true, bundleType: "app"}` e emite apenas os dois entrypoints em diretório novo. A árvore semeada fornece os insumos do ensaio. A equivalência com a árvore intermediária original do publicador depende da comparação de saída. [Pacote público](https://registry.npmjs.org/next/-/next-16.4.6.tgz)
+O job semeia `packages/next/dist` com os bytes do pacote público Next 16.4.6, fixado em `954cc114e2e4f57464f6d2f6640ec9b7a8e493ad4373c692b2d37d135da2806a`. A listagem desse tar confirmou os `dist/esm/server/route-modules/{app-page,app-route,pages,pages-api}/module.js` com seus mapas, além do alias `dist/build/webpack/alias/react-dom-server.js`. Cada compilação aplica a configuração upstream descrita abaixo em diretório novo. A árvore semeada fornece os insumos do ensaio. A equivalência com a árvore intermediária original do publicador depende da comparação de saída. [Pacote público](https://registry.npmjs.org/next/-/next-16.4.6.tgz)
 
-O artefato diagnóstico contém `stats.json`, `modules.json`, `emit-manifest.json`, `comparison.json`, os dois JS e os mapas. O comparador vincula o pacote publicado à [referência reduzida](next-server-replay-reference.json) do run Linux de `3ff346e`. O manifesto vincula os hashes dos novos outputs e dos registros. A correlação de módulos segue cada chunk de entrada e conserva somente conteúdo de mapa comprovado pela fonte da tag ou pelo arquivo vendorizado do tar pinado. Módulos de runtime sintéticos que o stats identifica sem evidência de origem continuam pendentes. A presença de `diverged` ou `module-record-incomplete` no relatório é evidência diagnóstica. Q10 permanece bloqueado até que os resíduos distribuídos tenham atribuição. [Run de referência](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46582021696/job/142418681767)
+O artefato diagnóstico contém `stats.json`, `modules.json` e `emit-manifest.json` por compilação, mais `comparison.json` e os quatro pares JS/mapa quando as três compilações produzem saída. O comparador vincula o pacote publicado à [referência reduzida](next-server-replay-reference.json) do run Linux de `3ff346e`. O manifesto vincula os hashes dos novos outputs e dos registros. A correlação de módulos segue cada chunk de entrada e conserva somente conteúdo de mapa comprovado pela fonte da tag ou pelo arquivo vendorizado do tar pinado. Módulos de runtime sintéticos que o stats identifica sem evidência de origem continuam pendentes. A presença de `diverged` ou `module-record-incomplete` no relatório é evidência diagnóstica. Q10 permanece bloqueado até que os resíduos distribuídos tenham atribuição. [Run de referência](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46582021696/job/142418681767)
 
 ## Uma execução após revisão de A1
 
-Com o workflow integrado à branch padrão e a ref revisada publicada, dispare uma vez e use o único run retornado para inspecionar o resumo e baixar o artefato `q10-next-server-emit-<run_id>`.
+Com a ref revisada publicada, dispare uma vez pelo workflow de experimentos já registrado. Use o run retornado para inspecionar o resumo e baixar o artefato `q10-next-server-emit-<run_id>`.
 
 ```sh
-gh workflow run q10-next-server-replay.yml --ref <ref-revisada>
+gh workflow run q10-build-experiment.yml --ref <ref-revisada> -f experiment=next-server-replay
 ```
 
-Estimativa inicial de 5–15 minutos de runner Linux, sujeita ao download e ao cache de dependências upstream. O teto do job é 20 minutos, com 10 para instalação e seis para captura/comparação. Retenção do artefato de três dias. O fluxo tem permissões de leitura, checkout sem persistir credenciais e depende apenas de fontes públicas.
+O workflow estendido usa um job Linux com três compilações sequenciais e uma instalação. O teto é 25 minutos, com 10 para instalação e 12 para captura e comparação. Retenção do artefato de três dias. O fluxo tem permissões de leitura, checkout sem persistir credenciais e depende apenas de fontes públicas.
 
-Se o primeiro run falhar na resolução da `dist` semeada ou produzir divergência de insumo, preserve o primeiro erro ou o relatório de bytes. O insumo a pedir ao upstream é a saída `packages/next/dist/esm` com mapas, junto de `packages/next/dist/compiled` e dos aliases `packages/next/dist/build/webpack/alias` após a preparação da tag e antes de `next_bundle_app_prod_turbo`. A menor alternativa é preparar esses insumos em Linux com as tarefas relevantes de `next_compile` e os vendorizados já pinados, e repetir apenas os dois entrypoints após revisão de A1. Os bundles experimentais e Pages ficam fora deste job.
+Se a resolução da `dist` semeada falhar ou houver divergência de insumo, preserve o primeiro erro ou o relatório de bytes. O insumo a pedir ao upstream é a saída `packages/next/dist/esm` com mapas, junto de `packages/next/dist/compiled` e dos aliases `packages/next/dist/build/webpack/alias` após a preparação da tag e antes dos jobs de runtime. A alternativa é preparar esses insumos em Linux com as tarefas relevantes de `next_compile` e os vendorizados já pinados.
 
 ## Verificação local
 
@@ -24,4 +24,24 @@ Se o primeiro run falhar na resolução da `dist` semeada ou produzir divergênc
 node --test --test-isolation=none infra/q10/replay-next-server.test.mjs infra/q10/correlate-next-server-emit.test.mjs infra/q10/check-runtime.test.mjs
 ```
 
-As fixtures verificam a seleção dos dois entrypoints, o isolamento do diretório de saída, a associação de módulos aninhados aos chunks, a rejeição de mapa adulterado e os pinos do comparador. O tar público e a referência física foram conferidos localmente. A emissão em Linux e a identidade de seus novos bytes aguardam o run revisado.
+As fixtures verificam a seleção dos entrypoints por job, o isolamento do diretório de saída, a associação de módulos aninhados aos chunks, a rejeição de mapa adulterado e os pinos do comparador.
+
+## Run `46587416926` e recolha sem recompilar
+
+App Page estável e App Route emitiram JS e mapas idênticos aos publicados. O manifesto do artefato teve SHA-256 `495bff0490c1b1570523eeacefab3618189854a02f718e464ee659531f3b0891`. `chunks[].modules` mostrou um entrypoint por chunk e grupos com `filteredChildren` sem detalhamento. A tabela global trouxe registros com os IDs explícitos `553` e `353`. O coletor percorre tanto `modules` quanto `children`, usa a tabela global somente quando há vínculo com o chunk e reconhece `nameForCondition` e o recurso final em identificadores com loader e camada. Cada fonte Next exige hash igual no mapa de entrada e no arquivo da tag. Para vendorizados, exige bytes do tar publicado e igualdade com a fonte no mapa de saída. A saída stats dos próximos replays pede limites finitos para expandir as listas. Esse efeito em Rspack ainda depende do novo run. [Run e artefato](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46587416926)
+
+```sh
+node infra/q10/replay-next-server.mjs --recollect "$artifact" "$tag/packages/next" "$installed_next" "$new_output" 495bff0490c1b1570523eeacefab3618189854a02f718e464ee659531f3b0891
+node infra/q10/correlate-next-server-emit.mjs "$installed_next" infra/q10/next-server-replay-reference.json 3ff346e86e8d66860afde3e6261eb079227e9c3a "$new_output"
+```
+
+| Bundle | Correlações antes → depois | Fontes mapeadas sem vínculo de módulo | Colunas geradas sem origem verificada |
+|---|---:|---:|---:|
+| App Page estável | 1 → 148 de 335 | 187 | 41.622 |
+| App Route | 1 → 38 de 161 | 123 | 9.525 |
+| App Page experimental | replay pendente | 335 | 42.349 |
+| Pages | replay pendente | 129 | 5.842 |
+
+Verifiquei todos os 191 registros de origem da recolha contra os dois archives com SHA fixado. O `modules.json` recolhido tem SHA-256 `7b50860624335b8cd6fbf1eb0864359e142c7e2aed80cc4010fa92efbd234b86`. As contagens da tabela são por caminho correlacionado no mapa final, enquanto `modules.json` registra pares módulo/fonte. A identidade de bytes e o aumento de correlação deixam os quatro resíduos gerados sob o gate físico.
+
+Na extensão para revisão por A1, o job `next_bundle_app_prod_turbo_experimental` usa `{turbo: true, bundleType: "app", experimental: true}` e retém App Page experimental. `next_bundle_pages_prod_turbo` usa `{turbo: true, bundleType: "pages"}` e retém Pages. Ambos preservam os entrypoints upstream completos durante a compilação. `app-route-turbo-experimental` e `pages-api-turbo` ficam fora do conjunto coletado, pois o tar de referência contém quatro arquivos. Os entrypoints extras e seus mapas de entrada existem no tar fonte pinado. [Job experimental](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L2951-L2962) · [Job Pages](https://github.com/vercel/next.js/blob/54b876b6b161b0ecda19562eb264bec637e60d6d/packages/next/taskfile.js#L3022-L3031)
