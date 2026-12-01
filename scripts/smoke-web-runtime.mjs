@@ -66,6 +66,32 @@ function requestLease(origin) {
   });
 }
 
+async function verifyMarketOffline(origin) {
+  const page = await fetch(origin + "/mercado", { signal: AbortSignal.timeout(5000) });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/u);
+  await page.body?.cancel();
+
+  const common = { signal: AbortSignal.timeout(5000), headers: { cookie: `lapllace_market=${"A".repeat(43)}` } };
+  const offers = await fetch(origin + "/api/offers", common);
+  const impact = await fetch(origin + "/api/policy-impact", {
+    ...common,
+    method: "POST",
+    headers: { ...common.headers, "content-type": "application/json" },
+    body: JSON.stringify({ candidateConfig: { formatVersion: "1", pairsMask: "1632",
+      eur: { capBps: "2500", lockDurationSeconds: "0" }, usd: { capBps: "2500", lockDurationSeconds: "0" } },
+    cases: [{ offerId: "1", proposalId: "1" }] }),
+  });
+  for (const [action, response] of [["LIST_OFFERS", offers], ["POLICY_IMPACT", impact]]) {
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+    const payload = await response.json();
+    assert.equal(payload.code, "SNAPSHOT_UNAVAILABLE");
+    assert.equal(payload.action, action);
+  }
+}
+
 try {
   await withRuntime(async (origin) => {
     const index = await fetch(origin + "/", { signal: AbortSignal.timeout(5000) });
@@ -81,6 +107,7 @@ try {
     assert.equal(asset.status, 200);
     await asset.body?.cancel();
 
+    await verifyMarketOffline(origin);
     const granted = await requestLease(origin);
     assert.equal(granted.status, 201);
     assert.equal((await granted.json()).source, "synthetic");
