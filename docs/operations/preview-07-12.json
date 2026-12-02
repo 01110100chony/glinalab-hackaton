@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSTA_DE_ORCAMENTO",
+  "chainId": 11155111,
+  "admitirAntesDeUTC": "2026-12-08T03:00:00Z",
+  "descricaoPrazo": "07/12/2026 ate o fim do minuto 23h59 BRT",
+  "sessaoMaxSegundos": 1200,
+  "taxaPreparoMaxWei": "100000016",
+  "taxaUsoMaxWei": "1000000000",
+  "saldoAdministrativo": {
+    "address": "0x007fe4921772b7ED32aA28E8edEA84f798bb2Ec2",
+    "blockHash": "0x5deb0deae0a4c3e2904b59b9a8d54d4e9af751a3ea53ebf9f1c0d1e37e0de41f",
+    "wei": "224478950734707019"
+  },
+  "escopo": {
+    "G1": "Ate duas transferencias permitidas, cada uma de ate 30 EURf, por instancia exclusiva.",
+    "G2": "Um par vendedor/comprador, uma oferta de 30 EURf, uma proposta de 32,34 USDf, dois approvals exatos e um aceite. Credito G1 excedente no funding padrao do planner fica reservado e indisponivel para uso G2.",
+    "provisionamento": "Registries, seeds, EURf e USDf por instancia, Market e vendedor dedicado somente em G2.",
+    "encerramento": "Lease limitado ao menor entre 20 minutos e a janela restante. Sem novas assinaturas apos prazo ou esgotamento. Reconciliar intentos pendentes.",
+    "reserva": "Duas instancias independentes por tipo para a banca e uma contingencia por tipo fora do acesso publico.",
+    "ativacao": "Exige inventario de enderecos, envelopes de preparo e perfis de uso vinculados, controles testados e autorizacao do proprietario.",
+    "tempo": "Conferir em bloco canonico os epochs, a validade dos grupos ate o encerramento e os marcos EURf/USDf mais carencia antes da primeira admissao. Fixar referencia observada ate o deploy e ciclo economico cobrindo a janela. Oferta e proposta expiram ate o menor prazo entre sessao, janela economica e fim do lote. O perfil do signer exige deadline do lote e saldo reservado por ator.",
+    "consulta": "Oferecer leitura publica mesmo apos esgotar vagas. Identificar fonte e bloco de qualquer historico congelado. A consulta nao concede papel e nao consome vaga.",
+    "limitesGas": {
+      "G1porTransferencia": "149805",
+      "G2oferta": "2084358",
+      "G2proposta": "3057429",
+      "G2approvalEURf": "170378",
+      "G2approvalUSDf": "170378",
+      "G2aceite": "952504"
+    }
+  },
+  "cenarios": {
+    "minimo": {
+      "G1": 4,
+      "G2": 4,
+      "porTipo": {
+        "publico": 1,
+        "banca": 2,
+        "contingencia": 1
+      },
+      "implantacaoETaxasFundingWei": "52439081190251648",
+      "creditoUsoIncluidoWei": "28137068000000000",
+      "tetoTotalWei": "80576149190251648"
+    },
+    "recomendado": {
+      "G1": 6,
+      "G2": 6,
+      "porTipo": {
+        "publico": 3,
+        "banca": 2,
+        "contingencia": 1
+      },
+      "implantacaoETaxasFundingWei": "78658621785377472",
+      "creditoUsoIncluidoWei": "42205602000000000",
+      "tetoTotalWei": "120864223785377472"
+    }
+  }
+}
