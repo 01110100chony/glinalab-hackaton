@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { custom, decodeFunctionData, encodeFunctionResult, keccak256, parseTransaction, toHex } from "viem";
+import { custom, decodeFunctionData, encodeFunctionResult, HttpRequestError, keccak256, parseTransaction, toHex } from "viem";
 import type { Abi, Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
@@ -67,7 +67,8 @@ function scenario(t: TestContext) {
     LAPLACE_SQLITE_PATH: files.database, LAPLACE_G2_SIGNERS_PATH: files.signers,
   };
   const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n,
-    prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn } };
+    prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn },
+    sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502 };
   const chain = { tx: undefined as undefined | { hash: Hex; input: Hex; from: Address; to: Address } };
   const selectors = new Map<string, { abi: Abi }>([
     [addresses.Market, { abi: marketAbi }], [addresses.eligibilityRegistry, { abi: eligibilityRegistryAbi }],
@@ -92,6 +93,10 @@ function scenario(t: TestContext) {
       case "eth_getBalance": {
         switches.balanceReads++;
         const role = String(params[0]).toLowerCase() === actors.seller.toLowerCase() ? "seller" : "buyer";
+        if (role === "seller" && switches.sellerBalanceFaults > 0) {
+          switches.sellerBalanceFaults--;
+          throw new HttpRequestError({ url: "http://fixture.invalid", status: switches.sellerBalanceFaultStatus });
+        }
         return toHex(switches.balances[role]);
       }
       case "eth_estimateGas": return "0x5208";
@@ -166,6 +171,42 @@ const marketAdmission = {
   LAPLACE_G2_ACQUISITION_WINDOW_MS: "60000",
 };
 const marketSessions = origin + "/api/market-sessions";
+
+test("concurrent G2 startup shares one retry of a transient signer balance read", async (t) => {
+  const { host, switches } = scenario(t);
+  switches.sellerBalanceFaults = 1;
+  const app = host(undefined, null);
+  const calls = await Promise.all([app.status(), app.status(), app.issue()]);
+  assert.deepEqual(calls.slice(0, 2), [{ status: "ready" }, { status: "ready" }]);
+  assert.ok(calls[2]);
+  assert.equal(switches.balanceReads, 3, "two actors share one provisioning pass and one read retry");
+  assert.equal(switches.sends, 0);
+});
+
+test("G2 startup exhausts the balance retry and keeps permanent failures closed", async (t) => {
+  const { host, switches, files } = scenario(t);
+  const unavailable = { status: "blocked", code: "SIGNER_UNAVAILABLE" };
+
+  switches.sellerBalanceFaults = 2;
+  const exhausted = host(undefined, null);
+  assert.deepEqual(await exhausted.status(), unavailable);
+  assert.equal(switches.balanceReads, 3);
+  assert.equal(await exhausted.issue(), null);
+  assert.equal(switches.balanceReads, 3);
+
+  switches.sellerBalanceFaults = 1;
+  switches.sellerBalanceFaultStatus = 403;
+  const forbidden = host(undefined, null);
+  assert.deepEqual(await forbidden.status(), unavailable);
+  assert.equal(switches.balanceReads, 5, "a 403 is not eligible for a retry");
+
+  writeFileSync(files.signers, "{}");
+  const invalid = host(undefined, null);
+  assert.deepEqual(await invalid.status(), unavailable);
+  assert.equal(await invalid.issue(), null);
+  assert.equal(switches.balanceReads, 5, "invalid configuration never reaches the RPC");
+  assert.equal(switches.sends, 0);
+});
 
 test("I20 stays closed until opened and restarts with each actor's remaining budget", async (t) => {
   const { host, files, environment, directory, config, switches, chain } = scenario(t);

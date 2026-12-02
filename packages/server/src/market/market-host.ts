@@ -154,7 +154,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
             const role = roles.find((role) => binding.actors[role].toLowerCase() === address.toLowerCase());
             if (!role) throw new Error("Market signer is outside the catalog");
             return budget[role];
-          } : config.fees.maxCostWei);
+          } : config.fees.maxCostWei, { retryProvisioningBalance: true });
         }
         if (!provider || typeof provider.submit !== "function") return false;
         const signers = await resolveSigners(provider, roles.map((role) => ({

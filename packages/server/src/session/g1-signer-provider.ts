@@ -1,6 +1,6 @@
 import { versions } from "node:process";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
-import { createPublicClient } from "viem";
+import { BaseError, createPublicClient, HttpRequestError } from "viem";
 import type { Address, Hex, TransactionSerializedEIP1559, Transport } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { G1SignerProvider } from "./g1-host.ts";
@@ -45,6 +45,7 @@ function loadAccounts(secretPath: string) {
  */
 export function createLocalG1SignerProvider(
   secretPath: string, transport: Transport, minimumBalance: bigint | ((address: Address) => bigint),
+  { retryProvisioningBalance = false } = {},
 ): G1SignerProvider {
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   let accounts: ReturnType<typeof loadAccounts> | undefined;
@@ -54,7 +55,14 @@ export function createLocalG1SignerProvider(
         if (binding.chainId !== SEPOLIA_CHAIN_ID || signal.aborted) return null;
         const account = (accounts ??= loadAccounts(secretPath)).get(binding.keyRef);
         if (!account || account.address.toLowerCase() !== binding.address.toLowerCase()) return null;
-        const balance = await client.getBalance({ address: account.address, blockTag: "pending" });
+        const query = { address: account.address, blockTag: "pending" } as const;
+        const balance = await client.getBalance(query).catch((error: unknown) => {
+          const httpError = error instanceof BaseError ? error.walk((cause) => cause instanceof HttpRequestError) : undefined;
+          if (!retryProvisioningBalance || signal.aborted || !(httpError instanceof HttpRequestError) ||
+              ![502, 503, 504].includes(httpError.status ?? 0)) throw error;
+          // Retry this read once within the same single-flight provisioning attempt.
+          return client.getBalance(query);
+        });
         const required = typeof minimumBalance === "bigint" ? minimumBalance : minimumBalance(account.address);
         if (signal.aborted || balance < required) return null;
         return {

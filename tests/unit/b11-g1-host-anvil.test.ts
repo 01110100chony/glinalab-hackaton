@@ -797,15 +797,28 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   const market = convergence || driverMode ? await setupMarket() : undefined;
   let marketSubmissions = 0;
   let dropMarketAcknowledgment = false;
+  let failNextMarketSignerBalance = false;
+  let restartedMarketBalanceReads = 0;
+  let signerBalanceFaults = 0;
   const lensReads: { blockHash: Hash; requireCanonical: boolean }[] = [];
   const proxy = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     const body = Buffer.concat(chunks).toString();
     try {
+      const { method, id, params } = JSON.parse(body);
+      if (anonymousMarket && market && method === "eth_getBalance" &&
+          Object.values(market.actors).some((address) => address.toLowerCase() === String(params[0]).toLowerCase())) {
+        restartedMarketBalanceReads++;
+        if (failNextMarketSignerBalance) {
+          failNextMarketSignerBalance = false;
+          signerBalanceFaults++;
+          response.writeHead(502).end();
+          return;
+        }
+      }
       const upstream = await fetch(url, { method: "POST", body, headers: { "Content-Type": "application/json" } });
       const reply = await upstream.text();
-      const { method, id, params } = JSON.parse(body);
       response.setHeader("Content-Type", "application/json");
       if (market && (method === "eth_getCode" || method === "eth_call")) {
         const target = method === "eth_getCode" ? params[0] : params[0].to;
@@ -968,6 +981,10 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   await rpc({ method: "evm_mine", params: [] });
   let terminal;
   if (packagedApp) {
+    if (anonymousMarket) {
+      restartedMarketBalanceReads = 0;
+      failNextMarketSignerBalance = true;
+    }
     server = await start();
     base = server.base;
     terminal = await waitForReceipt(() => fetch(base + "transactions/" + txHash, { headers: { cookie } }));
@@ -1030,7 +1047,18 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     assert.equal(marketSubmissions, 0);
     const largeId = mixedPolicy ? "2" : "1";
     const actionsBeforeAccept = marketProfile ? 4 : mixedPolicy ? 6 : 5;
-    if (marketProfile) assert.equal((await post("demo-actions", "seller", approveEur, "early-approve")).status, 403);
+    if (marketProfile) {
+      const early = await post("demo-actions", "seller", approveEur, "early-approve");
+      const { code } = await early.json();
+      assert.equal(early.status, 403, `early-approve: ${code}`);
+      assert.equal(code, "NOT_AUTHORIZED");
+      assert.equal(marketSubmissions, 0);
+      if (anonymousMarket) {
+        assert.equal(signerBalanceFaults, 1);
+        assert.equal(restartedMarketBalanceReads, 3, "restarted process resolves both actors and retries only the failed read");
+        t.diagnostic("G2 restart: one balance 502 recovered in process, out-of-order approval refused, zero market submissions");
+      }
+    }
     await act("seller", mixedPolicy ? { ...offer, args: { ...offer.args, baseAmountAtoms: "5000000" } } : offer, "one");
     await act("buyer", proposal, "proposal-1");
     if (mixedPolicy) await act("seller", offer, "offer-2");
