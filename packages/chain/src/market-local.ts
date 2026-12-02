@@ -284,12 +284,19 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
       await point.canonical();
     },
 
-    async preflight(input: unknown, actor: MarketActor, maxAmountAtoms?: bigint) {
+    async preflight(input: unknown, actor: MarketActor, maxAmountAtoms?: bigint, evaluation = false) {
       const call = plan(input, actor);
       if (!call.ok) return call;
       const point = await snapshot();
       const evidence = { origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref, policyRef: point.policyRef };
       try {
+        if (evaluation && isDemoAction(input) && (input.action === "CREATE_OFFER" || input.action === "CREATE_PROPOSAL")) {
+          const expiry = input.action === "CREATE_OFFER" ? input.args.expiresAt : input.args.requestedExpiresAt;
+          if (BigInt(expiry) > BigInt(decimal(await point.read("economicWindowEnd")))) {
+            await point.canonical();
+            return { ok: false as const, code: "ECONOMIC_WINDOW_CHANGED" as const, ...evidence };
+          }
+        }
         if (maxAmountAtoms !== undefined && isDemoAction(input) &&
             ("amountAtoms" in input.args && BigInt(input.args.amountAtoms) > maxAmountAtoms ||
              "baseAmountAtoms" in input.args && BigInt(input.args.baseAmountAtoms) > maxAmountAtoms)) {

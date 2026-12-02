@@ -12,6 +12,7 @@ import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts"
 import { openLocalMarketStore } from "./market-store.ts";
 import type { MarketLimits } from "./market-store.ts";
 import type { PublicAcquisition } from "../session/g1-admission.ts";
+import type { EvaluationProfile } from "../session/evaluation-profile.ts";
 import { assertRehearsalDraft, checkRehearsalBinding, confirmRehearsalNonce, rehearsalLimits, rehearsalStep } from "../session/rehearsal.ts";
 import type { Rehearsal } from "../session/rehearsal.ts";
 import { verifyMarketRehearsal } from "./rehearsal-evidence.ts";
@@ -31,6 +32,7 @@ type Config = Readonly<{
   assertStorage?: () => void;
   lens?: LensTarget;
   rehearsal?: Rehearsal;
+  evaluation?: EvaluationProfile;
   executionReady?: () => boolean;
 }>;
 
@@ -43,15 +45,18 @@ function unavailable(error: unknown) {
 /** Role is derived from an issued capability, never from DemoAction or a request parameter.
  */
 export function createLocalMarketRuntime({
-  databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens, rehearsal, executionReady = () => true,
+  databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens, rehearsal, evaluation,
+  executionReady = () => true,
 }: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
   const comparisonLens = lens && Object.freeze({ ...lens });
+  if (evaluation && (binding.chainId !== "11155111" || rehearsal)) throw new Error("Invalid Market evaluation binding");
+  const writeOpen = () => !evaluation || Date.now() < evaluation.deadline;
   if (binding.chainId === "11155111" && (!capacity || !assertStorage)) throw new Error("Verified Market capacity required");
   const openStore = (readOnly = false) => {
     assertStorage?.();
-    return openLocalMarketStore(databasePath, binding, capacity, readOnly, rehearsal);
+    return openLocalMarketStore(databasePath, binding, capacity, readOnly, rehearsal, evaluation);
   };
   const fees = Object.freeze({ ...limits });
   const adapter = createLocalMarketAdapter(transport, binding);
@@ -113,7 +118,7 @@ export function createLocalMarketRuntime({
         if (rehearsal && (!rehearsal.open() || !rehearsalStep(rehearsal, actor, input))) {
           return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         }
-        return await adapter.preflight(input, actor, capacity?.maxAmountAtoms);
+        return await adapter.preflight(input, actor, capacity?.maxAmountAtoms, Boolean(evaluation));
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
       } finally {
@@ -161,7 +166,8 @@ export function createLocalMarketRuntime({
     },
 
     async acquirePublic(instanceId: string, role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null) {
-      if (instanceId !== binding.instanceId || binding.chainId !== "11155111" || !executionReady() || rehearsal && !rehearsal.open()) {
+      if (instanceId !== binding.instanceId || binding.chainId !== "11155111" || !executionReady() || !writeOpen() ||
+          rehearsal && !rehearsal.open()) {
         return { kind: "unavailable" as const };
       }
       await adapter.verify();
@@ -174,7 +180,7 @@ export function createLocalMarketRuntime({
     },
 
     async issue(ttlMs = 300_000) {
-      if (!executionReady() || rehearsal && !rehearsal.open()) return null;
+      if (evaluation || !executionReady() || rehearsal && !rehearsal.open()) return null;
       await adapter.verify();
       const store = openStore();
       try {
@@ -224,22 +230,23 @@ export function createLocalMarketRuntime({
         const replay = store.lookup(token, key, action);
         const step = rehearsalStep(rehearsal, actor, action);
         const authorized = () => {
-          if (rehearsal && (!step || !rehearsal.open())) throw new Error("Market rehearsal unavailable");
+          if (!writeOpen() || rehearsal && (!step || !rehearsal.open()) ||
+              evaluation && store.authorize(token) !== actor) throw new Error("Market execution window closed");
         };
         if (replay) {
           if (!replay.ok || !recover || replay.action.status !== "CREATED") return replay;
-          if (rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+          if (!writeOpen() || rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
           if (!executionReady()) return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
           const acquired = store.reserve(token, key, action, true);
           if (!acquired?.ok || !("claimId" in acquired) || !acquired.claimId) return acquired;
           requestId = acquired.action.requestId;
           claimId = acquired.claimId;
         }
-        if (rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (!writeOpen() || rehearsal && (!step || !rehearsal.open())) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         if (!executionReady()) return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
         const call = adapter.plan(action, actor);
         if (!call.ok) return call;
-        const observation = await adapter.preflight(action, actor, capacity?.maxAmountAtoms);
+        const observation = await adapter.preflight(action, actor, capacity?.maxAmountAtoms, Boolean(evaluation));
         if (!observation.ok) {
           // A concurrent submission may have changed the state observed by preflight.
           // A recovery that already owns a claim must still honor its own denial.
@@ -267,7 +274,7 @@ export function createLocalMarketRuntime({
         assertStorage?.();
         store.assertClaim(requestId, claimId);
         authorized();
-        const bytes = await prepare(actor, draft, approvedLimits, rehearsal ? () => {
+        const bytes = await prepare(actor, draft, approvedLimits, rehearsal || evaluation ? () => {
           assertStorage?.();
           store.assertClaim(requestId!, claimId);
           authorized();
@@ -283,8 +290,8 @@ export function createLocalMarketRuntime({
           if (step && witness) {
             await witness();
             await confirmRehearsalNonce(client, step);
-            authorized();
           }
+          authorized();
           assertStorage?.();
           const returned = await submit(bytes);
           if (typeof returned === "string" && returned.toLowerCase() === txHash) state = "BROADCAST";

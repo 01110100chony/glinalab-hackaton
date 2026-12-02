@@ -4,6 +4,7 @@ import { versions } from "node:process";
 import type { Transport } from "viem";
 import { createDemoHttp } from "./demo-http.ts";
 import { createG1Admission } from "./g1-admission.ts";
+import { readEvaluationProfile } from "./evaluation-profile.ts";
 import { createG1Runtime } from "./g1-runtime.ts";
 import type { G1ExecutionConfig, G1SignerBinding } from "./g1-runtime.ts";
 import { createLocalG1SignerProvider } from "./g1-signer-provider.ts";
@@ -84,14 +85,18 @@ export function createG1Host(environment: Environment = process.env, dependencie
   const sqlitePath = environment.LAPLACE_SQLITE_PATH;
   const secretPath = environment.LAPLACE_G1_SIGNERS_PATH;
   let admission: ReturnType<typeof createG1Admission> | undefined;
+  let evaluation: ReturnType<typeof readEvaluationProfile>;
   if (mode === "real") {
     try {
+      evaluation = readEvaluationProfile(environment.LAPLACE_G1_EVALUATION_PROFILE_PATH, environment.LAPLACE_G1_EVALUATION_PROFILE_SHA256);
       admission = createG1Admission({
         key: environment.LAPLACE_G1_ADMISSION_KEY ?? "",
         origin: environment.LAPLACE_G1_PUBLIC_ORIGIN ?? "",
-        publicInstanceIds: (environment.LAPLACE_G1_PUBLIC_INSTANCE_IDS ?? "").split(","),
+        publicInstanceIds: evaluation && !environment.LAPLACE_G1_PUBLIC_INSTANCE_IDS ? [] :
+          (environment.LAPLACE_G1_PUBLIC_INSTANCE_IDS ?? "").split(","),
         maxAcquisitions: Number(environment.LAPLACE_G1_MAX_ACQUISITIONS ?? ""),
         windowMs: Number(environment.LAPLACE_G1_ACQUISITION_WINDOW_MS ?? ""),
+        evaluation,
       });
     } catch {
       // The public acquisition path stays closed with an incomplete policy.
@@ -117,10 +122,12 @@ export function createG1Host(environment: Environment = process.env, dependencie
     try {
       config = readConfiguration(configPath);
       rehearsal = readRehearsal("g1", environment.LAPLACE_G1_REHEARSAL_PATH, environment.LAPLACE_G1_REHEARSAL_SHA256);
+      if (rehearsal && evaluation) return hostBlocked("CONFIG_UNAVAILABLE");
     } catch {
       return hostBlocked("CONFIG_UNAVAILABLE");
     }
-    if (!rehearsal && !injectedProvider && !secretPath) return hostBlocked("PROVIDER_UNAVAILABLE");
+    const evaluationClosed = () => evaluation !== undefined && Date.now() >= evaluation.deadline;
+    if (!rehearsal && !evaluationClosed() && !injectedProvider && !secretPath) return hostBlocked("PROVIDER_UNAVAILABLE");
     let volume: ReturnType<typeof bindVolume>;
     try {
       volume = bindVolume(volumeRoot, sqlitePath ?? "", config.volumeId);
@@ -147,15 +154,15 @@ export function createG1Host(environment: Environment = process.env, dependencie
     const signerProvider = injectedProvider ?? (secretPath ?
       createLocalG1SignerProvider(secretPath, transport, fees.maxCostWei) : undefined);
     const runtime = createG1Runtime({
-      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume, rehearsal,
+      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume, rehearsal, evaluation,
       async execution(bindings) {
         const policy = { fees, maxAmountAtoms, maxActions, windowMs };
-        if (signerProvider && (!rehearsal || rehearsal.open())) {
+        if (signerProvider && !evaluationClosed() && (!rehearsal || rehearsal.open())) {
           try {
             const signers = await resolveSigners(signerProvider, bindings);
             return { signers, submit: signerProvider.submit.bind(signerProvider), ...policy };
           } catch (error) {
-            if (!rehearsal) throw error;
+            if (!rehearsal && !evaluationClosed()) throw error;
           }
         }
         return { signers: [], async submit() { throw new Error("Dedicated signer unavailable"); }, ...policy };

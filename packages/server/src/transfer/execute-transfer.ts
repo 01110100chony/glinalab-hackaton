@@ -21,6 +21,7 @@ type ExecutionDependencies = Readonly<{
   limits: TransferFeeLimits;
   admission?: TransferAdmission;
   executionEnabled?: boolean;
+  writeDeadline?: number;
 }>;
 
 const failure = (
@@ -40,20 +41,23 @@ export function createTransferExecutor(
   const targets = { EURf: binding.targets.EURf.address, USDf: binding.targets.USDf.address };
   const recipients = { ...binding.recipients };
   const limits = Object.freeze({ ...dependencies.limits });
-  const { preflight, nonce, prepare, submit, admission, executionEnabled = true } = dependencies;
+  const { preflight, nonce, prepare, submit, admission, executionEnabled = true, writeDeadline } = dependencies;
 
   return async (request: { token: string; instanceId: string; idempotencyKey: string; input: unknown; recover?: boolean }) => {
     if (!isDemoAction(request.input) || request.input.action !== "TRANSFER") return failure("INVALID_INPUT");
     if (chainId !== SEPOLIA_CHAIN_ID || request.instanceId !== instanceId) return failure("NOT_AUTHORIZED");
 
     const { asset, recipientRole, amountAtoms } = request.input.args;
+    if (writeDeadline !== undefined && (asset !== "EURf" || recipientRole !== "approved")) return failure("NOT_AUTHORIZED");
     const input: Transfer = Object.freeze({ action: "TRANSFER", args: Object.freeze({ asset, recipientRole, amountAtoms }) });
     const profile = admission?.rehearsal;
     const step = rehearsalStep(profile, "sender", input);
-    const authorized = () => {
-      if (profile && (!step || !profile.open())) throw new Error("Transfer rehearsal unavailable");
-    };
+    const writeOpen = () => writeDeadline === undefined || Date.now() < writeDeadline;
     const reservation = { token: request.token, instanceId, idempotencyKey: request.idempotencyKey, input };
+    const authorized = () => {
+      if (!writeOpen() || profile && (!step || !profile.open()) ||
+          writeDeadline !== undefined && !store.lookupReservation(reservation)?.ok) throw new Error("Transfer execution window closed");
+    };
     let requestId: string | undefined;
     let claimId: string | undefined;
     let signed: { requestId: string; nonce: string; txHash: Awaited<ReturnType<typeof verifySignedTransfer>> } | undefined;
@@ -62,7 +66,7 @@ export function createTransferExecutor(
       if (replay && !replay.ok) return { kind: "error" as const, code: replay.code };
       if (replay) {
         if (!request.recover || replay.action.state !== "CREATED") return { kind: "existing" as const, action: replay.action };
-        if (profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
+        if (!writeOpen() || profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
         if (!executionEnabled) return failure("SNAPSHOT_UNAVAILABLE");
         const recovered = store.reserve(reservation, admission, { recover: true });
         if (!recovered.ok) return { kind: "error" as const, code: recovered.code };
@@ -71,7 +75,7 @@ export function createTransferExecutor(
         requestId = recovered.action.requestId;
       }
 
-      if (profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
+      if (!writeOpen() || profile && (!step || !profile.open())) return failure("NOT_AUTHORIZED");
       if (!executionEnabled) return failure("SNAPSHOT_UNAVAILABLE");
       const observation = await preflight(input);
       if (!observation.ok) return failure(observation.code);
@@ -100,7 +104,7 @@ export function createTransferExecutor(
       const approvedLimits = rehearsalLimits(step, limits);
       store.assertClaim(requestId, claimId);
       authorized();
-      const serialized = await prepare(draft, approvedLimits, profile ? () => {
+      const serialized = await prepare(draft, approvedLimits, profile || writeDeadline !== undefined ? () => {
         store.assertClaim(requestId!, claimId);
         authorized();
       } : undefined);
@@ -113,8 +117,8 @@ export function createTransferExecutor(
       // Durable SIGNED is the one-time gate. Never call submit on a replay.
       if (step) {
         await nonce(sender, step);
-        authorized();
       }
+      authorized();
       const returnedHash = await submit(serialized);
       const state = typeof returnedHash === "string" && returnedHash.toLowerCase() === txHash ? "BROADCAST" : "UNKNOWN";
       return { kind: "attempted" as const, action: store.record({ ...metadata, state }).action };

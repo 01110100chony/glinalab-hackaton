@@ -22,6 +22,7 @@ export type TransferAdmission = Readonly<{
   windowMs: number;
   bindingHash: string;
   rehearsal?: Rehearsal;
+  evaluationDeadline?: number;
 }>;
 type ActionRow = {
   request_id: string;
@@ -200,6 +201,8 @@ export function openTransferActionStore(path: string) {
         if (lease?.kind !== "real" || lease.instanceId !== instanceId) {
           return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         }
+        const evaluation = database.prepare("SELECT deadline FROM demo_evaluation_admissions WHERE lease_token_hash = ?").get(lease.tokenHash);
+        if (evaluation?.deadline !== admission?.evaluationDeadline) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const policy = admission?.rehearsal;
         const journal = rehearsalJournal(database, "g1", instanceId, policy);
         const step = rehearsalStep(policy, "sender", input)?.number;
@@ -222,7 +225,7 @@ export function openTransferActionStore(path: string) {
         if (admission) {
           const count = database.prepare(`
             SELECT count(*) AS total FROM demo_transfer_admissions WHERE instance_id = ? AND admitted_at > ?
-          `).get(instanceId, now - admission.windowMs)?.total;
+          `).get(instanceId, admission.evaluationDeadline === undefined ? now - admission.windowMs : -1)?.total;
           if (typeof count !== "number" || count >= admission.maxActions || BigInt(input.args.amountAtoms) > admission.maxAmountAtoms) {
             return { ok: false as const, code: "NOT_AUTHORIZED" as const };
           }

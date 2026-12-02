@@ -6,6 +6,7 @@ import type { MarketActor } from "../../../chain/src/market-local.ts";
 import type { LensTarget } from "../../../chain/src/policy-comparison.ts";
 import { rpcTransport, readConfiguration } from "../session/g1-configuration.ts";
 import { createG1Admission } from "../session/g1-admission.ts";
+import { readEvaluationProfile } from "../session/evaluation-profile.ts";
 import { bindVolume, resolveSigners } from "../session/g1-host.ts";
 import type { G1SignerProvider } from "../session/g1-host.ts";
 import { createG1Scheduler } from "../session/g1-scheduler.ts";
@@ -41,12 +42,24 @@ const keyRef = /^key:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
   const lensPath = env.LAPLACE_G3_LENS_CONFIG_PATH;
   const lensDigest = env.LAPLACE_G3_LENS_CONFIG_SHA256;
+  let evaluation: ReturnType<typeof readEvaluationProfile>;
+  let invalidEvaluation = false;
+  if (env.LAPLACE_G2_MODE === "real") {
+    try {
+      evaluation = readEvaluationProfile(env.LAPLACE_G2_EVALUATION_PROFILE_PATH, env.LAPLACE_G2_EVALUATION_PROFILE_SHA256);
+    } catch {
+      invalidEvaluation = true;
+    }
+  }
   const admission = (() => {
-    if (env.LAPLACE_G2_MODE !== "real" || !env.LAPLACE_G2_ADMISSION_INSTANCE_ID) return undefined;
+    const instanceId = env.LAPLACE_G2_ADMISSION_INSTANCE_ID;
+    if (env.LAPLACE_G2_MODE !== "real" || !instanceId || invalidEvaluation) return undefined;
+    const reserved = evaluation?.reservedInstanceIds ?? [];
+    if (reserved.some((id) => id !== instanceId)) return undefined;
     try {
       return createG1Admission({ key: env.LAPLACE_G2_ADMISSION_KEY ?? "", origin: env.LAPLACE_G2_PUBLIC_ORIGIN ?? "",
-        publicInstanceIds: [env.LAPLACE_G2_ADMISSION_INSTANCE_ID], maxAcquisitions: Number(env.LAPLACE_G2_MAX_ACQUISITIONS ?? ""),
-        windowMs: Number(env.LAPLACE_G2_ACQUISITION_WINDOW_MS ?? "") }, "market");
+        publicInstanceIds: reserved.length ? [] : [instanceId], maxAcquisitions: Number(env.LAPLACE_G2_MAX_ACQUISITIONS ?? ""),
+        windowMs: Number(env.LAPLACE_G2_ACQUISITION_WINDOW_MS ?? ""), evaluation }, "market");
     } catch {
       return undefined;
     }
@@ -60,6 +73,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   async function configure(): Promise<State> {
     if (!env.LAPLACE_G2_MODE || env.LAPLACE_G2_MODE === "offline") return { status: "offline" };
     if (env.LAPLACE_G2_MODE !== "real") return blocked("INVALID_MODE");
+    if (invalidEvaluation || evaluation && !admission) return blocked("INVALID_CONFIG");
     let config: ReturnType<typeof readConfiguration>;
     let binding: ReturnType<typeof parseMarketManifest>;
     let refs: Record<MarketActor, string>;
@@ -71,6 +85,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       config = readConfiguration(env.LAPLACE_G2_CONFIG_PATH ?? "");
       binding = parseMarketManifest(config.manifestBytes, config.expectedSha256);
       rehearsal = readRehearsal("g2", env.LAPLACE_G2_REHEARSAL_PATH, env.LAPLACE_G2_REHEARSAL_SHA256);
+      if (evaluation && (rehearsal || binding.instanceId !== env.LAPLACE_G2_ADMISSION_INSTANCE_ID)) return blocked("INVALID_CONFIG");
       const catalog = exactRecord(config.privateCatalog, ["instanceId", "keyRefs", "maxBidRateMicros"]);
       const rawRefs = exactRecord(catalog.keyRefs, roles);
       if (catalog.instanceId !== binding.instanceId || typeof rawRefs.seller !== "string" || typeof rawRefs.buyer !== "string" ||
@@ -125,7 +140,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let execution: { signers: Awaited<ReturnType<typeof resolveSigners>>; provider: G1SignerProvider } | undefined;
     const runtime = createLocalMarketRuntime({
       binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
-      lens, rehearsal,
+      lens, rehearsal, evaluation,
       executionReady: () => Boolean(execution),
       capacity: { maxAmountAtoms: config.maxAmountAtoms, maxBidRateMicros, maxActions: config.maxActions, windowMs: config.windowMs },
       prepare: (role, draft, limits, beforeSign) => {
@@ -140,7 +155,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let provisioning: Promise<boolean> | undefined;
     function provisionExecution() {
       // A closed window defers the shared attempt until an authorized admission.
-      if (rehearsal && !rehearsal.open()) return Promise.resolve(false);
+      if (rehearsal && !rehearsal.open() || evaluation && Date.now() >= evaluation.deadline) return Promise.resolve(false);
       return provisioning ??= bindExecution();
     }
 

@@ -92,7 +92,8 @@ export function createMarketSessionHttp(admission: G1Admission | undefined, acqu
       const activeToken = capability(request);
       if (!authorized || !activeToken && hasMarketCapability(request)) return error(403, action, "NOT_AUTHORIZED");
       try {
-        const result = await acquire(admission.publicInstanceIds[0], role, authorized, activeToken);
+        const ids = authorized.partition === "reserved" ? admission.reservedInstanceIds : admission.publicInstanceIds;
+        const result = await acquire(ids[0], role, authorized, activeToken);
         if (result.kind === "forbidden") return error(403, action, "NOT_AUTHORIZED");
         if (result.kind === "consumed") return error(409, action, "NOT_AUTHORIZED");
         if (result.kind === "limited") return error(429, action, "SNAPSHOT_UNAVAILABLE");
@@ -255,7 +256,7 @@ export function createMarketHttp(config?: Config) {
             origin: result.origin, chainId: result.chainId, blockNumber: result.snapshot.blockNumber,
             blockHash: result.snapshot.blockHash, manifestHash: result.snapshot.manifestHash,
             configHash: result.policyRef.configHash, activationEpoch: result.policyRef.activationEpoch,
-            contractError: result.contractError,
+            ...("contractError" in result && { contractError: result.contractError }),
           });
           if (result.code === "TX_STATUS_UNKNOWN" && requestId) {
             return error(202, action, result.code, requestId, { status: "UNKNOWN" });

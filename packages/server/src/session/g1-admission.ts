@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { EvaluationProfile } from "./evaluation-profile.ts";
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const instancePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -13,6 +14,8 @@ export type PublicAcquisition = Readonly<{
   expiresAt: number;
   maxAcquisitions: number;
   windowMs: number;
+  evaluationDeadline?: number;
+  partition?: "public" | "reserved";
 }>;
 
 function sameOrigin(request: Request, publicOrigin: string, requireOrigin: boolean) {
@@ -48,14 +51,17 @@ export async function readAdmissionRequest(request: Request): Promise<unknown> {
 
 export function createG1Admission(configuration: {
   key: string; origin: string; publicInstanceIds: readonly string[]; maxAcquisitions: number; windowMs: number;
+  evaluation?: EvaluationProfile;
 }, scope: "transfer" | "market" = "transfer") {
-  const { maxAcquisitions, windowMs, publicInstanceIds, origin } = configuration;
+  const { maxAcquisitions, windowMs, publicInstanceIds, origin, evaluation } = configuration;
+  const reservedIds = evaluation?.reservedInstanceIds ?? [];
+  const allIds = [...publicInstanceIds, ...reservedIds];
   const secret = Buffer.from(configuration.key, "base64url");
   if (new URL(origin).origin !== origin || !origin.startsWith("https://") ||
       !tokenPattern.test(configuration.key) || secret.toString("base64url") !== configuration.key ||
       !Number.isSafeInteger(maxAcquisitions) || maxAcquisitions < 1 ||
-      !Number.isSafeInteger(windowMs) || windowMs < 1 || !publicInstanceIds.length ||
-      new Set(publicInstanceIds).size !== publicInstanceIds.length || publicInstanceIds.some((id) => !instancePattern.test(id))) {
+      !Number.isSafeInteger(windowMs) || windowMs < 1 || !allIds.length ||
+      new Set(allIds).size !== allIds.length || allIds.some((id) => !instancePattern.test(id))) {
     throw new Error("Invalid G1 admission policy");
   }
   const publicIds = Object.freeze([...publicInstanceIds]);
@@ -81,6 +87,7 @@ export function createG1Admission(configuration: {
 
   return {
     publicInstanceIds: publicIds,
+    reservedInstanceIds: reservedIds,
     origin,
 
     acceptPost(request: Request) {
@@ -94,6 +101,7 @@ export function createG1Admission(configuration: {
       if (request.method !== "GET" || new URL(request.url).search || !sameOrigin(request, origin, false)) {
         return new Response(null, { status: 403, headers });
       }
+      if (evaluation && Date.now() >= evaluation.deadline) return new Response(null, { status: 503, headers });
       if (visitor(request)) return new Response(null, { status: 204, headers });
       const expiry = Math.floor(Date.now() / 1000) + lifetimeSeconds;
       const payload = `v1.${randomBytes(32).toString("base64url")}.${expiry}`;
@@ -102,10 +110,17 @@ export function createG1Admission(configuration: {
     },
 
     authorize(request: Request): PublicAcquisition | null {
+      const credential = evaluation ? request.headers.get("x-lapllace-assessment") : null;
+      const reserved = credential !== null;
+      if (evaluation && Date.now() >= evaluation.deadline) return null;
+      if (reserved && (!evaluation?.credentialSha256 || !tokenPattern.test(credential) ||
+          !timingSafeEqual(Buffer.from(digest(credential), "hex"), Buffer.from(evaluation.credentialSha256, "hex")))) return null;
+      if (!(reserved ? reservedIds : publicIds).length) return null;
       const visit = visitor(request);
       return visit ? {
         visitorHash: digest(visit.payload), token: mac("lease", visit.payload).toString("base64url"),
         expiresAt: visit.expiresAt, maxAcquisitions, windowMs,
+        ...(evaluation && { evaluationDeadline: evaluation.deadline, partition: reserved ? "reserved" as const : "public" as const }),
       } : null;
     },
   };

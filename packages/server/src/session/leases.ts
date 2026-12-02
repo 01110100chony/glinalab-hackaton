@@ -5,6 +5,7 @@ import type { DemoSessionRequest } from "@lapllace/contracts-api";
 import { openDatabase } from "../database.ts";
 import { atomic } from "../transfer/action-state.ts";
 import type { PublicAcquisition } from "./g1-admission.ts";
+import { evaluationLeaseMs } from "./evaluation-profile.ts";
 import { ensureRehearsalSchema, lockedRehearsal, rehearsalJournal } from "./rehearsal-journal.ts";
 import type { Rehearsal } from "./rehearsal.ts";
 import { normalizeScenarioAddress } from "./real-pool.ts";
@@ -100,6 +101,11 @@ export function ensureLeaseSchema(database: DatabaseSync) {
       acquired_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS demo_public_admissions_window ON demo_public_admissions(acquired_at);
+    CREATE TABLE IF NOT EXISTS demo_evaluation_admissions (
+      lease_token_hash TEXT PRIMARY KEY REFERENCES demo_public_admissions(lease_token_hash),
+      partition TEXT NOT NULL CHECK(partition IN ('public', 'reserved')),
+      deadline INTEGER NOT NULL
+    ) STRICT;
   `);
   ensureRehearsalSchema(database);
 }
@@ -200,8 +206,11 @@ export function openLeaseStore(path: string) {
       const tokenHash = digest(token);
       return atomic(database, () => {
         const now = Date.now();
-        const ttl = Math.min(ttlMs, acquisition.expiresAt - now);
-        if (ttl <= 0) return { kind: "forbidden" as const };
+        const deadline = acquisition.evaluationDeadline;
+        const partition = acquisition.partition;
+        const ttl = deadline === undefined ? Math.min(ttlMs, acquisition.expiresAt - now) :
+          Math.min(evaluationLeaseMs, deadline - now);
+        if (acquisition.expiresAt <= now || ttl <= 0 || deadline !== undefined && !partition) return { kind: "forbidden" as const };
         const prior = database.prepare(`
           SELECT a.lease_token_hash, l.expires_at
           FROM demo_public_admissions a JOIN demo_leases l ON l.token_hash = a.lease_token_hash
@@ -210,6 +219,11 @@ export function openLeaseStore(path: string) {
         const active = activeToken && activeToken !== token ? lookupActiveRealLease(database, activeToken, now) : null;
         if (active?.kind === "real") return { kind: "consumed" as const };
         if (prior) {
+          const evaluation = database.prepare("SELECT partition, deadline FROM demo_evaluation_admissions WHERE lease_token_hash = ?")
+            .get(tokenHash);
+          if (deadline === undefined ? evaluation : evaluation?.deadline !== deadline || evaluation.partition !== partition) {
+            return { kind: "consumed" as const };
+          }
           const lease = lookupActiveRealLease(database, token, now);
           const binding = lease?.kind === "real" && pool.find(({ instance }) => instance.instanceId === lease.instanceId);
           if (prior.lease_token_hash !== tokenHash || typeof prior.expires_at !== "number" || prior.expires_at <= now ||
@@ -226,8 +240,9 @@ export function openLeaseStore(path: string) {
           return { kind: "granted" as const, token, expiresAt: prior.expires_at };
         }
 
-        const { total } = database.prepare("SELECT count(*) AS total FROM demo_public_admissions WHERE acquired_at > ?")
-          .get(now - windowMs) ?? {};
+        const { total } = (deadline === undefined ?
+          database.prepare("SELECT count(*) AS total FROM demo_public_admissions WHERE acquired_at > ?").get(now - windowMs) :
+          database.prepare("SELECT count(*) AS total FROM demo_evaluation_admissions WHERE partition = ?").get(partition!)) ?? {};
         if (typeof total !== "number") throw new Error("Admission quota unavailable");
         if (total >= maxAcquisitions) return { kind: "limited" as const };
 
@@ -237,6 +252,8 @@ export function openLeaseStore(path: string) {
           requireInsert(database.prepare(`
             INSERT INTO demo_public_admissions (visitor_hash, lease_token_hash, acquired_at) VALUES (?, ?, ?)
           `).run(visitorHash, tokenHash, now).changes);
+          if (deadline !== undefined) requireInsert(database.prepare("INSERT INTO demo_evaluation_admissions VALUES (?, ?, ?)")
+            .run(tokenHash, partition!, deadline).changes);
           return { kind: "granted" as const, ...lease };
         }
         return { kind: "occupied" as const };

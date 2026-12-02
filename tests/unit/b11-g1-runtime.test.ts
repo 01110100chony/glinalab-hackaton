@@ -602,3 +602,50 @@ test("fresh identities share a durable rolling quota and cannot consume the rese
   assert.equal(db.prepare("SELECT count(*) AS total FROM demo_public_admissions").get()?.total, 1);
   assert.deepEqual(db.prepare("SELECT instance_id FROM demo_real_instances").all().map((row) => row.instance_id), [first.instance.instanceId]);
 });
+
+test("G1 evaluation separates reserved admission, ignores challenge expiry for the lease and reconciles after cutoff", async (t) => {
+  const { env, deps, databasePath, include, counters } = setupHost(t);
+  const credential = Buffer.alloc(32, 18).toString("base64url");
+  const deadline = Date.parse("2026-12-08T03:00:00Z");
+  let now = deadline - 3_600_000;
+  t.mock.method(Date, "now", () => now);
+  const profile = JSON.stringify({ schemaVersion: "1", deadlineUtc: "2026-12-08T03:00:00Z",
+    reservedInstanceIds: [second.instance.instanceId], credentialSha256: createHash("sha256").update(credential).digest("hex") });
+  const profilePath = join(dirname(databasePath), "g1-evaluation.json");
+  writeFileSync(profilePath, profile, { mode: 0o600 });
+  const settings = { ...env, LAPLACE_G1_PUBLIC_INSTANCE_IDS: first.instance.instanceId, LAPLACE_G1_MAX_ACQUISITIONS: "1",
+    LAPLACE_G1_EVALUATION_PROFILE_PATH: profilePath,
+    LAPLACE_G1_EVALUATION_PROFILE_SHA256: createHash("sha256").update(profile).digest("hex") };
+  const start = () => createG1Host(settings, deps);
+  const host = start();
+  now -= 86_399_000;
+  const nearExpiry = browser(host);
+  now += 86_399_000;
+  const granted = await acquire(host, nearExpiry);
+  assert.equal(granted.status, 201);
+  const lease = granted.headers.get("set-cookie")!.split(";")[0];
+  assert.equal((await granted.json()).expiresAt, String((now + 1_200_000) / 1000));
+  now += 120_000;
+  assert.equal((await host.http.preflight(post("preflight", transfer, lease))).status, 200);
+  assert.equal((await acquire(start(), browser(host))).status, 429);
+  const assessment = browser(host);
+  const reserved = { ...fixtureAdmissionHeaders(assessment), "X-Lapllace-Assessment": credential };
+  assert.equal((await acquire(host, assessment, { ...reserved, "X-Lapllace-Assessment": "x".repeat(43) })).status, 403);
+  assert.equal((await acquire(host, assessment, reserved)).status, 201);
+  assert.equal((await acquire(start(), assessment, reserved)).status, 201);
+  using db = openDatabase(databasePath);
+  assert.deepEqual(db.prepare("SELECT partition FROM demo_evaluation_admissions ORDER BY partition").all().map((row) => row.partition),
+    ["public", "reserved"]);
+  const sent = await host.http.postAction(action(lease, "evaluation-pending"));
+  assert.equal(sent.status, 202);
+  assert.equal(counters().sends, 1);
+  now = deadline;
+  assert.equal(getChallenge(host).status, 503);
+  assert.equal((await acquire(start(), assessment, reserved)).status, 403);
+  assert.equal((await start().http.postAction(action(lease, "late"))).status, 401);
+  include();
+  const closed = createG1Host(settings, { ...deps, signerProvider: undefined });
+  const observed = await closed.reconcileOnce();
+  assert.ok("recorded" in observed && observed.recorded === 1);
+  assert.equal(counters().sends, 1);
+});

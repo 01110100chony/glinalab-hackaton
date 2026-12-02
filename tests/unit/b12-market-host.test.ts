@@ -72,7 +72,7 @@ function scenario(t: TestContext, activeConfig?: PolicyConfigJson) {
   };
   const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n, head: 2,
     prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn },
-    sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502, changedPolicyConfig: false };
+    sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502, changedPolicyConfig: false, economicWindowEnd: 1_796_698_800n };
   const chain = { tx: undefined as undefined | { hash: Hex; input: Hex; from: Address; to: Address } };
   const selectors = new Map<string, { abi: Abi }>([
     [addresses.Market, { abi: marketAbi }], [addresses.eligibilityRegistry, { abi: eligibilityRegistryAbi }],
@@ -126,7 +126,7 @@ function scenario(t: TestContext, activeConfig?: PolicyConfigJson) {
           walletState: { groupId: wallet === actors.seller.toLowerCase() ? groups.seller : wallet === actors.buyer.toLowerCase() ? groups.buyer : groups.treasury,
             epoch: 1n, suspended: false },
           asset: to.toLowerCase() === addresses.EURf ? 0 : 1, decimals: 6, totalSupply: 1_000_000n, fixedSupply: 1_000_000n,
-          balanceOf: 2_000n, allowance: 100n, approve: true, createOffer: 1n,
+          balanceOf: 2_000n, allowance: 100n, approve: true, createOffer: 1n, economicWindowEnd: switches.economicWindowEnd,
         };
         assert.ok(Object.hasOwn(values, functionName), functionName);
         return encodeFunctionResult({ abi, functionName, result: values[functionName] });
@@ -416,6 +416,86 @@ test("anonymous Market grants isolated seats atomically and replays only the ori
   assert.equal((await submit(host(env), "seller", winning)).status, 409);
   assert.equal((await submit(host(env), "buyer", challenge())).status, 503);
   assert.equal(switches.sends, 0);
+});
+
+test("reserved G2 evaluation has two independent non-recyclable 20-minute roles and reconciles past cutoff", async (t) => {
+  const { host, directory, environment, files, switches } = scenario(t);
+  const deadline = Date.parse("2026-12-08T03:00:00Z");
+  const credential = Buffer.alloc(32, 19).toString("base64url");
+  let now = deadline - 1_800_000;
+  t.mock.method(Date, "now", () => now);
+  const profilePath = join(directory, "market-evaluation.json");
+  const profile = JSON.stringify({ schemaVersion: "1", deadlineUtc: "2026-12-08T03:00:00Z",
+    reservedInstanceIds: [instanceId], credentialSha256: createHash("sha256").update(credential).digest("hex") });
+  writeFileSync(profilePath, profile, { mode: 0o600 });
+  const env = { ...environment, ...marketAdmission, LAPLACE_G2_MAX_ACQUISITIONS: "2",
+    LAPLACE_G2_EVALUATION_PROFILE_PATH: profilePath,
+    LAPLACE_G2_EVALUATION_PROFILE_SHA256: createHash("sha256").update(profile).digest("hex") };
+  const hostConfig = JSON.parse(readFileSync(files.configuration, "utf8"));
+  writeFileSync(files.configuration, JSON.stringify({ ...hostConfig, limits: { ...hostConfig.limits, maxAmountAtoms: "32340000" } }));
+  const app = host(env);
+  const challenge = (instance = app) => {
+    const response = instance.sessions.get(new Request(marketSessions));
+    assert.equal(response.status, 204);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  };
+  const claim = (instance: typeof app, role: string, cookie: string, key?: string) => instance.sessions.post(new Request(marketSessions, {
+    method: "POST", headers: { origin, cookie, "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction",
+      ...(key && { "X-Lapllace-Assessment": key }) }, body: JSON.stringify({ role }),
+  }));
+  now -= 86_399_000;
+  const first = challenge();
+  now += 86_399_000;
+  const nowSeller = now;
+  assert.equal((await claim(app, "seller", first)).status, 403);
+  assert.equal(await app.issue(), null);
+  const seller = await claim(app, "seller", first, credential);
+  assert.equal(seller.status, 201);
+  assert.equal((await seller.json()).expiresAt, String((nowSeller + 1_200_000) / 1000));
+  const sellerCookie = seller.headers.get("set-cookie")!.split(";")[0];
+  now += 120_000;
+  const second = challenge();
+  const restarted = host(env);
+  assert.equal((await claim(host({ ...env, LAPLACE_G2_MAX_ACQUISITIONS: "1" }), "buyer", second, credential)).status, 429);
+  const buyer = await claim(restarted, "buyer", second, credential);
+  assert.equal(buyer.status, 201);
+  assert.equal((await buyer.json()).expiresAt, String((now + 1_200_000) / 1000));
+  const buyerCookie = buyer.headers.get("set-cookie")!.split(";")[0];
+  assert.equal((await claim(host(env), "buyer", second, credential)).headers.get("set-cookie"), buyer.headers.get("set-cookie"));
+  const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: String((nowSeller + 1_200_000) / 1000),
+    expectedPolicy: { configHash, activationEpoch: "2" } } };
+  const submit = (instance: typeof app, token: string, key: string, input: unknown = offer) => instance.http.postAction(new Request(origin + "/api/demo-actions", {
+    method: "POST", headers: { origin, "Content-Type": "application/json", cookie: token, "Idempotency-Key": key },
+    body: JSON.stringify(input),
+  }));
+  assert.equal((await submit(restarted, sellerCookie, "early-approve", {
+    action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "30000000" },
+  })).status, 403);
+  assert.equal((await submit(restarted, sellerCookie, "long-offer", {
+    ...offer, args: { ...offer.args, expiresAt: String((nowSeller + 1_201_000) / 1000) },
+  })).status, 403);
+  switches.economicWindowEnd = BigInt(offer.args.expiresAt) - 1n;
+  assert.equal((await (await submit(restarted, sellerCookie, "economic-window")).json()).code, "ECONOMIC_WINDOW_CHANGED");
+  switches.economicWindowEnd = BigInt(deadline / 1000);
+  assert.equal(switches.sends, 0);
+  const sent = await submit(restarted, sellerCookie, "assessment-action");
+  assert.equal(sent.status, 202);
+  assert.equal(switches.sends, 1);
+  now = nowSeller + 1_200_000;
+  assert.equal((await claim(restarted, "seller", challenge(), credential)).status, 409);
+  assert.equal((await submit(restarted, sellerCookie, "expired-seller")).status, 401);
+  assert.equal((await restarted.http.getOffers(new Request(origin + "/api/offers", { headers: { cookie: buyerCookie } }))).status, 200);
+  now = deadline;
+  assert.equal(restarted.sessions.get(new Request(marketSessions)).status, 503);
+  assert.equal((await claim(host(env), "buyer", second, credential)).status, 403);
+  assert.equal((await submit(restarted, buyerCookie, "late")).status, 401);
+  switches.confirmed = true;
+  assert.equal((await host(env).reconcileOnce()).kind, "recorded");
+  assert.equal(switches.sends, 1);
+  using db = openDatabase(files.database);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM local_market_actors").get()?.total, 2);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM local_market_instances").get()?.total, 1);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_market_admissions").get()?.total, 1);
 });
 
 test("G2 assessment admission uses a disjoint partition and rejects cross-profile capabilities and resource aliases", async (t) => {

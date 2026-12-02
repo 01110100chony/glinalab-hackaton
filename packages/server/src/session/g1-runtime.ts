@@ -12,6 +12,8 @@ import { leaseToken } from "../transfer/lease-http.ts";
 import { createTransferHttp, offlineTransferHttp } from "../transfer/transfer-http.ts";
 import { readAdmissionRequest } from "./g1-admission.ts";
 import type { G1Admission } from "./g1-admission.ts";
+import type { EvaluationProfile } from "./evaluation-profile.ts";
+import { evaluationTransferMax } from "./evaluation-profile.ts";
 import { openLeaseStore } from "./leases.ts";
 import type { ScenarioPool } from "./leases.ts";
 import { checkRehearsalBinding, confirmRehearsalNonce } from "./rehearsal.ts";
@@ -44,6 +46,7 @@ type TransferRuntimeConfig = { databasePath: string } & (
       execution: G1ExecutionConfig | ((signers: readonly G1SignerBinding[]) => Promise<G1ExecutionConfig>);
       assertStorage?: () => void;
       rehearsal?: Rehearsal;
+      evaluation?: EvaluationProfile;
     }
 );
 type Verification = Awaited<ReturnType<typeof verifyG1Manifest>>;
@@ -112,9 +115,13 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
   const instances = catalog.readyInstances.filter(({ instanceId }) => ids.has(instanceId));
   if (!instances.length) return blocked("CATALOG_MISMATCH");
   const publicIds = new Set(config.admission?.publicInstanceIds);
+  const reservedIds = new Set(config.admission?.reservedInstanceIds);
   const publicPool = instances.filter(({ instanceId }) => publicIds.has(instanceId))
     .map((instance) => ({ chainId: catalog.chainId, instance }));
-  if (!publicPool.length || publicPool.length !== publicIds.size) return blocked("INVALID_RUNTIME_CONFIG");
+  const reservedPool = instances.filter(({ instanceId }) => reservedIds.has(instanceId))
+    .map((instance) => ({ chainId: catalog.chainId, instance }));
+  if (publicPool.length + reservedPool.length === 0 || publicPool.length !== publicIds.size ||
+      reservedPool.length !== reservedIds.size) return blocked("INVALID_RUNTIME_CONFIG");
   if (rehearsal) {
     try {
       if (rehearsal.kind !== "g1" || instances.length !== 1 || publicPool.length !== 1) return blocked("INVALID_RUNTIME_CONFIG");
@@ -149,13 +156,14 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
       typeof fees.maxCostWei !== "bigint" || fees.maxCostWei <= 0n) return blocked("INVALID_RUNTIME_CONFIG");
 
   const signers = new Map(execution.signers.map((entry) => [entry.instanceId, { ...entry }]));
-  if (signers.size !== execution.signers.length || signers.size !== instances.length && (!rehearsal || signers.size !== 0)) {
+  const readOnly = signers.size === 0 && (rehearsal || config.evaluation && Date.now() >= config.evaluation.deadline);
+  if (signers.size !== execution.signers.length || signers.size !== instances.length && !readOnly) {
     return blocked("SIGNER_MISMATCH");
   }
   try {
     for (const { instanceId, accounts, controllers } of instances) {
       const signer = signers.get(instanceId);
-      if (rehearsal && !signers.size) break;
+      if (readOnly) break;
       if (!signer || typeof signer.prepare !== "function" || signer.keyRef !== accounts.sender.keyRef ||
           normalizeScenarioAddress(signer.address) !== accounts.sender.address ||
           Object.values(controllers).includes(accounts.sender.address)) return blocked("SIGNER_MISMATCH");
@@ -196,16 +204,19 @@ async function bootstrapReal(config: Extract<TransferRuntimeConfig, { mode: "rea
         },
         limits: fees,
         executionEnabled: Boolean(signer),
+        writeDeadline: config.evaluation?.deadline,
         admission: {
-          maxAmountAtoms, maxActions, windowMs,
+          maxAmountAtoms: config.evaluation && maxAmountAtoms > evaluationTransferMax ? evaluationTransferMax : maxAmountAtoms,
+          maxActions: config.evaluation ? Math.min(maxActions, 2) : maxActions, windowMs,
           bindingHash: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
           rehearsal,
+          evaluationDeadline: config.evaluation?.deadline,
         },
       };
     },
   });
   return {
-    ok: true as const, publicPool, actions, executionEnabled: signers.size > 0,
+    ok: true as const, publicPool, reservedPool, actions, executionEnabled: signers.size > 0,
     preflight: createPreflightPost({ databasePath, transport, privateCatalog, verifiedManifest, assertStorage }),
   };
 }
@@ -254,7 +265,8 @@ export function createG1Runtime(config: TransferRuntimeConfig) {
             return lease ? granted(request, input.scenario, "synthetic", lease) : failure("occupied");
           }
           if (!acquisition) return failure("forbidden");
-          const pool = ready.publicPool.filter(({ instance }) => instance.scenario === input.scenario);
+          const partition = acquisition.partition === "reserved" ? ready.reservedPool : ready.publicPool;
+          const pool = partition.filter(({ instance }) => instance.scenario === input.scenario);
           const result = store.acquirePublicReal(pool, acquisition, leaseTtlMs, leaseToken(request));
           return result.kind === "granted" ? granted(request, input.scenario, "real", result) : failure(result.kind);
         } finally {
