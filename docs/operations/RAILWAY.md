@@ -61,13 +61,23 @@ A verificação SSH de 01/12 encontrou `/data` com proprietário `0:0` e modo `7
 
 ## Validação do host
 
+Valide promoção, persistência e acesso público como resultados distintos. Confirme primeiro os hashes do tar e do relatório Q10. No runtime, compare os hashes de `apps/web/server.js` e `apps/web/.next/BUILD_ID` aos mesmos membros do tar. Confira o UID do processo e a montagem do volume. Só habilite perfis após a prova correspondente de prontidão e com o envelope aplicável.
+
 1. Pelo shell autorizado, confira a versão do Node, o volume `/data` e a conectividade para o RPC Sepolia. A chave do deploy em Sepolia permanece no keystore local do proprietário.
-2. Com o script de S02, grave em um SQLite descartável sob `/data`. Após reinício ou recriação com o mesmo volume, confirme a leitura do valor e limpe somente o arquivo de teste. Separe esse resultado do smoke HTTP.
-3. Verifique `/api/health`, página e assets, fluxo de sessão e consumo de memória no limite de 512 MB. O teste de transferência real em I10 ainda depende do manifesto on-chain e da API integrada. Use um único deploy por candidato verificado para preservar os créditos.
+2. Com o [script de S02](../../infra/s02/sqlite-probe.mjs), grave em um SQLite descartável sob `/data` usando o UID/GID 65534 do runtime. Reinicie o mesmo deploy e verifique o marcador com o mesmo UID. Use o início do PID 1 ou uma identidade de instância diferente para comprovar o reinício. Remova somente a pasta e o arquivo descartáveis do UUID usado.
+3. Verifique `/api/health`, página e assets no runtime. Registre domínio HTTPS e navegação anônima em etapa própria. Q11/Q12 fecham a admissão e os fluxos com duas sessões. Use um deploy por candidato verificado.
 
 O volume está disponível no runtime do serviço. Execute a verificação de disco no contêiner em execução. [Volumes do Railway](https://docs.railway.com/volumes)
 
 Os [templates de runtime](../../packages/server/examples/README.md) documentam configuração offline inicial e perfis autenticados de ensaio. O harness aceita o diretório de stage pelo `LAPLACE_TEST_STANDALONE_ROOT` e usa o launcher da própria extração. No Windows Turbopack com Anvil, os sete casos de G1/G2/G3 passaram. O ensaio com atores e signers aprovados fica para o host promovido.
+
+### Promoção observada de 10816ab
+
+Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `production` como SUCCESS, com imagem `sha256:52627c288e1ddaf32f242abbaed1249dcb31b23601979a5ce48b4cb636e20f9a`. Os SHA-256 do `server.js` e do `BUILD_ID` em execução conferiram com o tar Q10. O processo executou Node 24.14.1 com UID/GID 65534. Health, página e um asset retornaram HTTP 200 no loopback do serviço. [Parecer Q10](../../infra/q10/release-review-10816ab.md)
+
+O volume de 500 MB montado em `/data` manteve o mesmo ID `3f4bd2d1-1def-4776-94c8-2a643094fc4b`. Após ajuste não recursivo do dono do mountpoint, o UID 65534 escreveu o SQLite descartável às 23:45:51Z. O novo PID 1 iniciou às 23:46:31Z. O mesmo UID reabriu o banco às 23:47:38Z, com o mesmo marcador SHA-256 `19257278746b000671d8395504f6078e82e50d13e6939c4056d178da2d3e7185`. Health voltou a 200, com os mesmos hashes do runtime. Removemos apenas o arquivo e a pasta descartáveis depois da leitura.
+
+O Orca abriu a página inicial e `/mercado` em navegador pelo túnel SSH restrito ao loopback. A transferência indicou que aguardava ativação e o Mercado exibiu a indisponibilidade de `/api/offers`. A consulta confirmou G1/G2 inativos, sem arquivos de signer configurados e sem domínio público. O percurso público depende do domínio HTTPS e de um perfil autorizado.
 
 ## Ativação de G1
 

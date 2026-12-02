@@ -1,6 +1,6 @@
 # LapLlace
 
-Mercado fictício de EURf e USDf para o Desafio 09 do Hacklab Glina 2026. Acompanhe o [estado e o backlog](STATUS.md) e consulte o [pacote original](LapLlace_Execucao_v2/README_EXECUCAO.md).
+Mercado fictício de EURf e USDf para o Desafio 09 do Hacklab Glina 2026. Quatro regras de transferência são aplicadas no contrato. A demonstração acompanha a consulta permitida e bloqueada, oferta, proposta, composição do preço e liquidação. Consulte o estado de cada percurso e a origem de suas provas. [Estado da entrega](STATUS.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Pacote original](LapLlace_Execucao_v2/README_EXECUCAO.md)
 
 A operação usa A1/A2/A3/A5 no Orca e A4 no Antigravity oficial sob operação manual do proprietário. Consulte [ownership e worktrees](docs/operations/OWNERSHIP.md), [orquestração e handoff](docs/operations/ORCHESTRATION.md) e [custódia do holdout](evals/README.md).
 

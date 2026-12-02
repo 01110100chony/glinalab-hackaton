@@ -1,5 +1,7 @@
 # Retomada de C10, B10 e Q10
 
+Registro histórico. Para retomar a execução, use [STATUS](../../STATUS.md) e a Task vigente no Run e as [regras vigentes](../operations/ORCHESTRATION.md).
+
 Run `run_36c015ebe447`. Confirme branch, HEAD e arquivos locais antes de alterar código. Continue os deltas preservados, teste somente o que falta, faça commit pelos paths da atribuição e entregue o handoff com os IDs do preâmbulo. Evite reimplementar trabalho recuperado.
 
 ## A2 · C10 · Consolidar e testar a correção recuperada

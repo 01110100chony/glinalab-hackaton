@@ -56,6 +56,17 @@ Nos dois GETs, o cliente envia `X-Lapllace-Action-Scope: transfer` ou `X-Lapllac
 
 O corte local usa a ABI Foundry do C21, Anvil 31337 e uma instância com capacidades distintas para `seller` e `buyer`, emitidas pelo servidor e vinculadas ao conjunto de contratos. A tesouraria recebe as taxas. Quem compra emite e retira propostas e concede allowance de USDf. Quem vende abre e cancela ofertas, rejeita e aceita propostas e concede allowance de EURf. O backend resolve ator, endereços, spender e alvo a partir da instância reservada. O cliente envia apenas a ação e os argumentos enumerados de `DemoAction`. A interface pública de sessão de transferência e o cenário `transfer` continuam válidos. A emissão de leases de mercado em Sepolia exige configuração própria de papéis, manifesto verificado e signers autorizados.
 
+### Admissão anônima G2
+
+O contrato de admissão foi validado localmente no corte A3 `974ce06`. Veja o estado de integração e a ativação do host em [STATUS](../STATUS.md).
+
+- `GET /api/market-sessions` devolve 204 e prepara um challenge em cookie HttpOnly, Secure e SameSite=Strict, sem reservar vaga.
+- `POST /api/market-sessions` exige a mesma origem, JSON `{"role":"buyer"}` ou `{"role":"seller"}` e `X-Lapllace-Intent: start-transaction`. HTTP 201 devolve `{role,expiresAt,source:"real"}` e o cookie HttpOnly `lapllace_market` do papel concedido. `expiresAt` é uma string com segundos Unix.
+- O primeiro POST reserva o par da instância configurada. O segundo papel requer outro challenge e compartilha o vencimento de até cinco minutos. O mesmo challenge e papel recuperam a capacidade original. Abra dois contextos independentes. O par é de uso único.
+- As respostas usam `Cache-Control: no-store`. HTTP 400 indica entrada inválida, 403 falha de intenção, origem ou challenge, 409 papel ocupado ou claim incompatível, 429 quota da janela e 503 configuração, janela ou instância indisponível.
+
+### Livro e ações
+
 `GET /api/offers` usa o lease da instância e aceita somente um `cursor` opaco opcional ligado à mesma instância e ao snapshot canônico. Uma página devolve `{schemaVersion, origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor}`. `schemaVersion` vale `"1"` e `origin` vale `"eth_call"` para os dados de estado. O cursor ausente lê o snapshot corrente. `nextCursor` é nulo quando a página esgota o histórico. Em reorg ou perda do snapshot, devolva `SNAPSHOT_UNAVAILABLE`. A paginação deve preservar a ordem dos logs e os limites de consulta, inclusive quando houver mais de um evento por bloco.
 
 | Campo | Projeção |
