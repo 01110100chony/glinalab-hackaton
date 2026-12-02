@@ -2,7 +2,7 @@ import { lstat, open, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { keccak256, parseSignature, parseTransaction, recoverTransactionAddress, serializeTransaction, toFunctionSelector, toHex, zeroHash } from "viem";
 import { equalHex, httpRpc, rpcNumber } from "./g1-register-groups.mjs";
-import { atHash, blockAt, buildMigration, buildPlan, call, canonical, chain, deploy, encodeStep, event, fee, i10Reserve, margin,
+import { atHash, blockAt, buildMigration, buildPlan, call, canonical, chain, deploy, encodeStep, event, fee, feesFit, i10Reserve, margin,
   migrationCaps, need, newSeller, observe, observeRestoration, openingEstimates, requireSeedPosition, seedAtoms, sellerGroup, tip } from "./market-i20-plan.mjs";
 import { checkSuspension, readRecovery, verifyNegativeFence } from "./market-i20-recovery.mjs";
 
@@ -142,13 +142,13 @@ export function verifyNegativeSimulation(result, head) {
   return rpcNumber(callResult.gasUsed);
 }
 
-export async function previewStep(rpc, simulate, step, report) {
-  const { head, timestamp, controls, active, players, baseFee, pendingBaseFee } = report;
+export async function previewStep(rpc, simulate, step, report, renewed = false) {
+  const { head, timestamp, controls, active, players } = report;
   const tx = rpcEnvelope(step);
   await nonces(rpc, step, head);
   need(equalHex(step.from, players[step.role].address) && rpcNumber(tx.gas) <= rpcNumber(head.gasLimit) &&
     rpcNumber(tx.maxFeePerGas) === fee && rpcNumber(tx.maxPriorityFeePerGas) === tip &&
-    baseFee + tip <= fee && pendingBaseFee + tip <= fee, "Ator, gás ou taxa inutilizável.");
+    feesFit(report, renewed), "Ator, gás ou taxa inutilizável.");
   const balance = players[step.role].nativeWei;
   const total = number(step, "gas") * fee + number(step, "value");
   need(balance >= total, "Funding do ator ainda não cobre o teto da operação.");
@@ -603,7 +603,7 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
     }
   }
   const disposition = recovery && await recoveryContext(rpc, plan, digest, recovery, path, report, suspension);
-  const preview = await previewStep(rpc, simulate, step, report);
+  const preview = await previewStep(rpc, simulate, step, report, Boolean(original));
   if (recovery) Object.assign(preview, { disposition, rehearsalStatus: "NOT_ADJUDICATED" });
   if (mode === "preview") return preview;
   if (recovery) await fenceRecord(fencePath, recovery, dir);
@@ -634,7 +634,7 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
       await canonical(rpc, { number: suspension.blockNumber, hash: suspension.blockHash });
       await recoveryContext(rpc, plan, digest, recovery, path, current, suspension);
       await nonces(rpc, step, current.head);
-      need(current.baseFee + tip <= fee && current.pendingBaseFee + tip <= fee &&
+      need(feesFit(current, Boolean(original)) &&
         current.players.admin.nativeWei >= fee * number(step, "gas"), "Taxa ou saldo mudou na restauração.");
     }
     need(equalHex(await rpc("eth_sendRawTransaction", [raw]), hash), "Hash devolvido diverge.");

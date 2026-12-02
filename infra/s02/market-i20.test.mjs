@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { encodeEventTopics, encodeFunctionData, encodeFunctionResult, keccak256, toFunctionSelector, toHex, zeroHash } from "viem";
 import { eligibilityRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
-import { buildMigration, buildPlan, deploy, encodeStep, fee, i10Reserve, migrationCaps, sellerGroup, tip } from "./market-i20-plan.mjs";
+import { buildMigration, buildPlan, deploy, encodeStep, fee, feesFit, i10Reserve, migrationCaps, sellerGroup, tip } from "./market-i20-plan.mjs";
 import { checkReceipt, decodeReviewed, operate, renewRound, resolveStep, rpcEnvelope, seedAuthorization, verifyNegativeSimulation } from "./market-i20.mjs";
 import { checkRoundReadiness, summarizeRound } from "./market-i20-readiness.mjs";
 
@@ -194,10 +194,11 @@ async function renewalFixture(t) {
   return { directory, bytes, digest, before, after, original, paths, transactions, blocks, historicalBalances, rpc, make };
 }
 
-async function cliFixture(t) {
+async function cliFixture(t, { baseFee = 8n, pendingBaseFee = 8n } = {}) {
   const f = await renewalFixture(t);
   const { directory, before, after, blocks, paths, transactions, historicalBalances } = f;
   after.head.gasLimit = hex(30_000_000);
+  Object.assign(after, { baseFee, pendingBaseFee });
   const reads = {};
   const record = (method, args, result) => { reads[JSON.stringify([method, ...args])] = result; };
   function getter(target, abi, functionName, args, blockHash, result) {
@@ -286,14 +287,20 @@ globalThis.fetch = async (url, options) => {
 }
 
 test("v2 CLI goes from the two original funding receipts to a renewed offer preflight without writes", async t => {
-  const f = await cliFixture(t);
+  const f = await cliFixture(t, { baseFee: 34n, pendingBaseFee: 35n });
   const entries = await readdir(f.directory);
   const journals = await Promise.all(f.paths.map(({ path }) => readFile(path, "utf8")));
   const { stdout } = await f.run("renew", f.directory, f.original, f.originalDigest);
   const bytes = Buffer.from(stdout);
   const reviewed = JSON.parse(stdout);
   assert.equal(reviewed.plan.steps.length, 12);
+  assert.equal(reviewed.plan.gasCostWei, "1263870602219264");
+  const originalPlan = decodeReviewed(await readFile(f.original), f.originalDigest);
+  assert.equal(reviewed.plan.sellerCap, originalPlan.sellerCap);
+  assert.equal(reviewed.plan.buyerCap, originalPlan.buyerCap);
   assert.deepEqual(reviewed.plan.actorFunding, { seller: "0", buyer: "0" });
+  assert.ok(reviewed.plan.steps.every(step => step.value === "0" &&
+    step.maxFeePerGas === "100000016" && step.maxPriorityFeePerGas === "100000000"));
   const digest = keccak256(bytes);
   assert.notEqual(digest, f.originalDigest);
   const renewed = join(f.directory, "renewed.json");
@@ -315,6 +322,28 @@ test("v2 CLI goes from the two original funding receipts to a renewed offer pref
     reconciledFunding: reviewed.plan.renewal.funding, renewedSteps: reviewed.plan.steps.length, status: result.status,
     step: result.step.id, nonce: result.step.nonce, measuredGas: result.measuredGas, marginGas: result.marginGas, gasCap: result.step.gas,
     journalsUnchanged: true }));
+});
+
+test("caps EIP-1559 tip clipping at 100 wei only for original-funding renewals", async t => {
+  const f = await renewalFixture(t);
+  const observed = { baseFee: 34n, pendingBaseFee: 35n };
+  assert.equal(feesFit(observed), false);
+  assert.equal(buildPlan({ ...f.before, ...observed }).feesUsable, false);
+  assert.equal(feesFit(observed, true), true);
+  assert.equal(feesFit({ baseFee: 116n, pendingBaseFee: 116n }, true), true);
+  assert.equal(feesFit({ baseFee: 117n, pendingBaseFee: 8n }, true), false);
+  assert.equal(feesFit({ baseFee: 8n, pendingBaseFee: 117n }, true), false);
+  Object.assign(f.after, observed);
+  await f.make();
+  f.after.pendingBaseFee = 117n;
+  await assert.rejects(f.make(), /Taxas, orçamento ou extensão/);
+  f.after.pendingBaseFee = 35n;
+  const buyer = f.transactions.get(f.paths[1].intent.hash);
+  buyer.tx.maxPriorityFeePerGas = hex(tip - 1n);
+  await assert.rejects(f.make(), /envelope diverge/);
+  buyer.tx.maxPriorityFeePerGas = hex(tip);
+  buyer.receipt.effectiveGasPrice = hex(tip + 7n);
+  await assert.rejects(f.make(), /Taxa efetiva diverge/);
 });
 
 test("renews only an expired and pristine commercial window using the original funding journal", async t => {

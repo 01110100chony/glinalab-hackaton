@@ -187,11 +187,17 @@ function planner(observed) {
   return { seller, steps, add };
 }
 
-function budget(observed, steps) {
+export function feesFit({ baseFee, pendingBaseFee }, renewed = false) {
+  // EIP-1559 clips the effective tip at max fee minus base fee.
+  const minimumTip = renewed ? tip - 100n : tip;
+  return [baseFee, pendingBaseFee].every(base => base + minimumTip <= fee);
+}
+
+function budget(observed, steps, renewed = false) {
   const prepareCostWei = steps.filter(step => step.role === "admin").reduce((sum, step) => sum + step.worstWei, 0n);
   return { prepareCostWei, gasCostWei: steps.reduce((sum, step) => sum + step.gas * fee, 0n),
     adminBudgetAvailable: observed.players.admin.nativeWei >= prepareCostWei,
-    feesUsable: [observed.baseFee, observed.pendingBaseFee].every(base => base + tip <= fee) };
+    feesUsable: feesFit(observed, renewed) };
 }
 
 export function requireSeedPosition(players, timestamp) {
@@ -258,7 +264,7 @@ export function buildPlan(observed, renewal) {
   add("restore-treasury", "admin", "eligibility", "setWalletSuspended", [deploy.treasury, false], costs.suspend);
   return { schemaVersion: "2", phase: "rehearsal", status: "REVIEW_ONLY", anchor: observed.head, seller,
     migration: observed.migration, treasuryEpoch: players.treasury.wallet.epoch, expiresAt, policy: active, lot, rate, gross, net, treasuryFee,
-    sellerCap, buyerCap, i10Reserve, actorFunding, ...budget(observed, steps), steps, ...(renewal && { renewal }) };
+    sellerCap, buyerCap, i10Reserve, actorFunding, ...budget(observed, steps, Boolean(renewal)), steps, ...(renewal && { renewal }) };
 }
 
 export async function openingEstimates(rpc, plan) {
