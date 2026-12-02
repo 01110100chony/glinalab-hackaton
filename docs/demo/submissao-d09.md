@@ -1,53 +1,97 @@
-# LapLlace · Entrega do Desafio 09
+# LapLlace · Storyboard e submissão ao Hacklab Glina
+
+**Desafio 09.** A submissão fecha em **04/12/2026 às 23h59 BRT**. A avaliação ocorre de 05 a 07/12. Abra **Times → Meu projeto**. O edital lista sete campos e exige o selo **Projeto enviado** no fechamento. [Portal de times](https://hacklabglina.com/times) · [Edital, itens 9.2, 9.2-A, 9.3 e Anexo II](../../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026.pdf)
 
 ## Campos da plataforma
 
-**Nome do projeto**  
+Copie o texto de cada campo. O link do vídeo depende da gravação da equipe.
+
+### 1. Nome do projeto
+
 LapLlace
 
-**Resumo**  
-O LapLlace é um mercado permissionado para EURf e USDf fictícios. Ele antecipa as quatro regras de transferência no navegador, explica bloqueios em português e compõe o preço de uma negociação antes da confirmação. Oferta, proposta e aceite ficam verificáveis, e o contrato liquida a troca e as taxas na mesma transação. A bancada de políticas combina simulação determinística com um Copiloto consultivo e revisão humana.
+### 2. Resumo do projeto
 
-**Link da demonstração**  
-https://glinalab-hackaton-production.up.railway.app/
+O LapLlace é um mercado permissionado para EURf e USDf fictícios na rede de teste Sepolia. Ele explica, antes do envio, como habilitação da carteira, carência, concentração e jurisdição afetam uma transferência. Vendedor e comprador negociam com preço aberto e conferem a liquidação atômica no explorador. Em Início e Políticas, o Copiloto propõe mudanças em linguagem natural, com fontes e revisão humana.
 
-**Link do código-fonte**  
+### 3. Link público do vídeo pitch
+
+Cole a URL do vídeo gravado pela equipe, público ou não listado, acessível sem login. Use o roteiro de **2 min 55 s** abaixo. O edital também permite um link público para slides. O campo precisa conter um link real antes do envio. [Storyboard](#roteiro-e-storyboard)
+
+### 4. Link do código-fonte
+
+```text
 https://github.com/01110100chony/glinalab-hackaton
+```
 
-**Link público do pitch**  
-Preencher com a URL pública ou não listada da gravação da equipe. Duração alvo de 175 segundos. [Roteiro e storyboard](#roteiro-e-storyboard)
+### 5. Link da demo
 
-**Detalhes do projeto**  
-Abra a demo em navegador anônimo e entre na aplicação pela landing. Em **Transferir**, consulte as regras para um destinatário permitido e compare com os casos de carteira não aprovada, jurisdição e concentração. A consulta é pública. Em **Mercado**, veja a referência de liquidação e confira os cinco recibos do ensaio completo pela interface hospedada. Use **Políticas** para analisar uma intenção em português e revisar a candidata, e **Economia** para comparar deságio, spread e resgate. A comparação de políticas via Lens e a guarda de emissão do **Lastro** têm cenários demonstráveis rotulados. A demonstração usa endereços de teste e ativos fictícios, sem valor financeiro e sem dados pessoais. [Aceite do lote 0712](../evidence/preview-07-12.md#aceite-final-do-lote-0712)
+```text
+https://glinalab-hackaton-production.up.railway.app/
+```
 
-O frontend usa Next.js e TypeScript. O backend usa SQLite para reservas, idempotência e reconciliação. Contratos Solidity em Sepolia usam o mesmo avaliador para consultas e transferências, com viem no acesso à rede. A suite Foundry verifica regras, caminhos ERC-20, liquidação, fuzz e invariantes. Playwright e os gates do release verificam interface e artefato. As provas do piloto Sepolia, dos ensaios Anvil e da inferência real estão identificadas separadamente. Consulte os resultados hospedados antes de usar a janela transacional. [Arquitetura](../../LapLlace_Execucao_v2/04_ARQUITETURA_E_ESPECIFICACAO.md) · [Reprodução](../../README.md#bootstrap-local) · [Matriz D09](../evidence/d09-delivery-evidence.md) · [Estado do Railway](../evidence/preview-07-12.md) · [Licenças de terceiros](../dependencies.md)
+### 6. Detalhes do projeto
 
-**Declaração de uso de inteligência artificial**  
-Codex e Antigravity auxiliaram na implementação, nos testes e na documentação. O Copiloto da aplicação usa GPT-6 Luna para extrair parâmetros de uma intenção de política em português e Microsoft Decision 1.1 para triagem semântica. A aplicação preserva a proveniência e apresenta o resultado para revisão humana. Aprovação e liquidação são determinadas pelos contratos. A IA não assina transações, concede permissão nem ativa regras.
+O LapLlace implementa o Desafio 09 com um mercado permissionado de moedas fictícias. As quatro regras vêm de um avaliador Solidity compartilhado pela consulta e pelos caminhos de transferência ERC-20. O preflight mostra o motivo do bloqueio e a ação corretiva. A elegibilidade on-chain usa endereços de teste e parâmetros de grupos sintéticos. Os ativos não têm valor financeiro. A demonstração não pede dados pessoais.
+
+Para testar, abra a demo em aba anônima. A apresentação leva a Início, onde é possível perguntar sobre o projeto, abrir as fontes ou propor uma regra. Em Transferir, consulte os casos permitido e bloqueado. Em Mercado, confira o histórico, as parcelas e os recibos. Para negociar com uma vaga pública, entre como vendedor e comprador em dois contextos isolados de navegador, mantendo o código de acesso vazio. A navegação, a consulta de transferência, as evidências e os cenários locais dispensam cadastro, instalação, login e reserva.
+
+A rodada G2 do lote 0712 foi realizada em dois contextos da interface pública e confirmou cinco recibos Sepolia. O aceite movimentou 30 EURf para o comprador, 31,6932 USDf para o vendedor e 0,6468 USDf para a tesouraria, de um total de 32,34 USDf. A consulta G1 está demonstrada. O envio G1 ensaiado segue em reconciliação, sem recibo confirmado. Rollback e reconsentimento têm prova em Anvil. A comparação ao vivo depende de um MarketLens vinculado ao Market. A interface oferece um cenário local rotulado. O piloto de lastro usa o ativo PILOT e a guarda de emissão tem prova local com atestação e cobertura insuficiente.
+
+O frontend usa Next.js e React, com TypeScript. O backend usa SQLite para sessões, idempotência e reconciliação. Viem acessa os contratos Solidity na Sepolia. Encontram-se no repositório testes Foundry para regras, fuzz, invariantes, atomicidade e gás, testes Playwright de API, navegação e acessibilidade, e o gate Linux Q10 de empacotamento e licenças. O deploy bilíngue confirmou geração de resposta com fonte e análise de política em inglês, além da jornada em português documentada. A capacidade de operações fica sujeita às vagas e à janela da avaliação. Q21 e o holdout externo estão sem coleta registrada.
+
+Componentes de terceiros incluem Next.js, React, viem, OpenZeppelin Contracts e Ajv, declarados como MIT, além de TypeScript e Playwright, Apache-2.0. O inventário do lockfile e os avisos Q10 detalham distribuição, ferramentas de build e ativos utilizados.
+
+Cole as referências abaixo junto com os detalhes.
+
+```text
+Guia técnico — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/operations/GUIA-DE-CONTINUIDADE.md
+Matriz D09 — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/evidence/d09-delivery-evidence.md
+Recibos e gás — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/evidence/s02-gas.md
+Aceite G2 — https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd
+Licenças — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/dependencies.md
+```
+
+### 7. Declaração de uso de inteligência artificial
+
+Usamos Codex e Antigravity como apoio à implementação, aos testes e à documentação. Na aplicação, GPT-6 Luna responde sobre o projeto com trechos versionados e extrai parâmetros de intenções regulatórias. Microsoft Decision 1.1 ajuda a avaliar a correspondência entre a intenção e a candidata. A interface indica a proveniência e solicita revisão humana. A validação de regras, a autorização e a liquidação são determinísticas. A IA opera de forma consultiva, sem poder de assinatura, concessão de elegibilidade ou ativação de políticas.
 
 ## Guia rápido de avaliação
 
-1. Em **Transferir**, experimente as consultas permitida e bloqueada. Abra o detalhe técnico para conferir as quatro regras e a proveniência. A tentativa de transferência pela interface segue em reconciliação.
-2. Em **Mercado**, consulte as três parcelas e os recibos em Sepolia. Para negociar, escolha vendedor em uma janela e comprador em outro contexto de navegador. [Recibos da rodada 0712](../evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
-3. Em **Políticas**, use **Manual** para editar as regras ou **Inteligente** para descrever a mudança, analisar a intenção e revisar a candidata em português. O Copiloto usa a conta da equipe e funciona sem login ou reserva transacional.
-4. Confira o estado atual das funções hospedadas e as evidências locais de comparação, rollback e lastro antes de apresentar o pitch. [Evidências da prévia](../evidence/preview-07-12.md) · [Matriz D09](../evidence/d09-delivery-evidence.md)
+1. **Início.** Na [demo](https://glinalab-hackaton-production.up.railway.app/), selecione **Explorar demonstração**. Envie “Quais são as quatro regras de transferência?” e abra a fonte. O botão **English / PT-BR** ao lado de Aparência muda a interface e as próximas respostas do assistente.
+2. **Transferir.** Compare uma consulta para o destinatário permitido com outra para a jurisdição bloqueada. Leia a regra e a ação sugerida. Isso prova o veredito do contrato em leitura. Consulte G1 separadamente para tentativas e recibos. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer) · [Estado do envio G1](../evidence/preview-07-12.md#g1--transferência)
+3. **Mercado.** Abra o visualizador histórico e confira as três pernas. Para uma nova negociação, abra dois contextos isolados, por exemplo Chrome e Firefox. Entre em vendedor e comprador quase ao mesmo tempo. No perfil 0712, a interface apresenta a oferta de 30 EURf, a cotação de 1,078000 USDf/EURf e os approvals exatos de 30 EURf e 32,34 USDf. O vendedor confirma o aceite após os approvals. [Mercado](https://glinalab-hackaton-production.up.railway.app/mercado) · [Recibos da rodada 0712](../evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
+4. **Políticas.** Em Início, envie “Reduza a concentração de EURf para 10%”. Revise a candidata na conversa e abra o mesmo estudo em Políticas. Use o cenário local se o impacto ao vivo estiver indisponível. [Políticas](https://glinalab-hackaton-production.up.railway.app/?view=policies)
+5. **Economia, Lastro e Evidências.** Compare a margem do vendedor com o resgate, abra a simulação de cobertura insuficiente e confira o recibo Sepolia da rodada. [Economia](https://glinalab-hackaton-production.up.railway.app/?view=economics) · [Lastro](https://glinalab-hackaton-production.up.railway.app/?view=reserve) · [Evidências](https://glinalab-hackaton-production.up.railway.app/?view=evidence)
 
-A entrada pública se dá pelo botão de cada papel, sem código, conta ou instalação. A reserva é feita ao iniciar uma sessão transacional. Consultas, evidências e cenários de simulação não usam vaga. Para usar as vagas reservadas, abra **Acesso reservado da banca** em **Transferir** ou **Mercado** e informe o código recebido em privado da equipe. No mercado, use o mesmo código em dois contextos, um por papel.
+### Acesso reservado da banca
+
+A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código de demonstração fornecido pela equipe. Use o mesmo código em ambos os contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Encaminhe o código ao canal privado da avaliação se estiver disponível. Preserve os lugares reservados durante a gravação.
 
 ## Roteiro e storyboard
 
-| Tempo | Tela | Narração e ação |
+Grave em português. Use a apresentação como abertura e recortes de tela para mostrar as evidências dentro do tempo. Se o tempo de resposta variar, capture as cenas antes de montar o vídeo e preserve o rótulo de cada ambiente.
+
+| Tempo | O que mostrar | Narração sugerida |
 | --- | --- | --- |
-| 0:00–0:20 | Landing | “Uma carteira pode ter saldo suficiente e ainda assim estar impedida de transferir. No LapLlace, quem negocia entende o motivo antes de assinar.” Entre na aplicação. |
-| 0:20–0:48 | Transferir | Consulte EURf para um destinatário permitido e para uma jurisdição bloqueada. Mostre a regra, a ação corretiva e o bloco da leitura. Explique que a negativa preventiva é uma consulta. |
-| 0:48–1:19 | Mercado e Economia | Mostre deságio, spread, penalidade e líquido. Abra o recibo 0712 do aceite pelo navegador. Aponte a troca de 30 EURf por 32,34 USDf, com 31,6932 USDf ao vendedor e 0,6468 USDf à tesouraria. |
-| 1:19–1:52 | Políticas | Peça ao Copiloto uma candidata de 10% de concentração. Mostre a proveniência, a revisão humana e o comparativo no cenário local rotulado. Aponte a inelegibilidade e o reconsentimento no caso de referência. |
-| 1:52–2:19 | Lastro e Economia | Abra a simulação de cobertura insuficiente e mostre a prova do revert do piloto em Anvil. Compare a negociação com entrada primária e resgate. |
-| 2:19–2:55 | Evidências | Abra a central e siga um link do explorer. Distinga o confirmado em Sepolia, o demonstrado em Anvil e a inferência consultiva. Feche com a URL da demo e o repositório. |
+| **0:00–0:20** | Landing, nome LapLlace e entrada em Início. | “Uma carteira pode ter saldo e ainda estar impedida de transferir. Se as regras ficam em planilhas e o erro aparece como código, quem negocia não sabe o que corrigir. O LapLlace põe as regras no ativo e mostra o motivo antes da confirmação.” |
+| **0:20–0:50** | **Transferir**. Consulte um destinatário aprovado e uma jurisdição bloqueada. Abra o detalhe da regra. | “O mesmo avaliador que protege as transferências verifica quatro regras: carteira habilitada, carência, concentração por grupo e jurisdição. Aqui a regra de destino bloqueia a operação. O painel informa por quê e qual alternativa verificar. Essa negativa preventiva é uma consulta de Sepolia, sem envio.” |
+| **0:50–1:29** | **Mercado** e prova E11. Mostre oferta/proposta e as duas autorizações. Abra o recibo 0712 do aceite. Destaque as três pernas. | “No mercado permissionado, um cliente oferece 30 EURf e outro propõe pagar 32,34 USDf. O vendedor recebe 31,6932. A tesouraria recebe 0,6468, de spread e penalidade. As três transferências aparecem no mesmo recibo da Sepolia. O aceite passa pelas regras de novo. Se uma perna falhar, a troca inteira reverte, como no teste Anvil.” |
+| **1:29–2:02** | **Início**. Abra uma fonte e envie a intenção de 10%. Destaque a candidata, a revisão e o botão **Abrir em Políticas**. | “O avaliador pode perguntar como uma regra funciona e conferir a fonte. Depois, pode pedir que o teto de concentração de EURf caia para 10%. O Copiloto traduz a intenção em parâmetros. A proposta mantém sua referência quando vai para Políticas. Uma pessoa revisa. Neste cenário local, a mudança afeta a elegibilidade e pode exigir novo consentimento.” |
+| **2:02–2:26** | **Economia**. Troque antes/depois da maturidade. **Lastro**. Selecione queda de cobertura e indique o piloto local. | “O laboratório compara o valor líquido da negociação com o resgate e mostra onde a penalidade deixa de pesar. O piloto de lastro tem outro contrato. Em Anvil, cobertura insuficiente bloqueia nova emissão e conserva a quantidade já emitida.” |
+| **2:26–2:55** | **Evidências**. Mostre o relatório E11, os links da demo e do código. Finalize com LapLlace e D09. | “A central de evidências separa recibos, leituras e simulações. O mercado já liquidou pela interface pública. A operação G1 ensaiada segue em reconciliação. O objetivo do LapLlace é permitir que quem negocia entenda a regra, confira a decisão e verifique o resultado. A demo e o código estão abertos à banca.” |
+
+### Capturas e links para deixar prontos
+
+- Grave o comparativo permitido e bloqueado por consulta. Mantenha rede, ativo, valor e mensagem de regra legíveis. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer)
+- Use o aceite **0712** na cena dos recibos da rodada hospedada. O cartão de referência de Mercado também tem recibos de um piloto anterior. Use o link do E11 para a rodada correta. [Recibo 0712](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd)
+- Mostre **Candidata**, **Revisada** e **Simulação local** nos respectivos estados. Corte o trecho de espera sem trocar o rótulo de origem. [Guia técnico](../operations/GUIA-DE-CONTINUIDADE.md) · [Capturas de referência](README.md#evidência-visual-docsdemoscreenshots)
 
 ## Checklist da equipe
 
-- Gravar o pitch no roteiro acima e confirmar até 175 segundos.
-- Publicar o vídeo e conferir acesso sem autenticação em janela anônima.
-- Entregar o código da reserva em canal privado da avaliação, caso a banca queira usar capacidade exclusiva.
-- Colar os sete campos em **Meu projeto**, abrir demo, fonte e pitch em janela anônima e confirmar o selo **Projeto enviado**.
+- [ ] Confirmar a equipe e o Desafio 09 em **Times → Meu projeto**.
+- [ ] Gravar até **2:55**, publicar e copiar a URL. Se usar slides, conferir o link público no campo do pitch.
+- [ ] Colar os sete campos. Conferir a declaração de IA, as licenças e a linguagem dos materiais.
+- [ ] Abrir demo, código, vídeo ou slides e links das evidências em aba anônima. Conferir que consulta e navegação não exigem cadastro.
+- [ ] Se houver canal privado destinado à banca, encaminhar o código de demonstração reservado à organização.
+- [ ] Salvar e conferir o selo **Projeto enviado** antes de **04/12/2026 às 23h59 BRT**. Registrar o comprovante na conta da equipe.

@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+
+const historicalReceipt = "https://sepolia.etherscan.io/tx/0x6cef8bb258b5bc2abc05a594e9da82634cade56a6378ba6737023b36d04112de";
+
+test("Evidências exibe os cinco recibos I20 sem JavaScript ou sessão", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    const response = await page.goto("/?view=evidence");
+    expect(response?.status()).toBe(200);
+    const evidence = page.getByTestId("evidence-card-sepolia-i20-positive");
+    await expect(evidence.getByText("31,6932 USDf", { exact: true })).toBeVisible();
+    await expect(evidence.getByRole("link", { name: "Aceite e liquidação" })).toHaveAttribute("href", historicalReceipt);
+    await expect(evidence.locator('a[href^="https://sepolia.etherscan.io/tx/"]')).toHaveCount(5);
+    expect(await context.cookies()).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const scenario of [
+  { status: 401, code: "NOT_AUTHORIZED", admissionEnabled: true },
+  { status: 503, code: "SNAPSHOT_UNAVAILABLE", admissionEnabled: false },
+]) {
+  test("Mercado preserva histórico sem alocar vaga quando o livro retorna " + scenario.status, async ({ page, context }) => {
+    const admissionOrWrite: string[] = [];
+    await page.route("**/api/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/market-sessions" || request.method() !== "GET") {
+        admissionOrWrite.push(path);
+        await route.abort();
+      } else if (path === "/api/offers") {
+        await route.fulfill({ status: scenario.status, json: { code: scenario.code } });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.goto("/mercado");
+    await expect(page.getByTestId("market-unavailable")).toBeVisible();
+    const evidence = page.getByTestId("settlement-visualizer");
+    await expect(evidence).toHaveAttribute("data-settlement-mode", "historical");
+    await expect(evidence.getByText("31,6932 USDf", { exact: true })).toBeVisible();
+    await expect(evidence.getByRole("link")).toHaveCount(5);
+    await expect(evidence.locator('a[href="' + historicalReceipt + '"]')).toBeVisible();
+    await expect(page.getByTestId("market-admit-seller")).toBeEnabled({ enabled: scenario.admissionEnabled });
+    await expect(page.getByTestId("market-admit-buyer")).toBeEnabled({ enabled: scenario.admissionEnabled });
+    expect(admissionOrWrite).toEqual([]);
+    expect(await context.cookies()).toEqual([]);
+  });
+}
