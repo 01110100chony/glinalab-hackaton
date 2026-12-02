@@ -99,7 +99,7 @@ O ponto de partida conferido na Sepolia tem allowances zero, nonces canônico e 
 
 O lote em revisão reúne oferta, proposta, dois approvals exatos, suspensão da tesouraria, aceite revertido e restauração. O teto de referência soma **620.365.799.258.512 wei** a no máximo 100.000.016 wei/gas. A primeira oferta estimou 1.385.640 gas no snapshot, abaixo do teto de 2.084.358 gas com a margem aplicada. Reestime as ações seguintes conforme os recibos anteriores. Reserve 10.000.001.600.000 wei dentro do teto para a restauração antes de suspender. Preserve exclusão da instância, nonce, hash e provas de epoch. Após a restauração, confira se a oferta ou as allowances exigem limpeza e estime essa operação em envelope separado. [Preflight de limpeza](../../infra/s02/i20-cleanup-preflight.md)
 
-O digest de revisão somente leitura `0x34bca39c188b25d6cabf66dbd9a1942f0772be425de0d7e1791e630be9c7e808` sela a prova dos cinco recibos e o primeiro preflight no bloco canônico `0xbaff2c`. O prazo da oferta simulada é 03/12/2026 às 01h46m12s BRT, sujeito a revalidação. O envio exige um envelope executável próprio com exclusão, revalidação e autorização específica.
+O digest de revisão somente leitura `0x34bca39c188b25d6cabf66dbd9a1942f0772be425de0d7e1791e630be9c7e808` sela a prova dos cinco recibos no bloco canônico `0xbaff2c`. O envelope operacional `0xcb3bf8dbbe80db15c2ac2f47e9edde11a2366e182986f645d9e6d44265537012`, revisado por A5, usa `--negative` e o diário dedicado `LapLlaceSepoliaI20Negative-v1`. A oferta vence em 03/12/2026 às 01h46m12s BRT. O início e a suspensão exigem ao menos 30 minutos de margem. O envio depende de nova autorização e exclusão do piloto. [Operador negativo](../../infra/s02/market-i20-negative-scope.mjs)
 
 ## Incremento de capacidade
 

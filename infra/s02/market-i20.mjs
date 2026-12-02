@@ -1,10 +1,11 @@
 import { lstat, open, readFile, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { keccak256, parseSignature, parseTransaction, recoverTransactionAddress, serializeTransaction, toFunctionSelector, toHex, zeroHash } from "viem";
 import { equalHex, httpRpc, rpcNumber } from "./g1-register-groups.mjs";
 import { atHash, blockAt, buildMigration, buildPlan, call, canonical, chain, deploy, encodeStep, event, fee, feesFit, i10Reserve, margin,
   migrationCaps, need, newSeller, observe, observeRestoration, openingEstimates, requireSeedPosition, seedAtoms, sellerGroup, tip } from "./market-i20-plan.mjs";
 import { checkSuspension, readRecovery, verifyNegativeFence } from "./market-i20-recovery.mjs";
+import { checkNegativeState, decodeNegative, proveAcceptBeforeSuspension, separateNegativeJournal, validateNegativeDirectory, verifySealedPositive } from "./market-i20-negative-scope.mjs";
 
 const hashPattern = /^0x[0-9a-f]{64}$/i;
 const deny = toFunctionSelector("EligibilityChanged()");
@@ -313,8 +314,9 @@ export async function checkReceipt(rpc, step, hash, head) {
   const transactionIndex = rpcNumber(receipt.transactionIndex);
   need(transactionIndex === rpcNumber(tx.transactionIndex), "Índice do recibo diverge da transação.");
   const price = rpcNumber(receipt.effectiveGasPrice);
-  const withTip = rpcNumber(mined.baseFeePerGas) + tip;
-  need(price === (withTip < fee ? withTip : fee), "Taxa efetiva diverge do recibo.");
+  const withTip = rpcNumber(mined.baseFeePerGas) + number(step, "maxPriorityFeePerGas");
+  const maxFee = number(step, "maxFeePerGas");
+  need(price === (withTip < maxFee ? withTip : maxFee), "Taxa efetiva diverge do recibo.");
   const effects = await verifyEffects(rpc, step, receipt, mined);
   await canonical(rpc, mined);
   return { status: "CONFIRMED", hash, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash,
@@ -526,8 +528,12 @@ async function noFence(path, message) {
   }
 }
 
-export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery, originalBytes }) {
+export async function operate(rpc, simulate, { mode, directory, plan, digest, id, input, recovery, originalBytes, negative }) {
   const dir = await realpath(directory);
+  need(Boolean(negative) === (plan.round === "NEGATIVE_AFTER_SEALED_POSITIVE") &&
+    (!negative || negative.plan === plan && !originalBytes), "Contexto do prefixo selado divergente.");
+  if (negative) validateNegativeDirectory(dir);
+  else need(basename(dir).toLowerCase() !== separateNegativeJournal.toLowerCase(), "Diário reservado à rodada negativa.");
   need(["preview", "assemble", "submit", "check"].includes(mode) && (!recovery || id === "restore-treasury"), "Modo de operação inválido.");
   const index = plan.steps.findIndex(step => step.id === id);
   need(index >= 0, "Etapa fora do plano.");
@@ -545,6 +551,7 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   await chain(rpc);
   await canonical(rpc, plan.anchor);
   const head = await blockAt(rpc, "latest");
+  if (negative) await verifySealedPositive(rpc, negative, head, resolveStep, checkReceipt);
   const funding = original && await proveOriginalFunding(rpc, original, plan.seller, dir, head);
   if (original) {
     need(json(fundingBinding(funding)) === json(plan.renewal.funding) &&
@@ -553,6 +560,7 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
   let suspension;
   if (recovery) {
     suspension = await verifyRecoverySuspension(rpc, plan, digest, recovery, path, head);
+    orderedReceipt(suspension, plan.anchor.number);
     precedingBlock = suspension.blockNumber;
   }
   for (const previous of recovery ? [] : plan.steps.slice(0, index)) {
@@ -603,7 +611,11 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
     }
   }
   const disposition = recovery && await recoveryContext(rpc, plan, digest, recovery, path, report, suspension);
-  const preview = await previewStep(rpc, simulate, step, report, Boolean(original));
+  if (negative && !recovery) {
+    checkNegativeState(negative, report, prior, step);
+    if (id === "suspend-treasury") await proveAcceptBeforeSuspension(rpc, plan, prior, report.head, resolveStep);
+  }
+  const preview = await previewStep(rpc, simulate, step, report, Boolean(original || negative));
   if (recovery) Object.assign(preview, { disposition, rehearsalStatus: "NOT_ADJUDICATED" });
   if (mode === "preview") return preview;
   if (recovery) await fenceRecord(fencePath, recovery, dir);
@@ -634,7 +646,7 @@ export async function operate(rpc, simulate, { mode, directory, plan, digest, id
       await canonical(rpc, { number: suspension.blockNumber, hash: suspension.blockHash });
       await recoveryContext(rpc, plan, digest, recovery, path, current, suspension);
       await nonces(rpc, step, current.head);
-      need(feesFit(current, Boolean(original)) &&
+      need(feesFit(current, Boolean(original || negative)) &&
         current.players.admin.nativeWei >= fee * number(step, "gas"), "Taxa ou saldo mudou na restauração.");
     }
     need(equalHex(await rpc("eth_sendRawTransaction", [raw]), hash), "Hash devolvido diverge.");
@@ -665,7 +677,9 @@ if (import.meta.main) {
     const originalIndex = remaining.indexOf("--original");
     need(originalIndex < 0 || originalIndex === remaining.length - 2, "--original <plano> precisa ser o último argumento.");
     const originalFile = originalIndex < 0 ? undefined : remaining[originalIndex + 1];
-    const args = originalIndex < 0 ? remaining : remaining.slice(0, originalIndex);
+    const flags = originalIndex < 0 ? remaining : remaining.slice(0, originalIndex);
+    const negativeOnly = flags.at(-1) === "--negative";
+    const args = negativeOnly ? flags.slice(0, -1) : flags;
     const flagIndex = args.indexOf("--recover");
     const inputs = flagIndex < 0 ? args : args.slice(0, flagIndex);
     const recoveryArgs = flagIndex < 0 ? [] : args.slice(flagIndex + 1);
@@ -684,11 +698,14 @@ if (import.meta.main) {
     } else {
       need(directory && planFile && digest && id && inputs.length === (["assemble", "submit"].includes(mode) ? 1 : 0) &&
         (flagIndex < 0 || (id === "restore-treasury" && recoveryArgs.length === 2)),
-      "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover <autorização> <digest>] [--original <plano>]");
-      const plan = decodeReviewed(await readFile(planFile), digest);
+      "Uso: market-i20.mjs <preview|assemble|submit|check> <diretório> <plano> <digest> <etapa> [arquivo] [--recover <autorização> <digest>] [--negative | --original <plano>]");
+      const file = await readFile(planFile);
+      need(!negativeOnly || !originalFile, "O envelope negativo não reutiliza o diário de funding.");
+      const negative = negativeOnly ? decodeNegative(file, digest) : undefined;
+      const plan = negative?.plan ?? decodeReviewed(file, digest);
       const recovery = recoveryArgs.length ? readRecovery(await readFile(recoveryArgs[0]), recoveryArgs[1], digest) : undefined;
       const result = await operate(rpc, validatedSimulator(endpoint), { mode, directory, plan, digest, id, recovery, input: inputs[0],
-        originalBytes: originalFile && await readFile(originalFile) });
+        originalBytes: originalFile && await readFile(originalFile), negative });
       console.log(json(result));
       if (!["READY_FOR_REVIEW", "ASSEMBLED", "SUBMITTED", "CONFIRMED", "TREASURY_RESTORED"].includes(result.status)) process.exitCode = 2;
     }
