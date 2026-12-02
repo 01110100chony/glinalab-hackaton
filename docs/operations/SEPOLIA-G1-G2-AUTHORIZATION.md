@@ -14,6 +14,8 @@ Chain ID 11155111. A criação do Market já está confirmada. Cada fase abaixo 
 
 No bloco Sepolia 12.247.519, hash `0xcaeb0d5bcefe5bd9fa5cb70025b7c31723a6f0ff68f7ec69bc7898633f8f4b1d`, uma simulação validada por operação mediu 118.790 gas para a transferência permitida e 70.173 para a negativa. A política e o saldo de funding conferiram. Os tetos acima arredondam 25% de margem para cima. O teto anterior de 148.488 gas continua aplicável ao resultado reproduzido. O orçamento intermediário de 149.805 gas correspondia a outra estimativa de 119.844 gas. Se o preflight exceder o limite autorizado, revise o envelope. A negativa simulada tem `TransferRestricted(3, 2, 1795929600, 210000000)`. [Operador somente leitura](../../infra/s02/i10-negative.md) · [Matriz de aceite](../../infra/q10-matriz-i10-i20.md)
 
+No Final Sprint, o operador repetiu as duas simulações no bloco `12253976`, hash `0x8337ac312a12b6e24b606dce9391a485b935d3f22d1ccadfaec0a74c840d42d4`. Mediu os mesmos tetos e confirmou saldo nativo `804138204693296` wei. O nonce agora é 1 e o remetente também é o buyer do piloto I20. Reserve o estado atual para I20 ou use uma instância disjunta para I10. Qualquer ação real nessa carteira exige conferir nonce, saldos e envelopes dependentes de novo. Esta saída `REVIEW_ONLY` prova simulações.
+
 ## Custódia I20 e próximo lote
 
 A prova de mensagem v2 do seller `0xB26Bb1511526631C5f36591495B567274661034b` e do buyer `0x9C0b98B39c731717041f87EDdFC43bd1ebCE4864` foi confirmada por A1. Os endereços passivos do seed original permanecem no cenário G1. O Market existente permanece como alvo e o manifesto de evidência original fica preservado até o vínculo e seus efeitos serem confirmados. [Origem do seed](../evidence/s02-g1.md#plano-do-seed-na-sepolia)
