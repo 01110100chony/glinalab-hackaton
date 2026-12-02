@@ -173,7 +173,7 @@ function buildProposalEvidence(
 }
 
 export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
-  const [role, setRole] = useState<MarketRole>("seller");
+  const [selectedRole, setRole] = useState<MarketRole>("seller");
   const [admittedSession, setAdmittedSession] = useState<MarketAdmissionSession | null>(null);
   const [admissionState, setAdmissionState] = useState<AdmissionBannerState>({
     kind: "idle",
@@ -183,6 +183,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   });
 
   const [book, setBook] = useState<MarketBookSnapshot | null>(null);
+  const authorizedRole = book?.session?.role ?? admittedSession?.role;
+  const role = authorizedRole ?? selectedRole;
+  const rehearsal = book?.session?.rehearsal;
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
@@ -342,6 +345,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     meta: Omit<PendingReview, "action" | "preflight">,
   ) {
     if (lockRef.current || attempt?.status === "UNKNOWN") return;
+    if (rehearsal?.state === "closed") {
+      setFormError("Janela de ensaio encerrada. As evidências continuam disponíveis.");
+      return;
+    }
     lockRef.current = true;
     setBusy(true);
     setFormError(null);
@@ -594,12 +601,16 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       return;
     }
     const hours = Number.parseInt(newOfferHours, 10);
-    if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
+    if (rehearsal && !rehearsal.offerExpiresAt) {
+      setFormError("Este perfil não disponibiliza prazo autorizado para criar oferta.");
+      return;
+    }
+    if (!rehearsal && (!Number.isFinite(hours) || hours < 1 || hours > 720)) {
       setFormError("Informe um prazo entre 1 e 720 horas.");
       return;
     }
     const baseTs = BigInt(book.snapshot.blockTimestamp || "1796016000");
-    const expiresAt = (baseTs + BigInt(hours) * 3600n).toString();
+    const expiresAt = rehearsal?.offerExpiresAt ?? (baseTs + BigInt(hours) * 3600n).toString();
 
     void runPreflightForReview(
       {
@@ -622,6 +633,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
 
   function handleCreateProposal() {
     if (!book || !selectedOffer) return;
+    if (rehearsal && !rehearsal.proposalRequestedExpiresAt) {
+      setFormError("Este perfil não disponibiliza prazo autorizado para propor.");
+      return;
+    }
     const parsedRate = parseDecimalToAtoms(bidRateInput);
     if (!parsedRate.ok) {
       setFormError("Cotação inválida. Use até 6 casas decimais (ex.: 1,085000).");
@@ -633,7 +648,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         args: {
           offerId: selectedOffer.id,
           bidRateMicros: parsedRate.atoms,
-          requestedExpiresAt: selectedOffer.expiresAt,
+          requestedExpiresAt: rehearsal?.proposalRequestedExpiresAt ?? selectedOffer.expiresAt,
           expectedPolicy: book.policyRef,
         },
       },
@@ -678,19 +693,16 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         ? "Sepolia (11155111)"
         : "Rede não conectada";
 
-  const roleLockedByAdmission = admittedSession !== null;
-
   return (
     <section className={styles.section} aria-label="Mercado secundário" data-testid="market-section">
       <div className={styles.headerRow}>
         <div>
           <p className={styles.kicker}>Mercado secundário · EURf / USDf</p>
           <h1 className={styles.title}>Mercado.</h1>
-          {admittedSession ? (
+          {authorizedRole ? (
             <p className={styles.sessionMeta} data-testid="market-admission-active">
-              Sessão de demonstração ativa ({admittedSession.role === "seller" ? "Vendedor" : "Comprador"})
-              {" · expira em "}
-              {formatBrasiliaTimestamp(admittedSession.expiresAt)}
+              Sessão de demonstração ativa ({authorizedRole === "seller" ? "Vendedor" : "Comprador"})
+              {admittedSession ? " · expira em " + formatBrasiliaTimestamp(admittedSession.expiresAt) : null}
             </p>
           ) : null}
         </div>
@@ -702,7 +714,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 type="button"
                 className={`${styles.roleBtn} ${role === "seller" ? styles.roleBtnActive : ""}`}
                 aria-pressed={role === "seller"}
-                disabled={roleLockedByAdmission && admittedSession.role !== "seller"}
+                disabled={authorizedRole !== undefined && authorizedRole !== "seller"}
                 onClick={() => setRole("seller")}
                 data-testid="market-role-seller"
               >
@@ -712,7 +724,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 type="button"
                 className={`${styles.roleBtn} ${role === "buyer" ? styles.roleBtnActive : ""}`}
                 aria-pressed={role === "buyer"}
-                disabled={roleLockedByAdmission && admittedSession.role !== "buyer"}
+                disabled={authorizedRole !== undefined && authorizedRole !== "buyer"}
                 onClick={() => setRole("buyer")}
                 data-testid="market-role-buyer"
               >
@@ -1193,7 +1205,13 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                           }}
                         />
                       </div>
-                      <div className={styles.field}>
+                      {rehearsal ? (
+                        <p className={styles.field}>
+                          {rehearsal.offerExpiresAt
+                            ? "Prazo autorizado da oferta · " + formatBrasiliaTimestamp(rehearsal.offerExpiresAt)
+                            : "Prazo de oferta indisponível neste perfil."}
+                        </p>
+                      ) : <div className={styles.field}>
                         <label htmlFor="market-offer-hours">Validade (horas)</label>
                         <input
                           id="market-offer-hours"
@@ -1203,7 +1221,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                           value={newOfferHours}
                           onChange={(e) => setNewOfferHours(e.target.value)}
                         />
-                      </div>
+                      </div>}
                     </div>
                     <div className={styles.inlineActions}>
                       <button
@@ -1223,6 +1241,11 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                       Nova proposta integral{" "}
                       {selectedOffer ? `na oferta #${selectedOffer.id}` : "(selecione uma oferta)"}
                     </h3>
+                    {rehearsal?.proposalRequestedExpiresAt ? (
+                      <p className={styles.field}>
+                        Prazo autorizado da proposta · {formatBrasiliaTimestamp(rehearsal.proposalRequestedExpiresAt)}
+                      </p>
+                    ) : null}
                     <div className={styles.formRow}>
                       <div className={styles.field}>
                         <label htmlFor="market-bid-rate">Cotação proposta (USDf / EURf)</label>

@@ -227,6 +227,14 @@ test("parseOffersPage e mergeOffersPages consolidam páginas do mesmo snapshot e
   });
   assert.ok(stalePage);
   assert.equal(mergeOffersPages([page1, stalePage]), null);
+
+  const buyerSession = { role: "buyer", rehearsal: { state: "open", proposalRequestedExpiresAt: "1796019197" } };
+  const buyerPage = parseOffersPage({ ...shared, offers: [], proposals: [], history: [], nextCursor: null, session: buyerSession });
+  assert.ok(buyerPage);
+  assert.deepEqual(mergeOffersPages([buyerPage])?.session, buyerSession);
+  assert.equal(mergeOffersPages([page1, buyerPage]), null);
+  assert.equal(parseOffersPage({ ...shared, offers: [], proposals: [], history: [], nextCursor: null,
+    session: { ...buyerSession, role: "seller" } }), null);
   for (const repeatCursor of [false, true]) {
     let requests = 0;
     const book = await fetchFullMarketBook(async () => Response.json({

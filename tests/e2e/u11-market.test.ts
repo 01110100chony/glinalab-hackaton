@@ -33,6 +33,37 @@ function makeMarketSnapshot(settled = false) {
 }
 
 test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado)", () => {
+  test("retoma o papel do lease e consulta a proposta com o prazo autorizado", async ({ page }) => {
+    const book = makeMarketSnapshot(false);
+    const proposalDeadline = "1796019197";
+    await page.route("**/api/offers", (route) => route.fulfill({
+      json: {
+        ...book,
+        offers: [{ id: "2", state: "OPEN", data: { seller: SELLER, baseAmountAtoms: "30000000", expiresAt: "1796102400" } }],
+        proposals: [], history: [], nextCursor: null,
+        session: { role: "buyer", rehearsal: { state: "open", proposalRequestedExpiresAt: proposalDeadline } },
+      },
+    }));
+    await page.route("**/api/preflight", (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        action: "CREATE_PROPOSAL",
+        args: { offerId: "2", bidRateMicros: "1078000", requestedExpiresAt: proposalDeadline, expectedPolicy: book.policyRef },
+      });
+      return route.fulfill({ json: {
+        schemaVersion: "1", requestId: "buyer-pre", action: "CREATE_PROPOSAL", origin: "eth_call",
+        chainId: book.chainId, snapshot: book.snapshot, policyRef: book.policyRef,
+        administrativeResult: { allowed: true, code: null },
+      } });
+    });
+    await page.goto("/mercado");
+    await page.reload();
+    await expect(page.getByTestId("market-role-seller")).toBeDisabled();
+    await expect(page.getByTestId("market-admission-active")).toContainText("Comprador");
+    await page.getByLabel("Cotação proposta").fill("1,078000");
+    await page.getByTestId("market-create-proposal-btn").click();
+    await expect(page.getByTestId("confirm-transfer-dialog")).toBeVisible();
+  });
+
   test("exibe indisponibilidade honesta em 503 sem inventar ofertas ou cotações", async ({ page }) => {
     await page.route("**/api/offers*", (route) =>
       route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE", message: "Snapshot de mercado indisponível." } }),

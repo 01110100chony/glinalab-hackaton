@@ -69,6 +69,8 @@ O contrato de admissão foi validado localmente no corte A3 `974ce06`. Veja o es
 
 `GET /api/offers` usa o lease da instância e aceita somente um `cursor` opaco opcional ligado à mesma instância e ao snapshot canônico. Uma página devolve `{schemaVersion, origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor}`. `schemaVersion` vale `"1"` e `origin` vale `"eth_call"` para os dados de estado. O cursor ausente lê o snapshot corrente. `nextCursor` é nulo quando a página esgota o histórico. Em reorg ou perda do snapshot, devolva `SNAPSHOT_UNAVAILABLE`. A paginação deve preservar a ordem dos logs e os limites de consulta, inclusive quando houver mais de um evento por bloco.
 
+O runtime pode incluir `session: {role, rehearsal?}` no livro autenticado. Use `role` para recuperar a perspectiva do lease ativo após recarregar a página. Quando `rehearsal.state` for `open`, o vendedor recebe `offerExpiresAt` e o comprador recebe `proposalRequestedExpiresAt` se o passo estiver no perfil aprovado. Esses prazos têm unidade de segundos Unix em string e entram literalmente no payload. O estado `closed` omite os prazos. Conclua a leitura somente com cursor esgotado e a mesma sessão, cadeia e manifesto em todas as páginas.
+
 | Campo | Projeção |
 |---|---|
 | `policyRef` | Política ativa do `PolicyRegistry` vinculado, lida no mesmo bloco. |

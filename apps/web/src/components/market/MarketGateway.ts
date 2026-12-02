@@ -84,7 +84,13 @@ export interface MarketBookSnapshot {
   };
   history: MarketHistoryEvent[];
   pagesLoaded: number;
+  session?: MarketBookSession;
 }
+
+type MarketBookSession = {
+  role: MarketRole;
+  rehearsal?: { state: "open" | "closed"; offerExpiresAt?: UIntDec; proposalRequestedExpiresAt?: UIntDec };
+};
 
 export interface MarketPreflightResult {
   requestId: string;
@@ -397,6 +403,27 @@ export interface ParsedOffersPage {
   balances: { seller: MarketActorBalances; buyer: MarketActorBalances };
   history: MarketHistoryEvent[];
   nextCursor: string | null;
+  session?: MarketBookSession;
+}
+
+function parseBookSession(raw: unknown): MarketBookSession | null {
+  if (!isRecord(raw) || (raw.role !== "seller" && raw.role !== "buyer")) return null;
+  const { role, rehearsal } = raw;
+  if (rehearsal === undefined) return { role };
+  if (!isRecord(rehearsal) || (rehearsal.state !== "open" && rehearsal.state !== "closed")) return null;
+  const { state, offerExpiresAt, proposalRequestedExpiresAt } = rehearsal;
+  if (offerExpiresAt !== undefined &&
+      (role !== "seller" || state !== "open" || typeof offerExpiresAt !== "string" || !isCanonicalUintDec(offerExpiresAt))) return null;
+  if (proposalRequestedExpiresAt !== undefined &&
+      (role !== "buyer" || state !== "open" || typeof proposalRequestedExpiresAt !== "string" || !isCanonicalUintDec(proposalRequestedExpiresAt))) return null;
+  return {
+    role,
+    rehearsal: {
+      state,
+      ...(offerExpiresAt === undefined ? {} : { offerExpiresAt }),
+      ...(proposalRequestedExpiresAt === undefined ? {} : { proposalRequestedExpiresAt }),
+    },
+  };
 }
 
 export function parseOffersPage(raw: unknown): ParsedOffersPage | null {
@@ -435,12 +462,10 @@ export function parseOffersPage(raw: unknown): ParsedOffersPage | null {
     history.push(parsed);
   }
 
-  const nextCursor =
-    raw.nextCursor === null || raw.nextCursor === undefined
-      ? null
-      : typeof raw.nextCursor === "string" && raw.nextCursor.length > 0
-        ? raw.nextCursor
-        : null;
+  const nextCursor = raw.nextCursor ?? null;
+  if (nextCursor !== null && (typeof nextCursor !== "string" || !nextCursor.length)) return null;
+  const session = raw.session === undefined ? undefined : parseBookSession(raw.session);
+  if (session === null) return null;
 
   return {
     origin: "eth_call",
@@ -452,6 +477,7 @@ export function parseOffersPage(raw: unknown): ParsedOffersPage | null {
     balances: { seller, buyer },
     history,
     nextCursor,
+    session,
   };
 }
 
@@ -470,7 +496,10 @@ export function mergeOffersPages(pages: ReadonlyArray<ParsedOffersPage>): Market
   for (const page of pages) {
     if (
       page.snapshot.blockNumber !== first.snapshot.blockNumber ||
-      page.snapshot.blockHash.toLowerCase() !== first.snapshot.blockHash.toLowerCase()
+      page.snapshot.blockHash.toLowerCase() !== first.snapshot.blockHash.toLowerCase() ||
+      page.snapshot.manifestHash.toLowerCase() !== first.snapshot.manifestHash.toLowerCase() ||
+      page.chainId !== first.chainId ||
+      JSON.stringify(page.session) !== JSON.stringify(first.session)
     ) {
       return null;
     }
@@ -506,6 +535,7 @@ export function mergeOffersPages(pages: ReadonlyArray<ParsedOffersPage>): Market
     balances: last.balances,
     history,
     pagesLoaded: pages.length,
+    session: first.session,
   };
 }
 

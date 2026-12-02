@@ -95,6 +95,10 @@ As provas v2 ficam no workspace ignorado. A1 repete a prova se mudar o responsá
 
 ## Incremento de capacidade
 
+O corte de 02/12 dimensionou um mínimo de cinco instâncias G1 disjuntas com o `pool-planner`. Reserve uma pública, uma de QA, uma de ensaio e duas para a banca. A navegação pública continua disponível sem lease. O custo estimado das cinco instâncias G1 é **25.631.781.361.396.400 wei**. Um Market adicional na instância de ensaio acrescenta **9.891.324.753.004.352 wei**, para um teto de referência combinado de **35.523.106.114.400.752 wei**. As duas reservas da banca nessa configuração cobrem transferência. Para negociar em cada acesso reservado, acrescente um Market e um vendedor disjunto por reserva, com reestimativa. O piloto I20 existente mantém sua reserva e seus fundings.
+
+Os números são da fixture offline com taxa de preparo de 100.000.016 wei/gás e teto de uso de 1 gwei/gás. Antes de apresentar um digest executável, fixe endereços públicos, referências opacas dos signers, saldo e nonces administrativos, validades e parâmetros do mercado. Separe aprovação de preparo, ativação dos perfis e aceites transacionais. Mantenha os catálogos do ensaio e da banca reservados até a validação dos recibos. [Planejador e premissas](../../infra/s02/pool-planner.md)
+
 O piloto implantado tem uma instância compartilhada entre os cenários G1/G2. A disponibilidade pública confirmada é zero. Explore sem lease. Use o piloto para I20 controlado depois dos checkpoints G1 e de custódia. Reserve uma instância de transferência própria para cada perfil antes de liberar o público. Use o Anvil no desenvolvimento e QA enquanto o seed adicional é preparado. Mantenha as instâncias públicas e a janela da banca disjuntas no catálogo e no SQLite.
 
 | Novas instâncias | Distribuição | Operações manuais de preparo | Gas de preparo (inclui taxas de funding) | Teto referencial com créditos de uso |
