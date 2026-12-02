@@ -1,0 +1,192 @@
+"use client";
+
+import { useState } from "react";
+import { formatAtomsParts } from "../integration/atoms";
+import type { EvidenceViewModel } from "../transfer/EvidenceDrawer";
+import type { ActivityRowItem } from "../transfer/SessionActivityTable";
+import { ArrowUpRightIcon } from "../ui/Icons";
+import {
+  EVIDENCE_CATALOG,
+  RAILWAY_CANDIDATE_SHORT,
+  REPO_BASE_COMMIT,
+  type EvidenceCategory,
+} from "./evidenceCatalog";
+import styles from "./EvidenceCenter.module.css";
+
+interface EvidenceCenterProps {
+  sessionRows?: ReadonlyArray<ActivityRowItem>;
+  onSelectEvidence?: (evidence: EvidenceViewModel) => void;
+}
+
+const PROVENANCE_LEVELS = [
+  {
+    title: "Fixture local",
+    desc: "Exemplos sintéticos para desenvolvimento sem envio em rede.",
+  },
+  {
+    title: "Anvil local (31337)",
+    desc: "Execução determinística em cadeia efêmera com contas de teste.",
+  },
+  {
+    title: "Consulta Sepolia (eth_call)",
+    desc: "Leitura verificada em bloco canônico sem alterar saldos ou consumo de taxa.",
+  },
+  {
+    title: "Recibo confirmado (Sepolia)",
+    desc: "Transação minerada e validada por recibo on-chain com sucesso.",
+  },
+  {
+    title: "Recibo revertido (Sepolia)",
+    desc: "Operação enviada e recusada pelo contrato; distinta de negativa preventiva na UI.",
+  },
+] as const;
+
+export function EvidenceCenter({
+  sessionRows = [],
+  onSelectEvidence,
+}: EvidenceCenterProps) {
+  const [filter, setFilter] = useState<EvidenceCategory>("all");
+
+  const visibleItems =
+    filter === "all"
+      ? EVIDENCE_CATALOG
+      : EVIDENCE_CATALOG.filter((item) => item.category === filter);
+
+  return (
+    <section
+      className={styles.section}
+      aria-label="Evidence Center — Proveniência e comprovações"
+      data-testid="evidence-center-section"
+    >
+      <div className={styles.headerRow}>
+        <div>
+          <p className={styles.kicker}>Análise e evidências · Evidence Center</p>
+          <h1 className={styles.title}>Evidências.</h1>
+          <p className={styles.lead}>
+            Cada prova distingue claramente o que já está confirmado na Sepolia, o que foi validado
+            em cadeia local Anvil e o que permanece em simulação consultiva.
+          </p>
+        </div>
+
+        <div className={styles.candidateMeta}>
+          Demo Railway: {RAILWAY_CANDIDATE_SHORT} · Base: {REPO_BASE_COMMIT}
+        </div>
+      </div>
+
+      <div className={styles.legendGrid} aria-label="Níveis de proveniência dos dados">
+        {PROVENANCE_LEVELS.map((level) => (
+          <div key={level.title} className={styles.legendCard}>
+            <strong className={styles.legendTitle}>{level.title}</strong>
+            <span className={styles.legendDesc}>{level.desc}</span>
+          </div>
+        ))}
+      </div>
+
+      {sessionRows.length > 0 ? (
+        <div className={styles.sessionBox} data-testid="evidence-session-log">
+          <h2 className={styles.cardTitle}>
+            Registros desta sessão ({sessionRows.length})
+          </h2>
+          <ul className={styles.sessionList}>
+            {sessionRows.slice(0, 6).map((row) => (
+              <li key={row.id} className={styles.sessionItem}>
+                <span>
+                  <strong>
+                    {formatAtomsParts(row.amountAtoms).compact} {row.asset}
+                  </strong>{" "}
+                  → {row.counterparty} · {row.outcomeLabel}
+                </span>
+                <div className={styles.filterRow}>
+                  <span className="mono-tech">{row.sourceTag}</span>
+                  {onSelectEvidence ? (
+                    <button
+                      type="button"
+                      className={styles.filterBtn}
+                      onClick={() => onSelectEvidence(row.evidence)}
+                    >
+                      Inspecionar
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className={styles.filterRow} role="group" aria-label="Filtrar comprovantes">
+        {(
+          [
+            { id: "all", label: "Todas as origens" },
+            { id: "sepolia", label: "Sepolia confirmada" },
+            { id: "anvil", label: "Anvil local" },
+            { id: "simulation", label: "Runtime público" },
+            { id: "tests", label: "Suíte e invariantes" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={`${styles.filterBtn} ${filter === tab.id ? styles.filterBtnActive : ""}`}
+            aria-pressed={filter === tab.id}
+            onClick={() => setFilter(tab.id)}
+            data-testid={`evidence-filter-${tab.id}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.cardsGrid}>
+        {visibleItems.map((item) => {
+          const badgeClass =
+            item.category === "sepolia"
+              ? styles.badgeSepolia
+              : item.category === "anvil"
+                ? styles.badgeAnvil
+                : item.category === "simulation"
+                  ? styles.badgeSimulation
+                  : styles.badgeTests;
+
+          return (
+            <article key={item.id} className={styles.evidenceCard} data-testid={`evidence-card-${item.id}`}>
+              <div className={styles.cardHeader}>
+                <span className={badgeClass}>{item.provenanceLabel}</span>
+              </div>
+              <h2 className={styles.cardTitle}>{item.title}</h2>
+              <dl className={styles.qaList}>
+                <div className={styles.qaRow}>
+                  <dt>O que foi demonstrado</dt>
+                  <dd>{item.demonstrated}</dd>
+                </div>
+                <div className={styles.qaRow}>
+                  <dt>Onde foi executado</dt>
+                  <dd>{item.executedWhere}</dd>
+                </div>
+                <div className={styles.qaRow}>
+                  <dt>Qual é a prova</dt>
+                  <dd>{item.proofSummary}</dd>
+                </div>
+                <div className={styles.qaRow}>
+                  <dt>O que ainda é simulação</dt>
+                  <dd>{item.simulationBoundary}</dd>
+                </div>
+              </dl>
+              {item.href && item.linkLabel ? (
+                <a
+                  href={item.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={styles.proofLink}
+                >
+                  <span>{item.linkLabel}</span>
+                  <ArrowUpRightIcon size={14} />
+                </a>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

@@ -51,6 +51,12 @@ interface RuleVerdictProps {
     disabled?: boolean;
     testId?: string;
   } | null;
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    testId?: string;
+  } | null;
   secondaryLink?: {
     label: string;
     href: string;
@@ -75,6 +81,7 @@ export function RuleVerdict({
   asStatusRegion = false,
   correction,
   primaryAction,
+  secondaryAction,
   secondaryLink,
   concentration,
   rules,
@@ -171,7 +178,7 @@ export function RuleVerdict({
           </button>
         ) : null}
 
-        {primaryAction || secondaryLink ? (
+        {primaryAction || secondaryAction || secondaryLink ? (
           <div className={styles.actionGroup}>
             {primaryAction ? (
               <button
@@ -182,6 +189,17 @@ export function RuleVerdict({
                 data-testid={primaryAction.testId}
               >
                 {primaryAction.label}
+              </button>
+            ) : null}
+            {secondaryAction ? (
+              <button
+                type="button"
+                className={styles.secondaryAction}
+                onClick={secondaryAction.onClick}
+                disabled={secondaryAction.disabled}
+                data-testid={secondaryAction.testId}
+              >
+                {secondaryAction.label}
               </button>
             ) : null}
             {secondaryLink ? (
