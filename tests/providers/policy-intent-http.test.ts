@@ -32,7 +32,7 @@ function fixture(t: TestContext) {
   const comparisons: unknown[] = [];
   const host: Parameters<typeof createPolicyIntentRoute>[1] = {
     async policyIntentReference(token) {
-      return token === seller || token === buyer ? { ok: true, baseline, reference: active(), storage: () => path } :
+      return token === null || token === seller || token === buyer ? { ok: true, baseline, reference: active(), storage: () => path } :
         { ok: false, code: "NOT_AUTHORIZED" };
     },
     http: {
@@ -84,6 +84,34 @@ function fixture(t: TestContext) {
   });
   return { route, post, env, path, switches, calls, comparisons, holdUntil(promise: Promise<void>, signal: () => void) { hold = promise; started = signal; } };
 }
+
+test("public Copilot uses an isolated signed browser cookie and the existing paid budget", async (t) => {
+  const { route, env, calls } = fixture(t);
+  const handle = route({ ...env, LAPLACE_POLICY_INTENT_EVALUATOR_SHA256: "",
+    LAPLACE_POLICY_INTENT_PUBLIC: "1", LAPLACE_POLICY_INTENT_BROWSER_KEY: Buffer.alloc(32, 3).toString("base64url") } as typeof env);
+  const post = (body: unknown, cookie = "", site = "same-origin") => handle(new Request(origin + "/api/policy-intent", {
+    method: "POST", body: JSON.stringify(body), headers: { origin, "Content-Type": "application/json",
+      "X-Lapllace-Intent": "policy-advisory", "Sec-Fetch-Site": site, cookie },
+  }));
+  assert.equal((await post({ action: "analyze", text: clause }, "", "cross-site")).status, 403);
+  assert.equal(calls.length, 0);
+  const response = await post({ action: "analyze", text: clause });
+  assert.equal(response.status, 200);
+  const cookie = response.headers.getSetCookie()[0];
+  assert.match(cookie, /^__Host-lapllace_advisory=.*; Path=\/; Secure; HttpOnly; SameSite=Strict;/);
+  const browser = cookie.split(";")[0];
+  const { intent } = await response.json();
+  assert.ok(intent.candidate && intent.humanReviewRequired);
+  const history = { action: "history" };
+  assert.equal((await (await post(history, browser)).json()).studies.length, 1);
+  assert.deepEqual((await (await post(history, browser + "A")).json()).studies, []);
+  assert.deepEqual((await (await post(history)).json()).studies, []);
+  const review = { action: "review", analysisId: intent.analysisId, revision: 0, candidateConfig: candidate };
+  assert.equal((await post(review)).status, 404);
+  assert.equal((await post(review, browser)).status, 200);
+  assert.equal((await post({ action: "analyze", text: clause })).status, 429);
+  assert.equal(calls.length, 2);
+});
 
 test("authorized Luna and Decision produce a scoped review and P11 comparison with sanitized history", async (t) => {
   const { route, post, env, path, calls, comparisons, switches } = fixture(t);

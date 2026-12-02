@@ -245,28 +245,16 @@ function mapHttpError(status: number, body: unknown): PolicyIntentError {
 
 async function sendPolicyIntent(
   payload: Record<string, unknown>,
-  evaluatorToken: string,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: true; body: unknown } | PolicyIntentError> {
-  const trimmedToken = evaluatorToken.trim();
-  if (!trimmedToken) {
-    return {
-      ok: false,
-      status: 401,
-      kind: "unauthorized",
-      code: "NOT_AUTHORIZED",
-      message: "Informe a credencial do avaliador para usar o modo Inteligente (ou continue no modo Manual).",
-      retryable: false,
-    };
-  }
-
   try {
     const response = await fetcher("/api/policy-intent", {
       method: "POST",
       credentials: "same-origin",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${trimmedToken}`,
+        "X-Lapllace-Intent": "policy-advisory",
       },
       body: JSON.stringify(payload),
     });
@@ -289,10 +277,9 @@ async function sendPolicyIntent(
 
 export async function postPolicyIntentAnalyze(
   text: string,
-  evaluatorToken: string,
   fetcher: typeof fetch = fetch,
 ): Promise<PolicyIntentStudyOutcome> {
-  const res = await sendPolicyIntent({ action: "analyze", text }, evaluatorToken, fetcher);
+  const res = await sendPolicyIntent({ action: "analyze", text }, fetcher);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !isRecord(res.body.reference) || !isRecord(res.body.intent)) {
     return mapHttpError(502, null);
@@ -306,7 +293,6 @@ export async function postPolicyIntentAnalyze(
 
 export async function postPolicyIntentReview(
   candidateConfig: PolicyConfigJson,
-  evaluatorToken: string,
   existing?: { analysisId: string; revision: number },
   fetcher: typeof fetch = fetch,
 ): Promise<PolicyIntentStudyOutcome> {
@@ -319,7 +305,7 @@ export async function postPolicyIntentReview(
       }
     : { action: "review", candidateConfig };
 
-  const res = await sendPolicyIntent(payload, evaluatorToken, fetcher);
+  const res = await sendPolicyIntent(payload, fetcher);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !isRecord(res.body.reference) || !isRecord(res.body.intent)) {
     return mapHttpError(502, null);
@@ -335,12 +321,10 @@ export async function postPolicyIntentCompare(
   analysisId: string,
   revision: number,
   cases: ReadonlyArray<{ offerId: UIntDec; proposalId: UIntDec }>,
-  evaluatorToken: string,
   fetcher: typeof fetch = fetch,
 ): Promise<PolicyIntentCompareOutcome> {
   const res = await sendPolicyIntent(
     { action: "compare", analysisId, revision, cases },
-    evaluatorToken,
     fetcher,
   );
   if (!res.ok) return res;
@@ -378,10 +362,9 @@ export async function postPolicyIntentCompare(
 }
 
 export async function postPolicyIntentHistory(
-  evaluatorToken: string,
   fetcher: typeof fetch = fetch,
 ): Promise<PolicyIntentHistoryOutcome> {
-  const res = await sendPolicyIntent({ action: "history" }, evaluatorToken, fetcher);
+  const res = await sendPolicyIntent({ action: "history" }, fetcher);
   if (!res.ok) return res;
   if (!isRecord(res.body) || !Array.isArray(res.body.studies)) {
     return mapHttpError(502, null);

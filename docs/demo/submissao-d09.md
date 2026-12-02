@@ -29,10 +29,10 @@ Codex e Antigravity auxiliaram na implementação, nos testes e na documentaçã
 
 1. Em **Transferir**, experimente as consultas livre e bloqueada. Abra o detalhe técnico para conferir as quatro regras e a proveniência.
 2. Em **Mercado**, consulte as três parcelas e os cinco recibos históricos em Sepolia. Para ensaiar oferta e proposta, use contextos distintos para vendedor e comprador.
-3. Em **Políticas**, use **Manual** para editar as regras. Com a credencial de avaliador e uma sessão G2, use **Inteligente** para descrever a mudança, analisar a intenção e revisar a candidata em português.
+3. Em **Políticas**, use **Manual** para editar as regras ou **Inteligente** para descrever a mudança, analisar a intenção e revisar a candidata em português. O Copiloto usa a conta da equipe e funciona sem login ou reserva transacional.
 4. Confira o estado atual das funções hospedadas e as evidências locais de comparação, rollback e lastro antes de apresentar o pitch. [Evidências da prévia](../evidence/preview-07-12.md) · [Matriz D09](../evidence/d09-delivery-evidence.md)
 
-Para usar as vagas da banca, abra **Acesso reservado da banca** em **Transferir** ou **Mercado**, digite o código fornecido pela equipe e inicie a sessão. No mercado, cada navegador entra com um papel. Use o código de avaliador do Copiloto somente no campo do modo **Inteligente**.
+Para usar as vagas transacionais da banca, abra **Acesso reservado da banca** em **Transferir** ou **Mercado**, digite o código fornecido pela equipe e inicie a sessão. No mercado, cada navegador entra com um papel.
 
 ## Roteiro e storyboard
 

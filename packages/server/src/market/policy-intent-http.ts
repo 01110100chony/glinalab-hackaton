@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { versions } from "node:process";
 import type { ApiError, PolicyConfigJson } from "@lapllace/contracts-api";
 import { isPolicyConfig } from "@lapllace/contracts-api/validation";
@@ -16,6 +16,7 @@ type Host = Pick<ReturnType<typeof createMarketHost>, "policyIntentReference">;
 type Config = {
   origin: string;
   evaluatorSha256: string;
+  browserKey?: string;
   reference: Host["policyIntentReference"];
   compare: (request: Request) => Promise<Response>;
   live?: { grant: PolicyGrant; analyze: ReturnType<typeof createPolicyIntentAnalyzer> };
@@ -36,8 +37,27 @@ const record = (value: unknown): value is Record<string, unknown> => !!value && 
 const id = (value: unknown): value is string => typeof value === "string" && /^[1-9][0-9]{0,77}$/.test(value) && BigInt(value) < 1n << 256n;
 const revision = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-function json(body: unknown, status = 200) {
-  return Response.json(body, { status, headers });
+function json(body: unknown, status = 200, cookie?: string) {
+  return Response.json(body, { status, headers: cookie ? { ...headers, "Set-Cookie": cookie } : headers });
+}
+
+const advisoryCookie = "__Host-lapllace_advisory";
+const browserId = /^[A-Za-z0-9_-]{43}$/;
+const advisoryMaxAge = 86_400;
+
+function browserScope(request: Request, key: string, now: number) {
+  const sign = (payload: string) => createHmac("sha256", Buffer.from(key, "base64url")).update(payload).digest("base64url");
+  const values = (request.headers.get("cookie") ?? "").split(";").map((part) => part.trim())
+    .filter((part) => part.startsWith(advisoryCookie + "="));
+  const [id, ends, signature, extra] = (values.length === 1 ? values[0].slice(advisoryCookie.length + 1) : "").split(".");
+  const seconds = Math.floor(now / 1_000);
+  if (!extra && browserId.test(id) && /^\d{1,12}$/.test(ends) && Number(ends) > seconds &&
+      Number(ends) <= seconds + advisoryMaxAge && browserId.test(signature) &&
+      timingSafeEqual(Buffer.from(sign(id + "." + ends)), Buffer.from(signature))) return { id };
+
+  const next = randomBytes(32).toString("base64url");
+  const payload = next + "." + (seconds + advisoryMaxAge);
+  return { id: next, cookie: `${advisoryCookie}=${payload}.${sign(payload)}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${advisoryMaxAge}` };
 }
 
 function error(status: number, code: ApiError["code"], message: string, details: ApiError["details"] = {}) {
@@ -102,20 +122,26 @@ export function createPolicyIntentPost(config: Config) {
     return !!match && /^[0-9a-f]{64}$/.test(config.evaluatorSha256) &&
       timingSafeEqual(Buffer.from(sha(match[1]), "hex"), Buffer.from(config.evaluatorSha256, "hex"));
   };
-  const result = (reference: PolicyReference, intent: PolicyStudy) => json({ schemaVersion: "1", reference, intent });
+  const result = (reference: PolicyReference, intent: PolicyStudy, cookie?: string) => json({ schemaVersion: "1", reference, intent }, 200, cookie);
 
   return async (request: Request) => {
     if (!recoveryOriginMatches(request, config.origin)) return error(403, "NOT_AUTHORIZED", "Origem ou tipo de conteúdo inválido.");
     const token = marketCapability(request);
-    if (!authorized(request) || !token) return unauthorized();
+    const legacy = authorized(request) && Boolean(token);
+    const browser = !legacy && config.browserKey && request.headers.get("x-lapllace-intent") === "policy-advisory" ?
+      browserScope(request, config.browserKey, now()) : undefined;
+    if (!legacy && !browser) return unauthorized();
     const input = request.method === "POST" && !new URL(request.url).search ? await readInput(request) : null;
     if (!input) return error(400, "INVALID_INPUT", "Entrada de Policy Studio inválida.");
     if (input.action === "analyze" && !config.live) return unavailable();
+    if (input.action === "history" && browser?.cookie) return json({ schemaVersion: "1", studies: [] }, 200, browser.cookie);
     try {
-      const active = await config.reference(token);
+      const scoped = token ? await config.reference(token) : null;
+      const useMarket = scoped?.ok || legacy;
+      const active = useMarket && scoped ? scoped : await config.reference(null);
       if (!active.ok) return active.code === "NOT_AUTHORIZED" ? unauthorized() :
         error(503, active.code, "Referência vigente indisponível.");
-      const scope = sha(JSON.stringify([config.evaluatorSha256, token]));
+      const scope = browser ? sha(JSON.stringify([advisoryCookie, browser.id])) : sha(JSON.stringify([config.evaluatorSha256, token]));
       const store = openPolicyIntentStore(active.storage());
       try {
         if (input.action === "history") return json({ schemaVersion: "1", studies: store.history(scope) });
@@ -131,7 +157,7 @@ export function createPolicyIntentPost(config: Config) {
             const analysis = await config.live.analyze(input.text, active.baseline, signal);
             active.storage();
             store.insert(scope, active.reference, analysis);
-            return result(active.reference, analysis);
+            return result(active.reference, analysis, browser?.cookie);
           } finally {
             store.release(config.live.grant.ref, reserved.claim);
           }
@@ -139,7 +165,7 @@ export function createPolicyIntentPost(config: Config) {
         if (input.action === "review" && !input.analysisId) {
           const manual = reviewPolicyIntent(openPolicyIntent(active.baseline), input.candidateConfig);
           store.insert(scope, active.reference, manual);
-          return result(active.reference, manual);
+          return result(active.reference, manual, browser?.cookie);
         }
         if (input.action === "analyze" || !input.analysisId) return unavailable();
         const stored = store.read(scope, input.analysisId);
@@ -151,6 +177,7 @@ export function createPolicyIntentPost(config: Config) {
           return store.update(scope, reviewed) ? result(stored.reference, reviewed) : conflict();
         }
         if (stored.study.stage !== "reviewed") return conflict();
+        if (!useMarket) return error(503, "SNAPSHOT_UNAVAILABLE", "A comparação on-chain exige uma sessão de mercado vinculada à análise. Use a simulação local para explorar a candidata.");
         const payload = reviewedPolicyImpactInput(stored.study, "compare", input.cases);
         const response = await config.compare(new Request(new URL("policy-impact", request.url), {
           method: "POST", headers: { cookie: request.headers.get("cookie") ?? "", "Content-Type": "application/json",
@@ -177,8 +204,10 @@ export function createPolicyIntentRoute(env: Environment, host: Host & { http: {
   transport: (url: URL, init: RequestInit) => Promise<Response> = fetch) {
   const origin = env.LAPLACE_G2_PUBLIC_ORIGIN ?? "";
   const evaluatorSha256 = env.LAPLACE_POLICY_INTENT_EVALUATOR_SHA256 ?? "";
+  const browserKey = env.LAPLACE_POLICY_INTENT_BROWSER_KEY;
+  const publicAccess = env.LAPLACE_POLICY_INTENT_PUBLIC === "1" && browserKey && browserId.test(browserKey);
   const disabled = () => error(503, "SNAPSHOT_UNAVAILABLE", "Policy Studio desabilitado.");
-  if (!/^[0-9a-f]{64}$/.test(evaluatorSha256)) return disabled;
+  if (!/^[0-9a-f]{64}$/.test(evaluatorSha256) && !publicAccess) return disabled;
   try {
     if (!origin.startsWith("https://") || new URL(origin).origin !== origin) return disabled;
   } catch { return disabled; }
@@ -212,6 +241,6 @@ export function createPolicyIntentRoute(env: Environment, host: Host & { http: {
       }
     }
   }
-  return createPolicyIntentPost({ origin, evaluatorSha256, live,
+  return createPolicyIntentPost({ origin, evaluatorSha256, live, browserKey: publicAccess ? browserKey : undefined,
     reference: (token) => host.policyIntentReference(token), compare: (request) => host.http.policyImpact(request) });
 }

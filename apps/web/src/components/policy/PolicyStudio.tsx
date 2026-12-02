@@ -89,7 +89,6 @@ export function PolicyStudio({
 
   // Intelligent mode state (credential strictly in-memory, never persisted or placed in history)
   const [intentText, setIntentText] = useState<string>(INTENT_EXAMPLES[0]);
-  const [evaluatorToken, setEvaluatorToken] = useState<string>("");
   const [intentStageBusy, setIntentStageBusy] = useState<"analyze" | "review" | "compare" | "history" | null>(null);
   const [intentError, setIntentError] = useState<PolicyIntentError | null>(null);
   const [activeStudy, setActiveStudy] = useState<PolicyIntentStudy | null>(null);
@@ -165,7 +164,7 @@ export function PolicyStudio({
   async function handleAnalyzeIntent() {
     setIntentStageBusy("analyze");
     setIntentError(null);
-    const outcome = await postPolicyIntentAnalyze(intentText, evaluatorToken);
+    const outcome = await postPolicyIntentAnalyze(intentText);
     setIntentStageBusy(null);
     if (!outcome.ok) {
       setIntentError(outcome);
@@ -183,7 +182,7 @@ export function PolicyStudio({
     const existing = activeStudy
       ? { analysisId: activeStudy.analysisId, revision: activeStudy.revision }
       : undefined;
-    const outcome = await postPolicyIntentReview(candidate, evaluatorToken, existing);
+    const outcome = await postPolicyIntentReview(candidate, existing);
     setIntentStageBusy(null);
     if (!outcome.ok) {
       setIntentError(outcome);
@@ -204,7 +203,6 @@ export function PolicyStudio({
       activeStudy.analysisId,
       activeStudy.revision,
       defaultCases,
-      evaluatorToken,
     );
     setIntentStageBusy(null);
     if (!outcome.ok) {
@@ -218,7 +216,7 @@ export function PolicyStudio({
   async function handleLoadHistory() {
     setIntentStageBusy("history");
     setIntentError(null);
-    const outcome = await postPolicyIntentHistory(evaluatorToken);
+    const outcome = await postPolicyIntentHistory();
     setIntentStageBusy(null);
     if (!outcome.ok) {
       setIntentError(outcome);
@@ -340,39 +338,18 @@ export function PolicyStudio({
             ))}
           </div>
 
-          <div className={styles.intentFieldsGrid}>
-            <div className={styles.intentField}>
-              <label htmlFor="policy-intent-textarea" className={styles.controlLabel}>
-                Intenção sintética
-              </label>
-              <textarea
-                id="policy-intent-textarea"
-                rows={2}
-                value={intentText}
-                onChange={(e) => setIntentText(e.target.value)}
-                className={styles.intentTextarea}
-                data-testid="policy-intent-input"
-              />
-            </div>
-
-            <div className={styles.intentField}>
-              <label htmlFor="policy-intent-token" className={styles.controlLabel}>
-                Credencial do avaliador (apenas em memória)
-              </label>
-              <input
-                id="policy-intent-token"
-                type="password"
-                autoComplete="off"
-                placeholder="Token Bearer autorizado"
-                value={evaluatorToken}
-                onChange={(e) => setEvaluatorToken(e.target.value)}
-                className={styles.intentTokenInput}
-                data-testid="policy-intent-token"
-              />
-              <span className={styles.metricDesc}>
-                Nunca salva em armazenamento local nem exibida no histórico.
-              </span>
-            </div>
+          <div className={styles.intentField}>
+            <label htmlFor="policy-intent-textarea" className={styles.controlLabel}>
+              Intenção sintética
+            </label>
+            <textarea
+              id="policy-intent-textarea"
+              rows={2}
+              value={intentText}
+              onChange={(e) => setIntentText(e.target.value)}
+              className={styles.intentTextarea}
+              data-testid="policy-intent-input"
+            />
           </div>
 
           <div className={styles.intentActions}>

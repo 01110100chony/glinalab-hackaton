@@ -581,20 +581,13 @@
   font-weight: 600;
 }
 
-.intentFieldsGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
 .intentField {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.intentTextarea,
-.intentTokenInput {
+.intentTextarea {
   width: 100%;
   padding: 0.65rem 0.75rem;
   border-radius: var(--radius-md);
@@ -645,7 +638,4 @@
     align-items: flex-start;
   }
 
-  .intentFieldsGrid {
-    grid-template-columns: 1fr;
-  }
 }

@@ -272,7 +272,7 @@ function createSingleMarketHost(env: Environment, deps: Dependencies, pool?: {
   }
 
   return {
-    async policyIntentReference(token: string) {
+    async policyIntentReference(token: string | null) {
       const host = await configured();
       if (host.status !== "ready") return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
       const result = await host.runtime.readPolicyReference(token);

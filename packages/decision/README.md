@@ -66,7 +66,7 @@ Execute o exemplo só no processo do operador. Testes do adaptador usam token fi
 
 ### HTTP autenticado de Policy Studio v1
 
-`POST /api/policy-intent` exige origem G2, JSON, cookie `lapllace_market` e `Authorization: Bearer <capacidade-do-avaliador>`. A capacidade é aleatória, com 32 bytes codificados em base64url, provisionada fora do código do cliente. Configure somente o SHA-256 hexadecimal da string no servidor em `LAPLACE_POLICY_INTENT_EVALUATOR_SHA256`. Todo resultado usa `Cache-Control: no-store`.
+`POST /api/policy-intent` exige a origem HTTPS configurada, JSON e `X-Lapllace-Intent: policy-advisory` no modo público. Ative esse modo com `LAPLACE_POLICY_INTENT_PUBLIC=1` e uma chave exclusiva de 32 bytes em base64url em `LAPLACE_POLICY_INTENT_BROWSER_KEY`, no servidor. Um cookie assinado, `HttpOnly`, `Secure` e `SameSite=Strict`, isola o histórico consultivo por navegador por 24 horas. Análise e revisão públicas usam uma política de referência verificada do pool. O P11 com testemunhas de mercado exige uma sessão de mercado válida vinculada à análise. O handler mantém o modo anterior com cookie de mercado e Bearer autorizado para integrações existentes. Todo resultado usa `Cache-Control: no-store`.
 
 | Body | Resposta HTTP 200 |
 | --- | --- |

@@ -25,7 +25,6 @@ const CANDIDATE_10: PolicyConfigJson = {
   pairsMask: "1632",
 };
 
-const SECRET_TOKEN = "eval_secret_token_for_unit_test_1234567890123";
 
 test("ASSEMBLY_PRESETS define todas as 8 abas dentro do teto de 1800ms e 2-3 cursores desktop", () => {
   const expected = ["intro", "transfer", "market", "activity", "policies", "reserve", "economics", "evidence"] as const;
@@ -42,10 +41,12 @@ test("ASSEMBLY_PRESETS define todas as 8 abas dentro do teto de 1800ms e 2-3 cur
 });
 
 test("policyIntentClient executa analyze, review, compare e history sem vazar credencial", async () => {
-  const seenAuth: string[] = [];
+  const seen: string[] = [];
   const fetcher: typeof fetch = async (_url, init) => {
     const headers = init?.headers as Record<string, string>;
-    seenAuth.push(headers.Authorization);
+    assert.equal(headers.Authorization, undefined);
+    assert.equal(init?.credentials, "same-origin");
+    seen.push(headers["X-Lapllace-Intent"]);
     const body = JSON.parse(String(init?.body)) as { action: string };
     const reference = {
       origin: "eth_call",
@@ -104,18 +105,16 @@ test("policyIntentClient executa analyze, review, compare e history sem vazar cr
     return Response.json({ schemaVersion: "1", studies: [] });
   };
 
-  const analyzed = await postPolicyIntentAnalyze("Reduzir EURf para 10%", SECRET_TOKEN, fetcher);
+  const analyzed = await postPolicyIntentAnalyze("Reduzir EURf para 10%", fetcher);
   assert.equal(analyzed.ok, true);
   if (analyzed.ok) {
     assert.equal(analyzed.intent.stage, "analysis");
     assert.equal(samePolicyConfig(analyzed.intent.candidate!.config, CANDIDATE_10), true);
     assert.equal(samePolicyConfig(BASE_POLICY, CANDIDATE_10), false);
-    assert.equal(JSON.stringify(analyzed).includes(SECRET_TOKEN), false);
   }
 
   const reviewed = await postPolicyIntentReview(
     CANDIDATE_10,
-    SECRET_TOKEN,
     { analysisId: "11111111-1111-4111-8111-111111111111", revision: 0 },
     fetcher,
   );
@@ -126,15 +125,14 @@ test("policyIntentClient executa analyze, review, compare e history sem vazar cr
     "11111111-1111-4111-8111-111111111111",
     1,
     [{ offerId: "1", proposalId: "1" }],
-    SECRET_TOKEN,
     fetcher,
   );
   assert.equal(compared.ok, true);
   if (compared.ok) assert.deepEqual(compared.result.affectedOfferIds, ["2"]);
 
-  const history = await postPolicyIntentHistory(SECRET_TOKEN, fetcher);
+  const history = await postPolicyIntentHistory(fetcher);
   assert.equal(history.ok, true);
-  assert.equal(seenAuth.every((h) => h === `Bearer ${SECRET_TOKEN}`), true);
+  assert.deepEqual(seen, Array(4).fill("policy-advisory"));
 });
 
 test("policyIntentClient mapeia 401, 409, 429 (budget vs busy), 503 e traduz alertas", async () => {
@@ -150,14 +148,13 @@ test("policyIntentClient mapeia 401, 409, 429 (budget vs busy), 503 e traduz ale
   ];
 
   for (const item of cases) {
-    const out = await postPolicyIntentAnalyze("Teste", SECRET_TOKEN, async () =>
+    const out = await postPolicyIntentAnalyze("Teste", async () =>
       Response.json(item.body, { status: item.status }),
     );
     assert.equal(out.ok, false);
     if (!out.ok) {
       assert.equal(out.kind, item.kind);
       assert.equal(out.retryable, item.retryable);
-      assert.equal(out.message.includes(SECRET_TOKEN), false);
     }
   }
 

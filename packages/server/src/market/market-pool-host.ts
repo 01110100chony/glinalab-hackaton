@@ -38,7 +38,7 @@ type Child = {
     policyImpact(request: Request): Promise<Response>;
   };
   acquirePublic: Acquire;
-  policyIntentReference(token: string): Promise<PolicyReference>;
+  policyIntentReference(token: string | null): Promise<PolicyReference>;
   reconcileOnce(): Promise<Reconciliation>;
 };
 const digest = /^[a-f0-9]{64}$/;
@@ -245,9 +245,9 @@ export function createMarketPoolHost(
         routeRequest(request, "TRANSACTION_STATUS", (http) => http.getTransaction(request, hash), true),
       policyImpact: route("policyImpact", "POLICY_IMPACT"),
     },
-    async policyIntentReference(token: string) {
+    async policyIntentReference(token: string | null) {
       try {
-        const { instanceId } = index(token);
+        const instanceId = token === null ? setup?.admission.publicInstanceIds[0] : index(token).instanceId;
         const child = instanceId && setup?.children.get(instanceId);
         if (child) return child.policyIntentReference(token);
         return { ok: false as const, code: "NOT_AUTHORIZED" as const };

@@ -6,7 +6,6 @@ const HASH_C = `0x${"3c".repeat(32)}`;
 const ADDR_1 = `0x${"11".repeat(20)}`;
 const ADDR_2 = `0x${"22".repeat(20)}`;
 
-const EVAL_TOKEN = "eval_e2e_secret_token_0123456789abcdefghijk";
 
 test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação Visual e Policy Inteligente", () => {
   test("mantém cursores apenas na Apresentação e em Transferir, interrompe ao interagir e respeita reduced motion", async ({
@@ -93,8 +92,9 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     let phase: "ok" | "429-busy" | "503" = "ok";
 
     await page.route("**/api/policy-intent", async (route) => {
-      const auth = route.request().headers()["authorization"];
-      expect(auth).toBe(`Bearer ${EVAL_TOKEN}`);
+      const headers = route.request().headers();
+      expect(headers["authorization"]).toBeUndefined();
+      expect(headers["x-lapllace-intent"]).toBe("policy-advisory");
       const body = route.request().postDataJSON() as {
         action: string;
         candidateConfig?: { eur: { capBps: string } };
@@ -231,7 +231,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await page.getByTestId("policy-mode-intelligent").click();
     await expect(page.getByTestId("policy-intelligent-panel")).toBeVisible();
 
-    await page.getByTestId("policy-intent-token").fill(EVAL_TOKEN);
+    await expect(page.getByTestId("policy-intent-token")).toHaveCount(0);
     await page.getByTestId("policy-intent-analyze-btn").click();
     await expect(page.getByTestId("policy-intent-study-meta")).toContainText("gpt-6-luna");
     await expect(page.getByTestId("policy-intent-study-meta")).toContainText("Decision-1.1");
@@ -249,11 +249,9 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await page.getByTestId("policy-intent-compare-btn").click();
     await expect(page.getByTestId("policy-affected-count")).toHaveText("1");
 
-    // Histórico sanitizado nunca exibe a credencial Bearer
     await page.getByTestId("policy-intent-history-btn").click();
     const historyList = page.getByTestId("policy-intent-history-list");
     await expect(historyList).toBeVisible();
-    await expect(historyList).not.toContainText(EVAL_TOKEN);
 
     // 429 e 503 mostram feedback claro mantendo modo Manual operável
     phase = "429-busy";

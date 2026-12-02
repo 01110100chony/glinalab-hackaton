@@ -142,12 +142,13 @@ export function createLocalMarketRuntime({
       }
     },
 
-    async readPolicyReference(token: string) {
+    async readPolicyReference(token: string | null) {
       const store = openStore(true);
       try {
-        if (!store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (token !== null && !store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const active = await adapter.readPolicyReference();
-        if (!store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (token !== null && !store.authorize(token)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        assertStorage?.();
         return { ok: true as const, ...active };
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
