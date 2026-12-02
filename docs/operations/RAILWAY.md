@@ -79,6 +79,12 @@ O volume `glinalab-hackaton-volume` manteve a identidade observada no runtime, `
 
 Health, home, Mercado e um asset do tar responderam HTTP 200 após o reinício. O navegador abriu a home e o Mercado, que renderizou em 390 px sem overflow horizontal. As duas páginas responderam sem `Set-Cookie`, os signers G1/G2 permaneceram desativados e `/api/offers` retornou 503 com o runtime transacional fechado. [Demo pública](https://glinalab-hackaton-production.up.railway.app/) · [Q21](Q21.md)
 
+### Promoção observada de 1a94ade
+
+Em 02/12, o Railway publicou `1a94ade892b8e5fc6069818056dfc6988ff581de` no deploy `7689eb25-47da-47ff-8e27-a04931ad8a22`. O tar autorizado teve SHA-256 `19426e75f2077675691a2ac6c418af5d0fb0fd4e4687176a7e9c935599c666bb`. Os hashes de `server.js` e `BUILD_ID` conferiram, com o mesmo volume em `/data`. Health, home e Mercado retornaram 200. No navegador, a interface mostrou “Admissão indisponível” com os dois papéis desabilitados. [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46812705606) · [Deploy Railway](https://railway.com/project/49a82319-688d-487b-82ca-acfe0bd0ceb5/service/5a2f5880-d91f-42da-8410-3cd6d7c26b7b?id=7689eb25-47da-47ff-8e27-a04931ad8a22)
+
+O piloto I20 recebeu manifesto, catálogo e controle fechado, além do arquivo SQLite e do marcador inicial no volume já montado. O desbloqueio dos dois signers dedicados e a verificação do perfil antecedem a emissão privada dos dois papéis. [Procedimento I20](../../packages/server/examples/i20-positive-runtime.md)
+
 ### Promoção observada de 10816ab
 
 Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `production` como SUCCESS, com imagem `sha256:52627c288e1ddaf32f242abbaed1249dcb31b23601979a5ce48b4cb636e20f9a`. Os SHA-256 do `server.js` e do `BUILD_ID` em execução conferiram com o tar Q10. O processo executou Node 24.14.1 com UID/GID 65534. Health, página e um asset retornaram HTTP 200 no loopback do serviço. [Parecer Q10](../../infra/q10/release-review-10816ab.md)
