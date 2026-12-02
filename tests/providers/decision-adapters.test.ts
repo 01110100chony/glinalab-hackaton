@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isDecisionResult } from "@lapllace/contracts-api/validation";
 import type { DecisionRequest } from "@lapllace/contracts-api";
-import { createCaseSuggestionProvider, createDecisionProvider } from "../../packages/decision/providers.ts";
+import { createCaseSuggestionProvider, createDecisionProvider, createFoundryPolicyChangeProvider } from "../../packages/decision/providers.ts";
 
 const dev = readFileSync(new URL("../../LapLlace_Execucao_v2/execucao/evals/dev.jsonl", import.meta.url), "utf8")
   .trim().split(/\r?\n/).map((line) => JSON.parse(line) as { input: DecisionRequest["input"] });
@@ -15,6 +15,53 @@ const request = {
 } as const;
 const signal = new AbortController().signal;
 const key = "stub-key";
+const agentEndpoint = "https://fixture.services.ai.azure.com/api/projects/test/agents/test-agent/endpoint/protocols/openai/responses";
+
+test("Foundry uses the agent Responses endpoint and an Entra token for a structured draft", async () => {
+  const changes = { changes: [{ kind: "concentration", asset: "EURf", value: "10", unit: "percent",
+    from: null, to: null, allowed: null }] };
+  const generator = createFoundryPolicyChangeProvider({
+    model: "gpt-6-luna", agentEndpoint, access: { mode: "replay", token: "fixture-token", transport: async (url, init) => {
+      assert.equal(url.href, agentEndpoint + "?api-version=v1");
+      const headers = new Headers(init.headers);
+      assert.equal(headers.get("authorization"), "Bearer fixture-token");
+      assert.equal(headers.has("api-key"), false);
+      assert.equal(init.redirect, "error");
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.store, false);
+      assert.equal(body.tool_choice, "none");
+      assert.equal(body.max_output_tokens, 512);
+      assert.equal(body.text.format.strict, true);
+      assert.equal(body.model, undefined);
+      assert.deepEqual(JSON.parse(body.input[0].content), request.input);
+      return Response.json({
+        status: "completed", model: "gpt-6-luna", usage: { input_tokens: 32 },
+        output: [{ type: "reasoning", summary: [] }, { type: "message", role: "assistant",
+          content: [{ type: "output_text", text: JSON.stringify(changes) }] }],
+      });
+    } },
+  });
+  const result = await generator.extract(request, signal);
+  assert.equal(result.status, "needs_review");
+  assert.deepEqual(result.value, changes);
+  assert.equal(result.provenance.provider, "azure-foundry-agent-policy-draft");
+  assert.equal(result.provenance.returned_model, "gpt-6-luna");
+  assert.equal(result.provenance.observed_usage.input_tokens, 32);
+});
+
+test("Foundry rejects tool output and unapproved endpoint shapes and keeps the manual fallback", async () => {
+  const access = { mode: "replay" as const, token: "fixture-token", transport: async () =>
+    Response.json({ status: "completed", output: [{ type: "function_call" }] }) };
+  const agent = createFoundryPolicyChangeProvider({ model: "gpt-6-luna", agentEndpoint, access });
+  const result = await agent.extract(request, signal);
+  assert.equal(result.status, "invalid_response");
+  assert.equal(result.value, null);
+  const offline = createFoundryPolicyChangeProvider({ model: "gpt-6-luna", agentEndpoint });
+  assert.equal((await offline.extract(request, signal)).status, "disabled");
+  assert.throws(() => createFoundryPolicyChangeProvider({
+    model: "gpt-6-luna", agentEndpoint: agentEndpoint + "?api-version=v1&redirect=test", access,
+  }), /Invalid Foundry agent endpoint/);
+});
 
 test("adapters classify only dev input through the configured provider wire", async () => {
   for (const [provider, url, authorization] of [

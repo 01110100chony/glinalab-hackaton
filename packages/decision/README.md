@@ -42,11 +42,15 @@ Texto e respostas brutas permanecem no processo durante a análise. O contrato d
 
 #### Ligação do operador e handoff A4/P11
 
-O operador injeta o gerador e um assessor no núcleo v1. O perfil pretendido usa o agente publicado Foundry com modelo Luna para extração e Microsoft Decision 1.1 no System One para avaliação. O port de extração `generator.extract(request, signal)` devolve `{status, provenance, value}`, com `value: {changes: [...]}` quando há rascunho. A1 verifica o contrato do agente antes de ligar esse port. O operador controla o caso sintético, o acesso e o transporte. A4 recebe a projeção local e o payload P11 após confirmação humana.
+O operador injeta o gerador e um assessor no núcleo v1. O perfil pretendido usa o agente publicado Foundry com modelo Luna para extração e Microsoft Decision 1.1 no System One para avaliação. O port de extração `generator.extract(request, signal)` devolve `{status, provenance, value}`, com `value: {changes: [...]}` quando há rascunho. Use `createFoundryPolicyChangeProvider` com a URL Responses do agente e um token Entra para `https://ai.azure.com/.default`. O operador controla o caso sintético, o acesso e o transporte. A4 recebe a projeção local e o payload P11 após confirmação humana.
 
 ```ts
 const analyze = createPolicyIntentAnalyzer({
-  generator: createPolicyChangeProvider(localGeneratorConfig),
+  generator: createFoundryPolicyChangeProvider({
+    model: "gpt-6-luna",
+    agentEndpoint,
+    access: { mode: "live", token: entraToken, transport: fetch },
+  }),
   assessor: createDecisionProvider("azure-microsoft-decision", localAssessorConfig),
 });
 const analysis = await analyze(syntheticIntent, baseline, signal);
@@ -58,4 +62,4 @@ const review = reviewPolicyIntent(analysis, humanEditedConfig);
 const payload = reviewedPolicyImpactInput(review, "compare", selectedCases);
 ```
 
-O exemplo usa transportes simulados no Chat Completions e no System One. Na integração do operador, substitua `generator` pelo port do agente após a verificação de A1. Jev TypeSafe é uma alternativa de assessor quando a credencial estiver pronta. O adapter Azure OpenAI Decisions continua disponível para testes de comparação com mocks. `generation` e `assessment` preservam `source_mode` e `latency_ms` dos adapters. `null` indica que a etapa não produziu um envelope utilizável. A proveniência histórica segue no resultado após edição, vinculada pelo fingerprint original. Compare somente quando o revisor escolher as testemunhas e a revisão vigente.
+Execute o exemplo só no processo do operador. Testes do adaptador usam token fictício e transporte injetado. Respostas do agente pedem JSON estrito, desativam chamadas de ferramentas e armazenamento da resposta e limitam a geração a 512 tokens. O inventário do deployment e o smoke direto de Luna estão registrados no [plano AI10](AI10-call-plan.md). O endpoint do agente precisa de um token Entra ativo para aceite real. Jev TypeSafe é uma alternativa de assessor quando a credencial estiver pronta. O adapter Azure OpenAI Decisions continua disponível para testes de comparação com mocks. `generation` e `assessment` preservam `source_mode` e `latency_ms` dos adapters. `null` indica que a etapa não produziu um envelope utilizável. A proveniência histórica segue no resultado após edição, vinculada pelo fingerprint original. Compare somente quando o revisor escolher as testemunhas e a revisão vigente.

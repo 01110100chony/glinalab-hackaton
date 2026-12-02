@@ -73,8 +73,9 @@ const usageFields = ["input_tokens", "output_tokens", "prompt_tokens", "completi
 const unavailable = { status: "unavailable" } as const;
 
 type Name = "typesafe-jev" | "jev-ai-gateway" | "azure-microsoft-decision" | "azure-openai-luna" |
-  "azure-openai-case-suggestion" | "azure-openai-policy-draft";
-export type DecisionProviderName = Exclude<Name, "azure-openai-case-suggestion" | "azure-openai-policy-draft">;
+  "azure-openai-case-suggestion" | "azure-openai-policy-draft" | "azure-foundry-agent-policy-draft";
+export type DecisionProviderName = Exclude<Name,
+  "azure-openai-case-suggestion" | "azure-openai-policy-draft" | "azure-foundry-agent-policy-draft">;
 type Transport = (url: URL, init: RequestInit) => Promise<Response>;
 type ProviderConfig = Readonly<{
   model: string; resourceOrigin?: string;
@@ -85,6 +86,16 @@ function endpoint(provider: Name, resourceOrigin?: string) {
   if (provider === "typesafe-jev") return new URL("https://api.typesafe.ai/v1/systemone");
   if (provider === "jev-ai-gateway") return new URL("https://jev-ai.org/api/v1/systemone/");
   const origin = new URL(resourceOrigin ?? "");
+  if (provider === "azure-foundry-agent-policy-draft") {
+    if (origin.protocol !== "https:" || origin.username || origin.password || origin.port || origin.hash ||
+        !/^[a-z0-9-]+\.services\.ai\.azure\.com$/.test(origin.hostname) ||
+        !/^\/api\/projects\/[a-z0-9_.-]+\/agents\/[a-z0-9_.-]+\/endpoint\/protocols\/openai\/responses$/i.test(origin.pathname) ||
+        (origin.search !== "" && origin.search !== "?api-version=v1")) {
+      throw new Error("Invalid Foundry agent endpoint");
+    }
+    origin.search = "?api-version=v1";
+    return origin;
+  }
   const foundry = provider === "azure-microsoft-decision";
   const host = foundry ? /^(?:[a-z0-9-]+)\.services\.ai\.azure\.com$/ : /^(?:[a-z0-9-]+)\.openai\.azure\.com$/;
   if (origin.origin !== resourceOrigin || origin.protocol !== "https:" || origin.port || !host.test(origin.hostname)) {
@@ -105,7 +116,8 @@ function createTransport(provider: Name, config: ProviderConfig) {
   if (!access) return undefined;
   const url = validateProviderTarget(provider, config);
   if (!access.key || /[\r\n]/.test(access.key)) throw new Error("Invalid advisory configuration");
-  const auth = provider.startsWith("azure-") ? ["api-key", access.key] : ["authorization", "Bearer " + access.key];
+  const apiKeyAuth = provider.startsWith("azure-") && provider !== "azure-foundry-agent-policy-draft";
+  const auth = apiKeyAuth ? ["api-key", access.key] : ["authorization", "Bearer " + access.key];
   return async (input: unknown, signal: AbortSignal) => {
     const body = JSON.stringify(input);
     if (Buffer.byteLength(body) > 16_384) return { status: "invalid_response" } as const;
@@ -257,4 +269,51 @@ export function createPolicyDraftProvider(config: ProviderConfig) {
 export function createPolicyChangeProvider(config: ProviderConfig) {
   return { extract: createStructuredGenerator("azure-openai-policy-draft", config, intentInstructions, intentFormat,
     (value): value is Record<string, unknown> => object(value) !== null) };
+}
+
+type FoundryPolicyAgentConfig = {
+  model: string;
+  agentEndpoint: string;
+  access?: { mode: "live" | "replay"; token: string; transport: Transport };
+};
+
+/** Saved Foundry agent. The operator supplies a scoped Entra token and the already verified endpoint. */
+export function createFoundryPolicyChangeProvider({ model, agentEndpoint, access }: FoundryPolicyAgentConfig) {
+  const provider = "azure-foundry-agent-policy-draft";
+  const config = { model, resourceOrigin: agentEndpoint, access: access && { ...access, key: access.token } };
+  const send = createTransport(provider, config);
+  const prompt = {
+    instructions: intentInstructions,
+    text: { format: { type: "json_schema", ...intentFormat.json_schema } },
+    tool_choice: "none",
+    store: false,
+    max_output_tokens: 512,
+  };
+  return {
+    async extract(request: DecisionRequest, signal: AbortSignal) {
+      const then = Date.now();
+      const result = (status: DecisionResult["status"], data?: Record<string, unknown>, value: Record<string, unknown> | null = null) => ({
+        status, value, provenance: provenance(provider, config, request, prompt, Date.now() - then, data),
+      });
+      if (!isDecisionRequest(request)) return result("invalid_response");
+      if (!send) return result("disabled");
+      const response = await send({ ...prompt, input: [{ role: "user", content: JSON.stringify(request.input) }] }, signal);
+      if (response.status !== "received") return result(response.status);
+      const { data } = response;
+      const output = Array.isArray(data.output) ? data.output.map(object).filter((item) => item?.type !== "reasoning") : [];
+      const message = output.length === 1 ? output[0] : null;
+      const content = Array.isArray(message?.content) && message.content.length === 1 ? object(message.content[0]) : null;
+      if (content?.type === "refusal" && message?.type === "message" && message.role === "assistant") return result("refused", data);
+      if (data.status !== "completed" || message?.type !== "message" || message.role !== "assistant" ||
+          content?.type !== "output_text" || typeof content.text !== "string" || content.text.length > 2_400) {
+        return result("invalid_response", data);
+      }
+      try {
+        const value = object(JSON.parse(content.text));
+        return value ? result("needs_review", data, value) : result("invalid_response", data);
+      } catch {
+        return result("invalid_response", data);
+      }
+    },
+  };
 }
