@@ -39,6 +39,8 @@ export type MarketPosition = Readonly<{ blockNumber: bigint; logIndex: number }>
 export type MarketCursor = Readonly<{ blockNumber: bigint; blockHash: Hex; position: MarketPosition }>;
 const pageSize = 20;
 const scanBlocks = 32n;
+const windowsPerBatch = 4;
+const batchesPerPage = 4;
 
 const offerStates = ["OPEN", "SETTLED", "CANCELLED", "EXPIRED"] as const;
 const proposalStates = ["LIVE", "WITHDRAWN", "REJECTED", "SETTLED", "EXPIRED", "STALE_POLICY", "INVALIDATED_BY_OFFER_STATE"] as const;
@@ -276,30 +278,44 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
       const position = cursor?.position ?? { blockNumber: at?.from ?? binding.deploymentBlock, logIndex: 0 };
       const from = position.blockNumber;
       if (from < binding.deploymentBlock || from > point.height || position.logIndex < 0) throw unavailable();
-      const end = from + scanBlocks - 1n;
-      const to = end < point.height ? end : point.height;
-      const logs = await client.getLogs({ address: binding.market.address, events: marketEvents, fromBlock: from, toBlock: to, strict: true });
       const seenBlocks = new Map<bigint, Hex>();
-      const seenPositions = new Set<string>();
       const offers = new Set<string>();
       const proposals = new Map<string, string>();
       const history = [];
-      const inOrder = logs.map((log) => {
-        if (log.removed || log.blockNumber === null || !log.blockHash || !log.transactionHash ||
-            log.logIndex === null || log.logIndex < 0 || log.blockNumber < from || log.blockNumber > to || !hashPattern.test(log.blockHash) ||
-            !hashPattern.test(log.transactionHash) ||
-            !hexEqual(log.address, binding.market.address)) throw unavailable();
-        return { ...log, blockNumber: log.blockNumber, blockHash: log.blockHash, transactionHash: log.transactionHash, logIndex: log.logIndex };
-      }).filter((log) => log.blockNumber > from || log.logIndex >= position.logIndex)
-        .sort((a, b) => a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1);
-      for (const log of inOrder) {
-        const logPosition = `${log.blockNumber}:${log.logIndex}`;
-        if (seenPositions.has(logPosition)) throw unavailable();
-        seenPositions.add(logPosition);
+      async function readWindow(start: bigint, end: bigint) {
+        const logs = await client.getLogs({
+          address: binding.market.address, events: marketEvents, fromBlock: start, toBlock: end, strict: true,
+        });
+        const ordered = logs.map((log) => {
+          if (log.removed || log.blockNumber === null || !log.blockHash || !log.transactionHash ||
+              log.logIndex === null || log.logIndex < 0 || log.blockNumber < start || log.blockNumber > end ||
+              !hashPattern.test(log.blockHash) || !hashPattern.test(log.transactionHash) ||
+              !hexEqual(log.address, binding.market.address)) throw unavailable();
+          return { ...log, blockNumber: log.blockNumber, blockHash: log.blockHash, transactionHash: log.transactionHash, logIndex: log.logIndex };
+        }).filter((log) => log.blockNumber > from || log.logIndex >= position.logIndex)
+          .sort((a, b) => a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1);
+        if (ordered.some((log, index) => log.blockNumber === ordered[index - 1]?.blockNumber &&
+            log.logIndex === ordered[index - 1].logIndex)) throw unavailable();
+        return ordered.slice(0, pageSize + 1);
+      }
+
+      const inOrder: Awaited<ReturnType<typeof readWindow>> = [];
+      let scanFrom = from;
+      for (let batch = 0; batch < batchesPerPage && scanFrom <= point.height && inOrder.length <= pageSize; batch++) {
+        const windows = [];
+        for (let window = 0; window < windowsPerBatch && scanFrom <= point.height; window++) {
+          const end = scanFrom + scanBlocks - 1n;
+          const to = end < point.height ? end : point.height;
+          windows.push(readWindow(scanFrom, to));
+          scanFrom = to + 1n;
+        }
+        for (const logs of await Promise.all(windows)) {
+          inOrder.push(...logs.slice(0, pageSize + 1 - inOrder.length));
+        }
       }
       const firstExcluded = inOrder[pageSize];
       const next = firstExcluded ? { blockNumber: firstExcluded.blockNumber, logIndex: firstExcluded.logIndex } :
-        to < point.height ? { blockNumber: to + 1n, logIndex: 0 } : null;
+        scanFrom <= point.height ? { blockNumber: scanFrom, logIndex: 0 } : null;
       for (const log of inOrder.slice(0, pageSize)) {
         const { eventName, args } = decodeEventLog({ abi: marketEvents, topics: log.topics, data: log.data, strict: true });
         const fields = tuple(args);

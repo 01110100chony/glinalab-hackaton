@@ -108,7 +108,12 @@ export function createLocalMarketRuntime({
       const store = openStore(true);
       try {
         const actor = store.authorize(token);
-        return actor ? await adapter.preflight(input, actor, capacity?.maxAmountAtoms) : { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        if (!isDemoAction(input) || input.action === "TRANSFER") return { ok: false as const, code: "INVALID_INPUT" as const };
+        if (rehearsal && (!rehearsal.open() || !rehearsalStep(rehearsal, actor, input))) {
+          return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        }
+        return await adapter.preflight(input, actor, capacity?.maxAmountAtoms);
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
       } finally {
@@ -168,8 +173,23 @@ export function createLocalMarketRuntime({
     async read(token: string, cursor?: MarketCursor, at?: { from: bigint; to: bigint }) {
       const store = openStore(true);
       try {
-        return store.authorize(token) ? { ok: true as const, ...await adapter.readBook(cursor, at) } :
-          { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        const role = store.authorize(token);
+        if (!role) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        const book = await adapter.readBook(cursor, at);
+        if (store.authorize(token) !== role) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+        const open = rehearsal?.open();
+        const creation = open && rehearsal?.steps.find((step) => step.role === role &&
+          (step.action.action === "CREATE_OFFER" || step.action.action === "CREATE_PROPOSAL"))?.action;
+        const session = {
+          role,
+          ...(rehearsal && { rehearsal: {
+            state: open ? "open" as const : "closed" as const,
+            ...(creation && creation.action === "CREATE_OFFER" && { offerExpiresAt: creation.args.expiresAt }),
+            ...(creation && creation.action === "CREATE_PROPOSAL" &&
+              { proposalRequestedExpiresAt: creation.args.requestedExpiresAt }),
+          } }),
+        };
+        return { ok: true as const, ...book, session };
       } catch (error) {
         return { ok: false as const, code: unavailable(error) };
       } finally {

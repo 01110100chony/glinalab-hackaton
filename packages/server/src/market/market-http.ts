@@ -181,14 +181,14 @@ export function createMarketHttp(config?: Config) {
         if (cursor === null) return error(400, action, "INVALID_INPUT");
         const result = await runtime.read(token, cursor);
         if (!result.ok) return result.code === "NOT_AUTHORIZED" ? error(401, action, result.code) : error(503, action, result.code);
-        const { origin, chainId, snapshot, policyRef, offers, proposals, balances, history, next } = result;
+        const { origin, chainId, snapshot, policyRef, offers, proposals, balances, history, next, session } = result;
         let nextCursor = null;
         if (next) {
           const encoded = Buffer.from(JSON.stringify(["1", snapshot.blockNumber, snapshot.blockHash, String(next.blockNumber), next.logIndex]))
             .toString("base64url");
           nextCursor = encoded + "." + sign(encoded).toString("base64url");
         }
-        return json({ schemaVersion: "1", origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor });
+        return json({ schemaVersion: "1", origin, chainId, snapshot, policyRef, offers, proposals, balances, history, nextCursor, session });
       });
     },
 

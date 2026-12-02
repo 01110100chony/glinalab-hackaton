@@ -73,12 +73,14 @@ async function setup(t: TestContext) {
   let sendCount = 0;
   let available = false;
   let changedBlock: bigint | undefined;
+  let latestBlock = 44n;
   let packed = false;
   let chainId = "0x7a69";
   let denied: string | undefined;
   let wrongCalldata = false;
   let receiptStatus = "0x1";
   const calls: string[] = [];
+  const scanned: { from: bigint; to: bigint }[] = [];
   const event = (eventName: string, args: Record<string, unknown>, block: bigint, txHash = hash(60 + Number(block))) => {
     const descriptor = abi.find((item): item is AbiEvent => item.type === "event" && item.name === eventName);
     assert.ok(descriptor);
@@ -99,7 +101,7 @@ async function setup(t: TestContext) {
           return code;
         }
         case "eth_getBlockByNumber": {
-          const number = params?.[0] === "latest" ? 44n : BigInt(String(params?.[0]));
+          const number = params?.[0] === "latest" ? latestBlock : BigInt(String(params?.[0]));
           return {
             number: quantity(number), timestamp: "0x78",
             hash: number === changedBlock ? hash(Number(number + 100n)) : hash(Number(number)), parentHash: hash(Number(number - 1n)),
@@ -121,7 +123,12 @@ async function setup(t: TestContext) {
             }, 44n, predicted),
           ].slice(0, stage);
           const range = params?.[0] as { fromBlock: Hex; toBlock: Hex };
-          return logs.filter(({ blockNumber }) => BigInt(blockNumber) >= BigInt(range.fromBlock) && BigInt(blockNumber) <= BigInt(range.toBlock));
+          const from = BigInt(range.fromBlock);
+          const to = BigInt(range.toBlock);
+          scanned.push({ from, to });
+          const events = latestBlock > 44n && !packed ?
+            [event("OfferCreated", { offerId: 1n, seller }, latestBlock), ...logs] : logs;
+          return events.filter(({ blockNumber }) => BigInt(blockNumber) >= from && BigInt(blockNumber) <= to);
         }
         case "eth_getTransactionReceipt":
         case "eth_getTransactionByHash":
@@ -185,7 +192,8 @@ async function setup(t: TestContext) {
     },
   };
   return {
-    config, calls, predicted, sent: () => sendCount,
+    config, calls, scanned, predicted, sent: () => sendCount,
+    extend: (height: bigint) => { latestBlock = height; },
     stage: (value: number) => { stage = value; }, deny: (value?: string) => { denied = value; },
     include: () => { available = true; }, fork: (block = 43n) => { changedBlock = block; }, pack: () => { packed = true; },
     revert: () => { receiptStatus = "0x0"; },
@@ -334,6 +342,7 @@ test("HTTP pages a dense block, pins the policy snapshot, and rejects a cursor f
   assert.equal(first.headers.get("Cache-Control"), "no-store");
   const page = await first.json();
   assert.equal(page.schemaVersion, "1");
+  assert.deepEqual(page.session, { role: "seller" });
   assert.deepEqual(page.policyRef, expectedPolicy);
   assert.equal(page.snapshot.blockNumber, "44");
   assert.equal(page.history.length, 20);
@@ -351,4 +360,35 @@ test("HTTP pages a dense block, pins the policy snapshot, and rejects a cursor f
   const changed = await read("seller", query);
   assert.equal(changed.status, 503);
   assert.equal((await changed.json()).code, "SNAPSHOT_UNAVAILABLE");
+});
+
+test("HTTP scans a sparse 6025-block book in twelve pinned pages with bounded RPC windows", async (t) => {
+  const { config, scanned, stage, extend } = await setup(t);
+  const runtime = createLocalMarketRuntime(config);
+  const session = await runtime.issue();
+  assert.ok(session);
+  stage(1);
+  extend(6065n);
+  const http = createDemoHttp({ market: { runtime, cursorKey: new Uint8Array(32).fill(9) } });
+  const cookie = localMarketCookie(session.tokens.buyer, session.expiresAt).split(";")[0];
+  let cursor: string | null = null;
+  const observed: string[] = [];
+  for (let index = 0; index < 12; index++) {
+    const query: string = cursor ? "?cursor=" + encodeURIComponent(cursor) : "";
+    const response: Response = await http.getOffers(new Request("https://market.test/api/offers" + query, { headers: { cookie } }));
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.deepEqual(page.session, { role: "buyer" });
+    assert.equal(page.snapshot.blockNumber, "6065");
+    assert.equal(page.snapshot.blockHash, hash(6065));
+    observed.push(...page.history.map((event: { blockNumber: string }) => event.blockNumber));
+    cursor = page.nextCursor;
+    assert.equal(Boolean(cursor), index < 11);
+  }
+  assert.deepEqual(observed, ["42", "6065"]);
+  assert.equal(scanned.length, 189);
+  for (const [index, { from, to }] of scanned.entries()) {
+    assert.equal(from, index === 0 ? 41n : scanned[index - 1].to + 1n);
+    assert.ok(to >= from && to - from < 32n);
+  }
 });

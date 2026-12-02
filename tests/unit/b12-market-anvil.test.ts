@@ -307,6 +307,31 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
     let worker = setup();
     const session = await worker.issue();
     assert.ok(session);
+    const http = createDemoHttp({ market: { runtime: worker, cursorKey: new Uint8Array(32).fill(7) } });
+    const headers = (role: "seller" | "buyer") => ({
+      cookie: localMarketCookie(session.tokens[role], session.expiresAt).split(";")[0],
+      "Content-Type": "application/json",
+    });
+    const book = (role: "seller" | "buyer") =>
+      http.getOffers(new Request("https://market.test/api/offers", { headers: headers(role) }));
+    const preflight = (role: "seller" | "buyer", action: unknown) =>
+      http.preflight(new Request("https://market.test/api/preflight", {
+        method: "POST", headers: headers(role), body: JSON.stringify(action),
+      }));
+    assert.equal((await http.getOffers(new Request("https://market.test/api/offers"))).status, 401);
+    assert.deepEqual((await (await book("seller")).json()).session, {
+      role: "seller", rehearsal: { state: "open", offerExpiresAt: expires },
+    });
+    assert.deepEqual((await (await book("buyer")).json()).session, {
+      role: "buyer", rehearsal: { state: "open", proposalRequestedExpiresAt: proposalExpires },
+    });
+    const wrongExpiry = { ...offer, args: { ...offer.args, expiresAt: String(BigInt(expires) + 1n) } };
+    assert.equal((await preflight("seller", wrongExpiry)).status, 403);
+    assert.equal((await preflight("buyer", offer)).status, 403);
+    const approved = await preflight("seller", offer);
+    assert.equal(approved.status, 200);
+    assert.deepEqual((await approved.json()).administrativeResult, { allowed: true, code: null });
+    assert.equal(sends, 0);
     assert.equal(await setup().issue(), null);
     assert.equal((await worker.execute(session.tokens.buyer, "actor", offer, true))?.ok, false);
     assert.equal((await worker.execute(session.tokens.seller, "unexpected", { ...offer, args: { ...offer.args, baseAmountAtoms: "1" } }, true))?.ok, false);
@@ -344,6 +369,8 @@ test("I20 loopback: HTTP market executes three on-chain legs and a separately mi
       await rpc({ method: "evm_mine", params: [] });
       if (!index) {
         writeFileSync(controlPath, "paused\n");
+        assert.deepEqual((await (await book("buyer")).json()).session, { role: "buyer", rehearsal: { state: "closed" } });
+        assert.equal((await preflight("buyer", propose)).status, 403);
         assert.equal((await competing.execute(session.tokens.buyer, "paused", propose, true))?.ok, false);
       }
       assert.equal((await competing.reconcile()).kind, "recorded");
