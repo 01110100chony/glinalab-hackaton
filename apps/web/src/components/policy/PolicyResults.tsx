@@ -7,6 +7,7 @@ import { formatAtomsParts } from "../integration/atoms";
 import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, GitCompareArrowsIcon, SlidersIcon } from "../ui/Icons";
 import { describePolicyAlert, type PolicyIntentProvenance, type PolicyIntentStudyEntry } from "./policyIntentClient";
 import type { PolicyImpactResult } from "./policyImpactClient";
+import { AuditRecordDetails } from "./AuditRecordDetails";
 import { PolicyParameters, policyChanges } from "./PolicyParameters";
 import { usePolicyWorkspace } from "./PolicyWorkspace";
 import styles from "./PolicyStudio.module.css";
@@ -181,6 +182,9 @@ export function PolicyProposalCard({ location, onOpenPolicies, visible = true }:
         </details>
       </SectionAssemblyStage>
       {impact && <PolicyImpactPanel result={impact} />}
+      {workspace.audit.records
+        .filter(({ payload }) => payload.analysisId === intent.analysisId).slice(0, 4)
+        .map((record) => <AuditRecordDetails key={record.payload.recordId} record={record} />)}
     </article>
   );
 }

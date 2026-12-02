@@ -132,7 +132,7 @@ async function answerOperationalQuestion(question: string, language: ProjectChat
         if (current?.ok) {
           const { baseline, reference } = current;
           const percent = (bps: string) => (Number(bps) / 100).toLocaleString(language) + "%";
-          return { mode: "read", destination: "policies", sources: ["revisao-politica"],
+          return { mode: "read", destination: "policies", sources: ["revisao-politica"], reference,
             text: language === "en"
               ? `At block ${reference.snapshot.blockNumber}, the reference policy (version ${reference.policyRef.activationEpoch}, network ${reference.chainId}) caps each group at ${percent(baseline.eur.capBps)} of EURf supply and ${percent(baseline.usd.capBps)} of USDf supply. The configured holding periods are ${baseline.eur.lockDurationSeconds} seconds for EURf and ${baseline.usd.lockDurationSeconds} seconds for USDf.`
               : `Na leitura do bloco ${reference.snapshot.blockNumber}, a política de referência (versão ${reference.policyRef.activationEpoch}, rede ${reference.chainId}) limita cada grupo a ${percent(baseline.eur.capBps)} da oferta de EURf e ${percent(baseline.usd.capBps)} de USDf. A carência configurada é de ${baseline.eur.lockDurationSeconds} segundos para EURf e ${baseline.usd.lockDurationSeconds} segundos para USDf.` };
@@ -211,7 +211,8 @@ export function createProjectAssistantPost(config: Configuration) {
           const generated = await live.generate(input.question, input.history, sources, signal, (text) => emit({ type: "delta", text }), language);
           const answer = validateProjectAnswer(generated.text, sources);
           emit({ type: "complete", answer: answer
-            ? { ...answer, mode: "live", requestedModel: PROJECT_CHAT_MODEL, returnedModel: generated.model }
+            ? { ...answer, mode: "live", requestedModel: PROJECT_CHAT_MODEL, returnedModel: generated.model,
+                contextSources: sources.map(({ id }) => id) }
             : knowledgeAnswer(sources, language, "unavailable") });
         } catch {
           emit({ type: "complete", answer: knowledgeAnswer(sources, language, "unavailable") });

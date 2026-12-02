@@ -71,8 +71,13 @@
   },
   "limites": {
     "title": "Demo limitations",
-    "summary": "Live P11 comparison lacked a MarketLens for the pool. Each estimated deployment exceeded Sepolia’s per-transaction limit. The labeled local scenario demonstrates comparison. G1 receipt acceptance, Q21 feedback and holdout results were pending in this evidence. Check each module for current session availability.",
+    "summary": "Live P11 requires a MarketLens bound to the session's Market. Two Sepolia RPCs accepted an isolated creation simulation with the combined gas budget. The hosted pool lacks that binding and offers a labeled local scenario. The G1 receipt was not located in this evidence, and Q21 and holdout collection remain pending.",
     "keywords": ["limitations", "remaining", "only in tests", "local test", "available now", "p11", "marketlens", "lens", "q21", "holdout", "pending"]
+  },
+  "registro-xml": {
+    "title": "Audit records and XML import",
+    "summary": "The consultant records answers, proposals, reviews and comparisons as snapshots. XML v1 uses JCS and SHA-256 to verify content integrity. Authorship is unauthenticated. Import validation precedes any model call. A derived candidate uses the current reference and requires explicit review in the session.",
+    "keywords": ["xml", "audit", "digest", "record", "export", "import", "integrity", "review provenance"]
   },
   "arquitetura": {
     "title": "Architecture and reproduction",

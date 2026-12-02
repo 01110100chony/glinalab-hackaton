@@ -1,0 +1,132 @@
+.workbench {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.disclosure {
+  min-width: 0;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+.disclosure > summary,
+.raw > summary {
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.disclosure > summary span {
+  margin-inline-start: 0.4rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.content {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.content p {
+  margin: 0;
+}
+
+.content textarea,
+.content input[type="file"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.content textarea {
+  resize: vertical;
+  padding: 0.6rem;
+  color: var(--text-primary);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-btn);
+  font-family: ui-monospace, monospace;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.button,
+.primary {
+  font: inherit;
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  justify-self: start;
+}
+
+.primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-border);
+  color: var(--accent-on-primary, #071410);
+}
+
+.button:not(:disabled),
+.primary:not(:disabled) {
+  cursor: pointer;
+}
+
+.button:disabled,
+.primary:disabled {
+  opacity: 0.65;
+}
+
+.meta {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.meta dd {
+  margin: 0;
+}
+
+.meta code {
+  display: block;
+}
+
+.verified,
+.mapping {
+  display: grid;
+  gap: 0.4rem;
+  border-inline-start: 2px solid var(--accent-border);
+  padding-inline-start: 0.65rem;
+}
+
+.raw pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+}
+
+.response {
+  white-space: pre-wrap;
+}
+
+.problem {
+  color: var(--text-primary);
+  font-weight: 600;
+}

@@ -35,6 +35,20 @@ node infra/s02/lens-preflight.mjs preview $artifact $lastI20AdminNonce | Set-Con
 
 Use `SEPOLIA_RPC_URL` e opcionalmente `SEPOLIA_ARCHIVE_RPC_URL` com leitura autorizada. Um bloco hex pode ser passado após `$lastI20AdminNonce` para conferir outro RPC no mesmo snapshot, enquanto os nonces observáveis continuarem iguais aos do bloco. Se um build local divergir, use os bytes congelados enviados a A1. O harness `tests/unit/b12-market-anvil.test.ts` usa `LAPLACE_ANVIL_ARTIFACT_ROOT` apontando para `contracts/out`. Em loopback, o ativo permitiu a liquidação e o candidato com carência maior bloqueou a primeira perna e exigiu novo consentimento. [Contrato P11](../../docs/interfaces-v1.md#projeção-local-de-comparação-p11)
 
+## Criação isolada para o pool 0712
+
+Em 02/12/2026, PublicNode reth v2.11.0-b9abbcc e thirdweb 1.0 retornaram o mesmo resultado no bloco Sepolia **12.259.442** (`0xbb1072`, `0x701d0885bde83504d21520112b686b50129c3369baec538f9054747deec61534`). O teste usou o Market `0x55b3813d874bcdffea0b32ec4aeac085fe1a5b00`, runtime Keccak `0xdebdaa5f1e6ac0dbac547e97664b41645aea1dd31fb40174dc5ed819dd806220`, e `from` `0x007fe4921772b7ed32aa28e8edea84f798bb2ec2`. Monte `data` com o `bytecode.object` do artefato `contracts/out/MarketLens.sol/MarketLens.json` e anexe o Market em 32 bytes de ABI. O initcode tem **15.126 bytes**, Keccak `0x510072cd22ffa672c5a5b7ba4f000f617fee30feca9881a438e6edded5247a7b`. O runtime esperado tem 14.844 bytes.
+
+| Leitura no mesmo snapshot | Limite e resultado |
+| --- | --- |
+| `eth_estimateGas`, criação com `value=0`, max fee 100.000.000 e prioridade 10.000.000 wei/gas | 23.345.757 gas nos dois RPCs |
+| O mesmo `eth_estimateGas` com `gas=0x1000000` | `-32000`, `contract creation code storage out of gas` |
+| `eth_simulateV1` com `validation: true`, uma criação em um bloco simulado, sem overrides, `gas=0x1bd2b76` | Status simulado `0x1`, 23.160.774 gas e retorno de 14.844 bytes nos dois RPCs |
+
+Glamsterdam ativou na Sepolia em outubro de 2026. EIP-8037 distingue o teto de execução de 16.777.216 unidades do orçamento total de execução mais estado. O teste anterior fixou o **total** em 16.777.216 e reproduziu falta de gás de depósito do código. A criação isolada passa na simulação com 29.174.646 unidades e o limite de preço acima, que correspondem a **2.917.464.600.000.000 wei** de teto referencial para um Lens. A medida é de simulação em dois clientes RPC, sem recibo minerado e sem envelope executável. [Ativação de Glamsterdam](https://blog.ethereum.org/en/2026/09/17/glamsterdam-testnet-announcement) · [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037)
+
+O deploy mínimo útil é um Lens vinculado ao Market da mesma sessão. A reserva da banca permanece intacta. Para preparar aprovação executável, fixe o Market escolhido, snapshot novo, signer administrativo local, nonce, bytes, preço, validade e teto, e confira o runtime após o recibo. A aplicação continuará no modo local enquanto esse vínculo faltar. A autorização do provisionamento 0712 se encerrou no nonce 328.
+
 ## Verificação para A3 após eventual implantação
 
 Guarde o plano final recalculado no nonce real com status `REVIEW_ONLY` e o Keccak-256 de seus bytes UTF-8. A1 confere a autorização humana separada. Após um recibo, execute a checagem somente leitura:

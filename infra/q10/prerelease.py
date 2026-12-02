@@ -270,7 +270,7 @@ def prerelease(candidate, checkout, output):
         if not phase(active, ["npm", "ci", "--no-audit", "--no-fund"]):
             return report
         active = "build"
-        if not phase(active, ["npm", "run", "build"], extra_env={"LAPLACE_BUILD_STANDALONE": "1"}):
+        if not phase(active, ["npm", "run", "build"], extra_env={"LAPLACE_BUILD_STANDALONE": "1", "LAPLACE_BUILD_SHA": candidate}):
             return report
         active = "stage"
         staged = output / "runtime"

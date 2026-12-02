@@ -12,7 +12,7 @@ LapLlace
 
 ### 2. Resumo do projeto
 
-O LapLlace é um mercado permissionado para EURf e USDf fictícios na rede de teste Sepolia. Ele explica, antes do envio, como habilitação da carteira, carência, concentração e jurisdição afetam uma transferência. Vendedor e comprador negociam com preço aberto e conferem a liquidação atômica no explorador. Em Início e Políticas, o Copiloto propõe mudanças em linguagem natural, com fontes e revisão humana.
+O LapLlace é um mercado permissionado para EURf e USDf fictícios na rede de teste Sepolia. Ele explica, antes do envio, como habilitação da carteira, carência, concentração e jurisdição afetam uma transferência. Vendedor e comprador negociam com preço aberto e conferem a liquidação atômica no explorador. O Copiloto propõe mudanças em linguagem natural, registra fontes e parâmetros e permite verificar a revisão em XML.
 
 ### 3. Link público do vídeo pitch
 
@@ -40,7 +40,7 @@ A rodada G2 do lote 0712 foi realizada em dois contextos da interface pública e
 
 O frontend usa Next.js e React, com TypeScript. O backend usa SQLite para sessões, idempotência e reconciliação. Viem acessa os contratos Solidity na Sepolia. Encontram-se no repositório testes Foundry para regras, fuzz, invariantes, atomicidade e gás, testes Playwright de API, navegação e acessibilidade, e o gate Linux Q10 de empacotamento e licenças. O deploy bilíngue confirmou geração de resposta com fonte e análise de política em inglês, além da jornada em português documentada. A capacidade de operações fica sujeita às vagas e à janela da avaliação. Q21 e o holdout externo estão sem coleta registrada.
 
-Componentes de terceiros incluem Next.js, React, viem, OpenZeppelin Contracts e Ajv, declarados como MIT, além de TypeScript e Playwright, Apache-2.0. O inventário do lockfile e os avisos Q10 detalham distribuição, ferramentas de build e ativos utilizados.
+Cada resposta final do consultor, candidata, revisão e comparação tem um instantâneo verificável. A demo permite importar a solicitação de exemplo, revisar a candidata e abrir o XML exportado. O digest comprova integridade do conteúdo. O formato consultivo não autentica autoria nem publica políticas. Componentes de terceiros incluem Next.js, React, viem, OpenZeppelin Contracts e Ajv (MIT), TypeScript, Playwright e `canonicalize` (Apache-2.0) e `saxes` (ISC). O inventário do lockfile e os avisos Q10 detalham a distribuição.
 
 Cole as referências abaixo junto com os detalhes.
 
@@ -50,6 +50,7 @@ Matriz D09 — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs
 Recibos e gás — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/evidence/s02-gas.md
 Aceite G2 — https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd
 Licenças — https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/dependencies.md
+XML e verificador — https://github.com/01110100chony/glinalab-hackaton/tree/main/docs/operations/consultant-xml
 ```
 
 ### 7. Declaração de uso de inteligência artificial
@@ -61,7 +62,7 @@ Usamos Codex e Antigravity como apoio à implementação, aos testes e à docume
 1. **Início.** Na [demo](https://glinalab-hackaton-production.up.railway.app/), selecione **Explorar demonstração**. Envie “Quais são as quatro regras de transferência?” e abra a fonte. O botão **English / PT-BR** ao lado de Aparência muda a interface e as próximas respostas do assistente.
 2. **Transferir.** Compare uma consulta para o destinatário permitido com outra para a jurisdição bloqueada. Leia a regra e a ação sugerida. Isso prova o veredito do contrato em leitura. Consulte G1 separadamente para tentativas e recibos. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer) · [Estado do envio G1](../evidence/preview-07-12.md#g1--transferência)
 3. **Mercado.** Abra o visualizador histórico e confira as três pernas. Para uma nova negociação, abra dois contextos isolados, por exemplo Chrome e Firefox. Entre em vendedor e comprador quase ao mesmo tempo. No perfil 0712, a interface apresenta a oferta de 30 EURf, a cotação de 1,078000 USDf/EURf e os approvals exatos de 30 EURf e 32,34 USDf. O vendedor confirma o aceite após os approvals. [Mercado](https://glinalab-hackaton-production.up.railway.app/mercado) · [Recibos da rodada 0712](../evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
-4. **Políticas.** Em Início, envie “Reduza a concentração de EURf para 10%”. Revise a candidata na conversa e abra o mesmo estudo em Políticas. Use o cenário local se o impacto ao vivo estiver indisponível. [Políticas](https://glinalab-hackaton-production.up.railway.app/?view=policies)
+4. **Políticas e XML.** Em Início, envie “Reduza a concentração de EURf para 10%”. Ou selecione **Importar XML → Carregar exemplo → Interpretar e propor regra**. Revise a candidata e abra o mesmo estudo em Políticas. Use **Simulação local** para o cenário rotulado. Em **Ver registro auditável**, confira a revisão e exporte o XML. Reabra em **Importar XML** para verificar o digest. [Políticas](https://glinalab-hackaton-production.up.railway.app/?view=policies) · [Formato XML](../operations/consultant-xml/README.md)
 5. **Economia, Lastro e Evidências.** Compare a margem do vendedor com o resgate, abra a simulação de cobertura insuficiente e confira o recibo Sepolia da rodada. [Economia](https://glinalab-hackaton-production.up.railway.app/?view=economics) · [Lastro](https://glinalab-hackaton-production.up.railway.app/?view=reserve) · [Evidências](https://glinalab-hackaton-production.up.railway.app/?view=evidence)
 
 ### Acesso reservado da banca
@@ -77,15 +78,15 @@ Grave em português. Use a apresentação como abertura e recortes de tela para 
 | **0:00–0:20** | Landing, nome LapLlace e entrada em Início. | “Uma carteira pode ter saldo e ainda estar impedida de transferir. Se as regras ficam em planilhas e o erro aparece como código, quem negocia não sabe o que corrigir. O LapLlace põe as regras no ativo e mostra o motivo antes da confirmação.” |
 | **0:20–0:50** | **Transferir**. Consulte um destinatário aprovado e uma jurisdição bloqueada. Abra o detalhe da regra. | “O mesmo avaliador que protege as transferências verifica quatro regras: carteira habilitada, carência, concentração por grupo e jurisdição. Aqui a regra de destino bloqueia a operação. O painel informa por quê e qual alternativa verificar. Essa negativa preventiva é uma consulta de Sepolia, sem envio.” |
 | **0:50–1:29** | **Mercado** e prova E11. Mostre oferta/proposta e as duas autorizações. Abra o recibo 0712 do aceite. Destaque as três pernas. | “No mercado permissionado, um cliente oferece 30 EURf e outro propõe pagar 32,34 USDf. O vendedor recebe 31,6932. A tesouraria recebe 0,6468, de spread e penalidade. As três transferências aparecem no mesmo recibo da Sepolia. O aceite passa pelas regras de novo. Se uma perna falhar, a troca inteira reverte, como no teste Anvil.” |
-| **1:29–2:02** | **Início**. Abra uma fonte e envie a intenção de 10%. Destaque a candidata, a revisão e o botão **Abrir em Políticas**. | “O avaliador pode perguntar como uma regra funciona e conferir a fonte. Depois, pode pedir que o teto de concentração de EURf caia para 10%. O Copiloto traduz a intenção em parâmetros. A proposta mantém sua referência quando vai para Políticas. Uma pessoa revisa. Neste cenário local, a mudança afeta a elegibilidade e pode exigir novo consentimento.” |
-| **2:02–2:26** | **Economia**. Troque antes/depois da maturidade. **Lastro**. Selecione queda de cobertura e indique o piloto local. | “O laboratório compara o valor líquido da negociação com o resgate e mostra onde a penalidade deixa de pesar. O piloto de lastro tem outro contrato. Em Anvil, cobertura insuficiente bloqueia nova emissão e conserva a quantidade já emitida.” |
+| **1:29–2:10** | **Início**. Abra uma fonte. Carregue o exemplo XML de 10% e mostre a candidata. Confirme a revisão e abra **Ver registro auditável**. Mostre a exportação e a verificação. | “O avaliador consegue perguntar como a regra funciona e abrir a fonte. Aqui a solicitação reduz o teto de EURf a 10%. O Copiloto traduz o pedido em um parâmetro. A proposta tem fonte, parâmetros, revisão e registro verificável. O mesmo estudo segue para Políticas. Esta comparação é uma simulação local. Uma publicação exigiria autorização separada.” |
+| **2:10–2:26** | **Economia**. Troque antes/depois da maturidade. **Lastro**. Selecione queda de cobertura e indique o piloto local. | “A Economia compara venda e resgate. O piloto de lastro usa um ativo separado. Em Anvil, a cobertura insuficiente bloqueou nova emissão e preservou a quantidade emitida.” |
 | **2:26–2:55** | **Evidências**. Mostre o relatório E11, os links da demo e do código. Finalize com LapLlace e D09. | “A central de evidências separa recibos, leituras e simulações. O mercado já liquidou pela interface pública. A operação G1 ensaiada segue em reconciliação. O objetivo do LapLlace é permitir que quem negocia entenda a regra, confira a decisão e verifique o resultado. A demo e o código estão abertos à banca.” |
 
 ### Capturas e links para deixar prontos
 
 - Grave o comparativo permitido e bloqueado por consulta. Mantenha rede, ativo, valor e mensagem de regra legíveis. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer)
 - Use o aceite **0712** na cena dos recibos da rodada hospedada. O cartão de referência de Mercado também tem recibos de um piloto anterior. Use o link do E11 para a rodada correta. [Recibo 0712](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd)
-- Mostre **Candidata**, **Revisada** e **Simulação local** nos respectivos estados. Corte o trecho de espera sem trocar o rótulo de origem. [Guia técnico](../operations/GUIA-DE-CONTINUIDADE.md) · [Capturas de referência](README.md#evidência-visual-docsdemoscreenshots)
+- Mostre **Candidata**, **Revisada** e **Simulação local** nos respectivos estados. Use cerca de 12 segundos para **Ver registro auditável** e a reimportação do arquivo. Corte a espera e preserve os rótulos de origem. [Guia técnico](../operations/GUIA-DE-CONTINUIDADE.md) · [Capturas de referência](README.md#evidência-visual-docsdemoscreenshots)
 
 ## Checklist da equipe
 
@@ -94,4 +95,4 @@ Grave em português. Use a apresentação como abertura e recortes de tela para 
 - [ ] Colar os sete campos. Conferir a declaração de IA, as licenças e a linguagem dos materiais.
 - [ ] Abrir demo, código, vídeo ou slides e links das evidências em aba anônima. Conferir que consulta e navegação não exigem cadastro.
 - [ ] Se houver canal privado destinado à banca, encaminhar o código de demonstração reservado à organização.
-- [ ] Salvar e conferir o selo **Projeto enviado** antes de **04/12/2026 às 23h59 BRT**. Registrar o comprovante na conta da equipe.
+- [ ] Salvar e conferir o selo **Projeto enviado**. Meta interna de **04/12 às 18h BRT**. Prazo oficial em **04/12/2026 às 23h59 BRT**. Registrar o comprovante na conta da equipe.

@@ -5,9 +5,13 @@ import type { PolicyConfigJson, UIntDec } from "@lapllace/contracts-api";
 import { fetchFullMarketBook } from "../market/MarketGateway";
 import { postPolicyImpact, simulateLocalPolicyScenario, type PolicyImpactResult } from "./policyImpactClient";
 import {
-  postPolicyIntentAnalyze, postPolicyIntentCompare, postPolicyIntentHistory, postPolicyIntentReview, samePolicyConfig,
+  postPolicyXmlInterpret, postPolicyIntentAnalyze, postPolicyIntentCompare, postPolicyIntentHistory, postPolicyIntentReview, samePolicyConfig,
   type PolicyIntentReference, type PolicyIntentStudyEntry,
 } from "./policyIntentClient";
+
+import { useLocale } from "../i18n/LocaleProvider";
+import { useConsultantAudit } from "./useConsultantAudit";
+import { policyEvent, type AuditEvent } from "./consultantAudit";
 
 export const policyExamples = [
   "Reduzir o teto de concentração de EURf para 10%",
@@ -20,6 +24,8 @@ type Witness = { offerId: UIntDec; proposalId: UIntDec };
 type Issue = { message: string; operation: Operation; stale?: boolean };
 
 function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witness[]) {
+  const { locale } = useLocale();
+  const audit = useConsultantAudit();
   const [mode, setMode] = useState<"manual" | "intelligent">("intelligent");
   const [intent, setIntent] = useState("");
   const [studyText, setStudyText] = useState("");
@@ -73,6 +79,9 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
       return await action(signal);
     } catch {
       if (!signal.aborted) setError({ operation, message: "A consulta não foi concluída. Tente novamente." });
+      if (operation === "review" || operation === "compare") {
+        await auditStudy(operation === "review" ? "review" : "comparison", signal.aborted ? "cancelled" : "failed");
+      }
     } finally {
       request.current = null;
       setBusy(null);
@@ -83,18 +92,43 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
     if (busy === "analyze") request.current?.abort();
   }
 
-  function analyze(text: string, cancel?: AbortSignal) {
+  function analyze(text: string, cancel?: AbortSignal, origin: AuditEvent["origin"] = "editor") {
     return run("analyze", async (signal) => {
-      const outcome = await postPolicyIntentAnalyze(text, fetch, signal);
-      signal.throwIfAborted();
-      if (!outcome.ok) {
-        setError({ operation: "analyze", message: outcome.message });
+      const input = { language: locale, origin, eventType: "proposal" as const,
+        text };
+      try {
+        const outcome = origin === "xml"
+          ? await postPolicyXmlInterpret(text, signal)
+          : await postPolicyIntentAnalyze(text, fetch, signal);
+        signal.throwIfAborted();
+        if (!outcome.ok) {
+          setError({ operation: "analyze", message: outcome.message });
+          await audit.record(policyEvent({ ...input, status: outcome.kind === "invalid-input" ? "failed" : "unavailable", note: outcome.detailsReason ?? outcome.kind }));
+          return outcome;
+        }
+        const status = outcome.intent.candidate ? "completed" :
+          outcome.intent.alerts.some(({ code }) => code === "GENERATION_UNAVAILABLE") ? "unavailable" : "clarification";
+        selectStudy(outcome, origin === "xml" ? "" : text);
+        await audit.record(policyEvent({ ...input, entry: outcome, status, imported: outcome.imported }));
         return outcome;
+      } catch (cause) {
+        await audit.record(policyEvent({ ...input, status: signal.aborted ? "cancelled" : "failed" }));
+        throw cause;
       }
-      selectStudy(outcome, text);
-      return outcome;
     }, cancel);
   }
+
+  const recordedStudy = audit.records.find(({ payload }) =>
+    entry && payload.analysisId === entry.intent.analysisId && payload.eventType === "proposal");
+  const studyOrigin = recordedStudy?.payload.origin ?? "editor";
+  const imported = recordedStudy?.payload.import;
+  const auditStudy = (eventType: "review" | "comparison", status: AuditEvent["status"],
+    extras: Pick<Parameters<typeof policyEvent>[0], "impact" | "note" | "edited"> = {},
+    study = entry) => audit.record(policyEvent({
+      language: locale, eventType, status, origin: studyOrigin, entry: study,
+      ...extras, ...(imported && { imported }),
+      ...(!study && { manualConfig: { baseline, config: candidate } }),
+    }));
 
   function review() {
     if (stale) return;
@@ -105,9 +139,11 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
         const changed = outcome.kind === "policy-changed" || outcome.kind === "review-mismatch";
         setStale(changed);
         setError({ operation: "review", message: outcome.message, stale: changed });
+        await auditStudy("review", "failed", { note: outcome.kind });
         return;
       }
       selectStudy(outcome, studyText || intent);
+      await auditStudy("review", "completed", { edited }, outcome);
     });
   }
 
@@ -120,6 +156,7 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
         if (!outcome.ok || !outcome.book.session) {
           setError({ operation: "compare", message: !outcome.ok && outcome.status !== 401
             ? outcome.message : "A comparação on-chain precisa de um papel no Mercado neste navegador. Você também pode usar o cenário local." });
+          await auditStudy("comparison", "unavailable", { note: "market-session-unavailable" });
           return;
         }
         const book = outcome.book;
@@ -127,6 +164,7 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
             entry.reference.policyRef.activationEpoch !== book.policyRef.activationEpoch ||
             entry.reference.snapshot.manifestHash !== book.snapshot.manifestHash)) {
           setError({ operation: "compare", message: "O livro usa outra referência. Analise de novo com esta sessão de Mercado ou explore a candidata no cenário local." });
+          await auditStudy("comparison", "failed", { note: "market-reference-mismatch" });
           return;
         }
         const open = new Set(book.offers.filter(({ state }) => state === "OPEN").map(({ id }) => id));
@@ -135,16 +173,21 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
       }
       if (!cases.length) {
         setError({ operation: "compare", message: "O livro desta sessão não tem propostas abertas para comparar. Use o cenário local para conferir o exemplo." });
+        await auditStudy("comparison", "unavailable", { note: "no-open-cases" });
         return;
       }
       const outcome = entry
         ? await postPolicyIntentCompare(entry.intent.analysisId, entry.intent.revision, cases)
         : await postPolicyImpact(candidate, cases);
-      if (outcome.ok) setImpact(outcome.result);
+      if (outcome.ok) {
+        setImpact(outcome.result);
+        await auditStudy("comparison", "completed", { impact: outcome.result });
+      }
       else {
         const changed = "kind" in outcome && (outcome.kind === "policy-changed" || outcome.kind === "review-mismatch");
         setStale(changed);
         setError({ operation: "compare", message: outcome.message, stale: changed });
+        await auditStudy("comparison", "unavailable", { note: outcome.code });
       }
     });
   }
@@ -152,7 +195,9 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
   function simulate() {
     if (request.current || (entry && !reviewed)) return;
     setError(null);
-    setImpact(simulateLocalPolicyScenario(baseline, candidate));
+    const result = simulateLocalPolicyScenario(baseline, candidate);
+    setImpact(result);
+    void auditStudy("comparison", "completed", { impact: result });
   }
 
   function loadHistory() {
@@ -166,7 +211,7 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
   return {
     mode, setMode, intent, setIntent, studyText, entry, selectStudy, baseline, candidate, editCandidate, canonical, setCanonical,
     editing, setEditing, edited, reviewed, stale, error, busy, impact, history,
-    analyze, stopAnalysis, review, compare, simulate, loadHistory,
+    analyze, stopAnalysis, review, compare, simulate, loadHistory, audit,
   };
 }
 

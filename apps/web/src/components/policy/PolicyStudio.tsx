@@ -6,6 +6,7 @@ import type { UIntDec } from "@lapllace/contracts-api";
 import { resolveAssistantTurn } from "../assistant/assistantIntent";
 import { decodePairsMask, formatBpsPercent, formatDurationPtBr } from "../integration/atoms";
 import { ArrowUpRightIcon, HistoryIcon, RotateCcwIcon, SlidersIcon, SparklesIcon } from "../ui/Icons";
+import { AuditWorkbench } from "./AuditWorkbench";
 import { PolicyParameters, policyChanges } from "./PolicyParameters";
 import { PolicyChangeSummary, PolicyImpactPanel, PolicyProposalCard } from "./PolicyResults";
 import { policyExamples, usePolicyWorkspace } from "./PolicyWorkspace";
@@ -93,6 +94,8 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
           {(activeRef?.policyRef.configHash ?? configHash) && <div><dt>{t("Hash da política")}</dt><dd>{t(activeRef?.policyRef.configHash) ?? t(configHash)}</dd></div>}
         </dl>
       </details>
+
+      <AuditWorkbench />
 
       {mode === "intelligent" ? (
         <div className={styles.intelligentPanel} data-testid="policy-intelligent-panel">

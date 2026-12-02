@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LapLlacePolicyRequest xmlns="urn:lapllace:consultant:1" schemaVersion="2">
+  <Payload>
+    <schemaVersion>1</schemaVersion>
+    <language>en</language>
+    <objective>Set the EURf concentration limit to 10 percent.</objective>
+    <parameters list="true">
+      <item>
+        <field>eur.capBps</field>
+        <unit>bps</unit>
+        <value>1000</value>
+      </item>
+    </parameters>
+  </Payload>
+</LapLlacePolicyRequest>

@@ -260,8 +260,11 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
           String(ref.activationEpoch) !== point.policyRef.activationEpoch ||
           !hexEqual(configHash(BigInt(binding.chainId), binding.policyRegistry.address, baseline), ref.configHash)) throw unavailable();
       await point.canonical();
+      const contracts: { market?: Address; policyRegistry?: Address } = {
+        market: binding.market.address, policyRegistry: binding.policyRegistry.address,
+      };
       return { baseline, reference: { origin: "eth_call" as const, chainId: binding.chainId,
-        snapshot: point.ref, policyRef: point.policyRef } };
+        snapshot: point.ref, policyRef: point.policyRef, ...contracts } };
     },
     async policyImpact(lens: LensTarget, candidate: PolicyConfigJson, cases: readonly PolicyCase[]) {
       const point = await snapshot();

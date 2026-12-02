@@ -1,12 +1,15 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { versions } from "node:process";
 import type { ApiError, PolicyConfigJson } from "@lapllace/contracts-api";
+import { INTENT_MAX_BYTES, XML_MAX_BYTES, policyDeltas, type ImportContext } from "@lapllace/contracts-api/consultant-record";
+import { ConsultantXmlError, parseConsultantXml } from "@lapllace/contracts-api/consultant-xml";
 import { isPolicyConfig } from "@lapllace/contracts-api/validation";
 import { createDecisionProvider, createPolicyChangeProvider } from "../../../decision/providers.ts";
 import { createPolicyIntentAnalyzer, openPolicyIntent, reviewedPolicyImpactInput, reviewPolicyIntent } from "../../../decision/policy-review.ts";
 import { recoveryOriginMatches } from "../transfer/recovery-http.ts";
 import { marketCapability } from "./market-http.ts";
 import type { createMarketHost } from "./market-host.ts";
+import { preparePolicyXmlImport, verifyImportedChanges } from "./policy-xml-import.ts";
 import { openPolicyIntentStore } from "./policy-intent-store.ts";
 import type { PolicyGrant, PolicyReference, PolicyStudy } from "./policy-intent-store.ts";
 
@@ -24,13 +27,14 @@ type Config = {
 };
 type Witness = Parameters<typeof reviewedPolicyImpactInput>[2][number];
 type Input = { action: "analyze"; text: string } |
+  { action: "interpret"; xml: string } |
   { action: "history" } | { action: "reference" } |
   { action: "review"; candidateConfig: PolicyConfigJson; analysisId?: string; revision?: number } |
   { action: "compare"; analysisId: string; revision: number; cases: Witness[] };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const bodyLimit = 8_192;
-const textLimit = 2_000;
+
 const headers = { "Cache-Control": "no-store" };
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -66,7 +70,8 @@ function error(status: number, code: ApiError["code"], message: string, details:
 }
 
 async function readInput(request: Request): Promise<Input | null> {
-  if (!request.body || Number(request.headers.get("content-length")) > bodyLimit) return null;
+  const limit = request.headers.get("x-lapllace-xml") === "1" ? XML_MAX_BYTES * 6 + 256 : bodyLimit;
+  if (!request.body || Number(request.headers.get("content-length")) > limit) return null;
   const stream = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -75,7 +80,7 @@ async function readInput(request: Request): Promise<Input | null> {
       const { value, done } = await stream.read();
       if (done) break;
       size += value.byteLength;
-      if (size > bodyLimit) {
+      if (size > limit) {
         void stream.cancel().catch(() => undefined);
         return null;
       }
@@ -87,7 +92,10 @@ async function readInput(request: Request): Promise<Input | null> {
     if (body.action === "history" && count === 1) return { action: "history" };
     if (body.action === "reference" && count === 1) return { action: "reference" };
     if (body.action === "analyze" && count === 2 && typeof body.text === "string" &&
-        body.text.trim() && Buffer.byteLength(body.text) <= textLimit) return { action: "analyze", text: body.text };
+        body.text.trim() && Buffer.byteLength(body.text) <= INTENT_MAX_BYTES) return { action: "analyze", text: body.text };
+    if (body.action === "interpret" && count === 2 && limit > bodyLimit && typeof body.xml === "string") {
+      return { action: "interpret", xml: body.xml };
+    }
     const { analysisId, revision: expectedRevision } = body;
     const existing = typeof analysisId === "string" && uuid.test(analysisId) && revision(expectedRevision);
     if (body.action === "review" && isPolicyConfig(body.candidateConfig)) {
@@ -123,7 +131,10 @@ export function createPolicyIntentPost(config: Config) {
     return !!match && /^[0-9a-f]{64}$/.test(config.evaluatorSha256) &&
       timingSafeEqual(Buffer.from(sha(match[1]), "hex"), Buffer.from(config.evaluatorSha256, "hex"));
   };
-  const result = (reference: PolicyReference, intent: PolicyStudy, cookie?: string) => json({ schemaVersion: "1", reference, intent }, 200, cookie);
+  const result = (reference: PolicyReference, intent: PolicyStudy, cookie?: string, imported?: ImportContext) =>
+    json({ schemaVersion: "1", reference, intent, ...(imported && { imported }) }, 200, cookie);
+  const xmlError = (cause: unknown) => cause instanceof ConsultantXmlError
+    ? error(400, "INVALID_INPUT", "O XML não pode ser interpretado.", { reason: "XML_" + cause.code.toUpperCase() }) : unavailable();
 
   return async (request: Request) => {
     if (!recoveryOriginMatches(request, config.origin)) return error(403, "NOT_AUTHORIZED", "Origem ou tipo de conteúdo inválido.");
@@ -135,6 +146,12 @@ export function createPolicyIntentPost(config: Config) {
     const input = request.method === "POST" && !new URL(request.url).search ? await readInput(request) : null;
     if (!input) return error(400, "INVALID_INPUT", "Entrada de Policy Studio inválida.");
     if (input.action === "analyze" && !config.live) return unavailable();
+    let xml: Awaited<ReturnType<typeof parseConsultantXml>> | undefined;
+    if (input.action === "interpret") {
+      try { xml = await parseConsultantXml(input.xml); }
+      catch (cause) { return xmlError(cause); }
+      if (!config.live) return unavailable();
+    }
     if (input.action === "history" && browser?.cookie) return json({ schemaVersion: "1", studies: [] }, 200, browser.cookie);
     try {
       const scoped = token ? await config.reference(token) : null;
@@ -149,7 +166,14 @@ export function createPolicyIntentPost(config: Config) {
       const store = openPolicyIntentStore(active.storage());
       try {
         if (input.action === "history") return json({ schemaVersion: "1", studies: store.history(scope) });
-        if (input.action === "analyze" && config.live) {
+        if ((input.action === "analyze" || input.action === "interpret") && config.live) {
+          let source: Awaited<ReturnType<typeof preparePolicyXmlImport>> | undefined;
+          if (xml) {
+            try { source = await preparePolicyXmlImport(xml, active.reference); }
+            catch (cause) { return xmlError(cause); }
+          }
+          const text = input.action === "analyze" ? input.text : source?.text;
+          if (!text) return unavailable();
           const expiresIn = config.live.grant.until - now();
           if (expiresIn <= 0) return unavailable();
           const reserved = store.reserve(config.live.grant, now());
@@ -158,10 +182,22 @@ export function createPolicyIntentPost(config: Config) {
           if (reserved.kind !== "reserved") return unavailable();
           try {
             const signal = AbortSignal.any([request.signal, AbortSignal.timeout(Math.min(8_000, expiresIn))]);
-            const analysis = await config.live.analyze(input.text, active.baseline, signal);
+            const analysis = await config.live.analyze(text, active.baseline, signal);
+            request.signal.throwIfAborted();
+            const conflicts = source && analysis.candidate &&
+              !verifyImportedChanges(source.parameters, active.baseline, analysis.candidate.config);
+            const accepted = conflicts ? {
+              ...analysis, candidate: null, assessedFingerprint: null, generatedFingerprint: null,
+              alerts: [...analysis.alerts, { code: "XML_PARAMETER_MISMATCH" as const }],
+            } : analysis;
+            if (source && !source.parameters.length && accepted.candidate) {
+              source.imported.inputs = policyDeltas(active.baseline, accepted.candidate.config).map(({ field, unit, value }) => ({
+                path: "/Payload/objective", interpretation: "interpreted-objective", parameter: { field, unit, value },
+              }));
+            }
             active.storage();
-            store.insert(scope, active.reference, analysis);
-            return result(active.reference, analysis, browser?.cookie);
+            store.insert(scope, active.reference, accepted);
+            return result(active.reference, accepted, browser?.cookie, source?.imported);
           } finally {
             store.release(config.live.grant.ref, reserved.claim);
           }
@@ -171,7 +207,7 @@ export function createPolicyIntentPost(config: Config) {
           store.insert(scope, active.reference, manual);
           return result(active.reference, manual, browser?.cookie);
         }
-        if (input.action === "analyze" || !input.analysisId) return unavailable();
+        if (input.action === "analyze" || input.action === "interpret" || !input.analysisId) return unavailable();
         const stored = store.read(scope, input.analysisId);
         if (!stored) return error(404, "NOT_AUTHORIZED", "Análise indisponível nesta sessão.");
         if (stored.study.revision !== input.revision) return conflict();

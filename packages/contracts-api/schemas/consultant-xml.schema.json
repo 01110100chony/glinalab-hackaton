@@ -1,0 +1,849 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:lapllace:schema:consultant-xml:1",
+  "title": "LapLlace consultant XML v1 decoded payloads",
+  "$defs": {
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "unit",
+        "value"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "pattern": "^(?:(?:eur|usd)\\.(?:capBps|lockDurationSeconds)|jurisdiction\\.[ABC]\\.[ABC])$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "bps",
+            "seconds",
+            "boolean"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 24
+        }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "unit",
+        "value",
+        "before"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "pattern": "^(?:(?:eur|usd)\\.(?:capBps|lockDurationSeconds)|jurisdiction\\.[ABC]\\.[ABC])$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "bps",
+            "seconds",
+            "boolean"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "before": {
+          "type": "string",
+          "maxLength": 24
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "chainId",
+        "snapshot",
+        "policyRef"
+      ],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "enum": [
+            "eth_call"
+          ]
+        },
+        "chainId": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "blockNumber",
+            "blockHash",
+            "blockTimestamp",
+            "manifestHash"
+          ],
+          "properties": {
+            "blockNumber": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,77})$"
+            },
+            "blockHash": {
+              "type": "string",
+              "pattern": "^0x[0-9a-fA-F]{64}$"
+            },
+            "blockTimestamp": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,77})$"
+            },
+            "manifestHash": {
+              "type": "string",
+              "pattern": "^0x[0-9a-fA-F]{64}$"
+            }
+          }
+        },
+        "policyRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "configHash",
+            "activationEpoch"
+          ],
+          "properties": {
+            "configHash": {
+              "type": "string",
+              "pattern": "^0x[0-9a-fA-F]{64}$"
+            },
+            "activationEpoch": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,77})$"
+            }
+          }
+        },
+        "market": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{40}$"
+        },
+        "policyRegistry": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{40}$"
+        }
+      }
+    },
+    "imported": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "fileSha256",
+        "referenceStatus",
+        "inputs"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "request",
+            "record"
+          ]
+        },
+        "fileSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "semanticSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recordId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "referenceStatus": {
+          "type": "string",
+          "enum": [
+            "same",
+            "changed",
+            "unspecified"
+          ]
+        },
+        "declaredReference": {
+          "$ref": "#/$defs/reference"
+        },
+        "declaredReferences": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "locatorSha256",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "locatorSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unverified"
+                ]
+              }
+            }
+          },
+          "maxItems": 12
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "interpretation"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "interpretation": {
+                "type": "string",
+                "maxLength": 96
+              },
+              "parameter": {
+                "$ref": "#/$defs/parameter"
+              }
+            }
+          },
+          "maxItems": 17
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "provider",
+        "requested",
+        "returned",
+        "mode",
+        "status",
+        "template"
+      ],
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "generation",
+            "assessment"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "requested": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "returned": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "replay",
+            "fallback",
+            "unknown"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fingerprint": {
+          "type": "string",
+          "maxLength": 128
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "language",
+        "objective"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "pt-BR",
+            "en"
+          ]
+        },
+        "objective": {
+          "type": "string",
+          "maxLength": 800,
+          "minLength": 1
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          },
+          "maxItems": 13
+        },
+        "reference": {
+          "$ref": "#/$defs/reference"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "locator"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_.:-]{1,120}$"
+              },
+              "locator": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          },
+          "maxItems": 12
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "recordId",
+        "timestampUtc",
+        "language",
+        "app",
+        "eventType",
+        "status",
+        "mode",
+        "origin",
+        "actor",
+        "revision",
+        "sources",
+        "models",
+        "validations",
+        "notes",
+        "execution"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        },
+        "recordId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "timestampUtc": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "pt-BR",
+            "en"
+          ]
+        },
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "sha"
+          ],
+          "properties": {
+            "version": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "sha": {
+              "type": "string",
+              "pattern": "^(unknown|[0-9a-f]{40})$"
+            }
+          }
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "answer",
+            "proposal",
+            "review",
+            "comparison",
+            "execution"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "clarification",
+            "unavailable",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "replay",
+            "fallback",
+            "read",
+            "local",
+            "unknown"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "conversation",
+            "editor",
+            "xml"
+          ]
+        },
+        "actor": {
+          "type": "string",
+          "enum": [
+            "application",
+            "anonymous-session"
+          ]
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "analysisId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "parent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordId",
+            "digest"
+          ],
+          "properties": {
+            "recordId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "import": {
+          "$ref": "#/$defs/imported"
+        },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "response": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "candidate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "baseline",
+            "config",
+            "changes"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "baseline": {
+              "$ref": "urn:lapllace:schema:policy:1"
+            },
+            "config": {
+              "$ref": "urn:lapllace:schema:policy:1"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/delta"
+              },
+              "maxItems": 13
+            }
+          }
+        },
+        "reference": {
+          "$ref": "#/$defs/reference"
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "revision",
+            "candidateId",
+            "reason"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "required",
+                "explicit"
+              ]
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,77})$"
+            },
+            "candidateId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "edited",
+                "accepted",
+                "draft"
+              ]
+            }
+          }
+        },
+        "comparison": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "affectedOfferIds",
+            "reconsentOfferIds",
+            "cases"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "local-reference",
+                "eth_call"
+              ]
+            },
+            "affectedOfferIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,77})$"
+              },
+              "maxItems": 12
+            },
+            "reconsentOfferIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,77})$"
+              },
+              "maxItems": 12
+            },
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "offerId",
+                  "proposalId",
+                  "legs",
+                  "activeAllowed",
+                  "candidateAllowed",
+                  "candidateFailure",
+                  "failureMask",
+                  "reconsent"
+                ],
+                "properties": {
+                  "offerId": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,77})$"
+                  },
+                  "proposalId": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,77})$"
+                  },
+                  "legs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "asset",
+                        "from",
+                        "to",
+                        "atoms"
+                      ],
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "enum": [
+                            "EURf",
+                            "USDf",
+                            "0",
+                            "1"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "to": {
+                          "type": "string",
+                          "maxLength": 48
+                        },
+                        "atoms": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,77})$"
+                        }
+                      }
+                    },
+                    "maxItems": 3
+                  },
+                  "activeAllowed": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "candidateAllowed": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "candidateFailure": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "failureMask": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,77})$"
+                  },
+                  "reconsent": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  }
+                }
+              },
+              "maxItems": 12
+            },
+            "reference": {
+              "$ref": "#/$defs/reference"
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "path",
+              "url",
+              "sha",
+              "excerptSha256",
+              "cited"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 800,
+                "pattern": "^https://github\\.com/01110100chony/glinalab-hackaton/blob/"
+              },
+              "sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "excerptSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "cited": {
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              }
+            }
+          },
+          "maxItems": 4
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model"
+          },
+          "maxItems": 2
+        },
+        "validations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "check",
+              "outcome"
+            ],
+            "properties": {
+              "check": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not-run"
+                ]
+              }
+            }
+          },
+          "maxItems": 12
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 20
+        },
+        "execution": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "not-executed"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "txHash",
+                "blockNumber",
+                "blockHash"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "confirmed",
+                    "reverted"
+                  ]
+                },
+                "txHash": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{64}$"
+                },
+                "blockNumber": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,77})$"
+                },
+                "blockHash": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{64}$"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

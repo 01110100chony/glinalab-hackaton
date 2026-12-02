@@ -84,6 +84,10 @@ O perfil pago começa desativado. Habilite `LAPLACE_POLICY_INTENT_LIVE=1` soment
 
 Provisione `LAPLACE_POLICY_INTENT_LUNA_ORIGIN` e `LAPLACE_POLICY_INTENT_LUNA_KEY` para Chat Completions de `gpt-6-luna`, e `LAPLACE_POLICY_INTENT_DECISION_ORIGIN` e `LAPLACE_POLICY_INTENT_DECISION_KEY` para System One de `Decision-1.1`. A revisão manual e o P11 continuam disponíveis sem chaves de inferência quando os demais requisitos de autorização e referência forem satisfeitos.
 
+### XML auditável
+
+O Consultor exporta eventos v1 com payload JCS e SHA-256. O importador separa inspeção determinística de interpretação paga. Use `POST /api/policy-intent` com `action: "interpret"`, `xml` e `X-Lapllace-Xml: 1`, no mesmo perfil anônimo já habilitado para análise. O servidor valida o documento e obtém a política atual antes de reservar a chamada. A candidata segue o contrato de revisão existente. [Esquema, limites e verificador](../../docs/operations/consultant-xml/README.md)
+
 ### Perguntas sobre o projeto
 
 `POST /api/project-assistant` recebe `{question, history}` com o cabeçalho `X-Lapllace-Intent: project-assistant`, JSON e origem idêntica à do produto. Admitem-se até 800 caracteres na pergunta e quatro mensagens anteriores com papéis `user` ou `assistant`. A recuperação seleciona até quatro trechos. A resposta JSON pode trazer um resumo documental ou uma leitura direta da política de referência. No perfil Luna, a rota devolve NDJSON com os eventos `generating`, `delta` e `complete`. Se o Azure entregar JSON integral, chegam somente a espera e a resposta completa. Os IDs de fonte são conferidos contra os trechos recuperados. Solicitações de mudança continuam no contrato `/api/policy-intent`.

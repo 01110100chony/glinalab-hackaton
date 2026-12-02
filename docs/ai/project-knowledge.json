@@ -49,8 +49,8 @@
     "title": "Cobertura dos caminhos ERC-20",
     "kind": "teste local",
     "path": "docs/evidence/d09-delivery-evidence.md",
-    "section": "V02–V03 · Quatro regras e dois caminhos ERC-20",
-    "start": "| V02–V03",
+    "section": "V03 · Dois caminhos ERC-20",
+    "start": "| V03 ·",
     "keywords": ["contornar", "contrato diretamente", "transferfrom", "erc20", "erc-20", "allowance", "evitar", "aprovacao"],
     "summary": "O limite é imposto no contrato do ativo. Os dois caminhos ERC-20, transfer e transferFrom, aplicam o mesmo avaliador de transferência que a consulta. Allowance concede permissão para gastar, mas as verificações de elegibilidade continuam valendo. Os testes de TransferRoutes, Rules e GroupAccounting sustentam essa afirmação."
   },
@@ -162,7 +162,18 @@
     "section": "P11 no pool",
     "start": "O `MarketLens` incorpora",
     "keywords": ["limitacoes", "faltou", "o que esta disponivel", "agora", "teste", "p11", "lens", "503", "simulacao", "impacto real"],
-    "summary": "O comparativo P11 ao vivo ficou sem Lens no pool. Cada implantação estimada excedeu o limite por transação da Sepolia. O cenário local é uma demonstração. A transferência G1 ficou sem recibo na evidência de aceite, e Q21 e holdout ficaram sem coleta registrada. Consulte as telas para o estado atual de uma sessão."
+    "summary": "O comparativo P11 ao vivo depende de um MarketLens vinculado ao Market. A criação isolada passou em simulação Sepolia nos dois RPCs com orçamento combinado. O perfil publicado continua sem esse vínculo e oferece o cenário local rotulado. A transferência G1 segue sem recibo localizado na evidência e não foi repetida. Q21 e holdout estão sem coleta registrada."
+  },
+  {
+    "id": "registro-xml",
+    "topic": "politicas",
+    "title": "Registro auditável e importação XML",
+    "kind": "implementação",
+    "path": "docs/operations/consultant-xml/README.md",
+    "section": "Consultor · XML auditável v1",
+    "start": "O LapLlace registra cada resposta final",
+    "keywords": ["xml", "auditoria", "auditavel", "registro", "digest", "exportar", "importar", "integridade", "fonte e revisao"],
+    "summary": "O consultor guarda respostas, propostas, revisões e comparações como instantâneos. O XML v1 usa JCS e SHA-256 para verificar integridade do conteúdo. A autoria não é autenticada. A importação é validada antes de chamar IA. Uma candidata derivada usa a referência atual e exige revisão explícita na sessão."
   },
   {
     "id": "arquitetura",

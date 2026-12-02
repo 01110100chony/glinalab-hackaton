@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LapLlacePolicyRequest xmlns="urn:lapllace:consultant:1" schemaVersion="1">
+  <Payload>
+    <schemaVersion>1</schemaVersion>
+    <language>pt-BR</language>
+    <objective>Defina o teto de concentração de EURf em 10%.</objective>
+    <parameters list="true">
+      <item>
+        <field>eur.capBps</field>
+        <unit>bps</unit>
+        <value>1000</value>
+      </item>
+    </parameters>
+  </Payload>
+</LapLlacePolicyRequest>

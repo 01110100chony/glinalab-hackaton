@@ -12,7 +12,7 @@ export type PolicyIntentPorts = Readonly<{
   assessor: DecisionProvider;
 }>;
 type Alert = Readonly<{ code: "GENERATION_UNAVAILABLE" | "INVALID_PROPOSAL" | "MISSING_FIELD" | "MISSING_UNIT" |
-  "INVALID_UNIT_OR_VALUE" | "INVALID_DIRECTION" | "CONFLICTING_CHANGE" | "INCOMPATIBLE_OPERATION" |
+  "INVALID_UNIT_OR_VALUE" | "INVALID_DIRECTION" | "CONFLICTING_CHANGE" | "INCOMPATIBLE_OPERATION" | "XML_PARAMETER_MISMATCH" |
   "ASSESSMENT_UNAVAILABLE" | "SEMANTIC_FLAG" | "GENERATION_NOT_FOR_EDIT" | "ASSESSMENT_NOT_FOR_EDIT" | "NO_CHANGES"; operation?: number }>;
 type Manual = ReturnType<typeof openPolicyIntent>;
 type Intent = Omit<Manual, "stage">;

@@ -2,9 +2,9 @@
 
 ## Delivery First · 02/12/2026
 
-- **Railway `efdceb2` até 07/12, 23h59 BRT.** G2 concluiu oferta, proposta, dois approvals e liquidação pela interface anônima. G1 aprovou a consulta e deixou uma transferência `UNKNOWN`, em reconciliação. Quatro vagas intactas foram recuperadas antes do ensaio. Restam duas públicas, duas da banca e uma contingência local por modalidade. Bootstrap e Q10 passaram. [Aceite e capacidade](docs/evidence/preview-07-12.md#aceite-final-do-lote-0712) · [Recibos e gás](docs/evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
+- **Railway `effe0da` até 07/12, 23h59 BRT.** G2 concluiu oferta, proposta, dois approvals e liquidação pela interface anônima no corte `efdceb2`. Cinco recibos reconferidos em dois RPCs. G1 mantém `UNKNOWN`, sem tx ou recibo localizado e com a vaga preservada. Na leitura mais recente havia uma vaga pública G1, dois pares públicos G2, duas reservas da banca e uma contingência local por modalidade. [Aceite e capacidade](docs/evidence/preview-07-12.md#corte-bilíngue-em-0212) · [Recibos e gás](docs/evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
 
-- **Copiloto e P11.** A interface anônima gerou e revisou candidatas com Luna e Decision 1.1 sem reservar vaga. Cada implantação do MarketLens para o pool excedeu o limite de gás da Sepolia. A comparação tem um cenário local rotulado. [Copiloto](docs/evidence/preview-07-12.md#copiloto-sem-credencial-de-visitante) · [Preflight P11](docs/evidence/preview-07-12.md#p11-no-pool) · [Guia e submissão](docs/demo/submissao-d09.md)
+- **Copiloto e P11.** A interface anônima gerou e revisou candidatas com Luna e Decision 1.1 sem reservar vaga. O Lens ficou sem vínculo ao Market. A criação isolada passou em simulação nos dois RPCs com o orçamento combinado de estado e execução. A comparação local está disponível. A negativa G1, o piloto Sepolia de lastro e o binding P11 têm escopos operacionais próprios. [Copiloto](docs/evidence/preview-07-12.md#copiloto-sem-credencial-de-visitante) · [Preflight P11](docs/evidence/preview-07-12.md#p11-no-pool) · [Guia e submissão](docs/demo/submissao-d09.md)
 
 ### Checkpoints anteriores
 

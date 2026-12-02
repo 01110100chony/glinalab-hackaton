@@ -1,3 +1,5 @@
+import type { ImportContext } from "@lapllace/contracts-api/consultant-record";
+import { isImportContext } from "@lapllace/contracts-api/consultant-xml";
 import type { DecisionResult, PolicyConfigJson, PolicyRefJson, SnapshotRefJson, UIntDec } from "@lapllace/contracts-api";
 import { isValidHexHash } from "../integration/publicTransferClient.ts";
 import { parsePolicyImpactResponse, type PolicyImpactResult } from "./policyImpactClient.ts";
@@ -11,6 +13,7 @@ export type PolicyIntentAlertCode =
   | "INVALID_DIRECTION"
   | "CONFLICTING_CHANGE"
   | "INCOMPATIBLE_OPERATION"
+  | "XML_PARAMETER_MISMATCH"
   | "ASSESSMENT_UNAVAILABLE"
   | "SEMANTIC_FLAG"
   | "GENERATION_NOT_FOR_EDIT"
@@ -53,7 +56,9 @@ export interface PolicyIntentStudy {
 }
 
 export interface PolicyIntentReference {
-  origin: string;
+  origin: "eth_call";
+  market?: string;
+  policyRegistry?: string;
   chainId: UIntDec;
   snapshot: SnapshotRefJson;
   policyRef: PolicyRefJson;
@@ -82,10 +87,11 @@ export interface PolicyIntentError {
   code: string;
   message: string;
   retryable: boolean;
+  detailsReason?: string;
 }
 
 export type PolicyIntentStudyOutcome =
-  | { ok: true; reference: PolicyIntentReference; intent: PolicyIntentStudy }
+  | ({ ok: true } & PolicyIntentStudyEntry & { imported?: ImportContext })
   | PolicyIntentError;
 
 export type PolicyIntentHistoryOutcome =
@@ -105,6 +111,7 @@ export const POLICY_INTENT_ALERT_LABELS: Record<PolicyIntentAlertCode, string> =
   INVALID_DIRECTION: "Direção de jurisdição inválida (use 1/A, 2/B ou 3/C).",
   CONFLICTING_CHANGE: "A intenção contém alterações conflitantes para o mesmo parâmetro.",
   INCOMPATIBLE_OPERATION: "A intenção pediu uma operação incompatível com o escopo de política v1.",
+  XML_PARAMETER_MISMATCH: "A interpretação divergiu dos parâmetros declarados no XML.",
   ASSESSMENT_UNAVAILABLE: "A verificação semântica não respondeu; revise cada parâmetro manualmente.",
   SEMANTIC_FLAG: "A verificação semântica sinalizou divergência entre o texto e a candidata.",
   GENERATION_NOT_FOR_EDIT: "A candidata atual foi editada manualmente após a extração inicial.",
@@ -253,6 +260,7 @@ function mapHttpError(status: number, body: unknown): PolicyIntentError {
       status,
       kind: "invalid-input",
       code,
+      detailsReason: reason,
       message: serverMessage || "Entrada inválida para o Policy Studio.",
       retryable: false,
     };
@@ -283,6 +291,7 @@ async function sendPolicyIntent(
       headers: {
         "Content-Type": "application/json",
         "X-Lapllace-Intent": "policy-advisory",
+        ...(payload.action === "interpret" && { "X-Lapllace-Xml": "1" }),
       },
       body: JSON.stringify(payload),
     });
@@ -313,6 +322,14 @@ export async function postPolicyIntentAnalyze(
   if (!res.ok) return res;
   const entry = isRecord(res.body) && res.body.schemaVersion === "1" && readStudy(res.body);
   return entry ? { ok: true, ...entry } : mapHttpError(502, null);
+}
+
+export async function postPolicyXmlInterpret(xml: string, signal: AbortSignal): Promise<PolicyIntentStudyOutcome> {
+  const res = await sendPolicyIntent({ action: "interpret", xml }, fetch, signal);
+  if (!res.ok) return res;
+  const entry = readStudy(res.body);
+  if (!entry || !isRecord(res.body) || !isImportContext(res.body.imported)) return mapHttpError(502, null);
+  return { ok: true, ...entry, imported: res.body.imported };
 }
 
 export async function postPolicyIntentReview(

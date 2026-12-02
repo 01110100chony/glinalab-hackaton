@@ -8,6 +8,10 @@ import {
 import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
 import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
 import { PolicyProposalCard, PreviousProposal } from "../policy/PolicyResults";
+import { answerEvent } from "../policy/consultantAudit";
+import { AuditRecordDetails } from "../policy/AuditRecordDetails";
+import { AuditWorkbench } from "../policy/AuditWorkbench";
+import type { SealedRecord } from "@lapllace/contracts-api/consultant-record";
 import type { PolicyIntentStudyEntry } from "../policy/policyIntentClient";
 import { usePolicyWorkspace } from "../policy/PolicyWorkspace";
 import type { WorkspaceSection } from "../shell/AppShell";
@@ -28,7 +32,7 @@ type Reply =
   | { kind: "answer"; answer: ProjectAnswer }
   | { kind: "note"; text: string; error?: boolean; manual?: boolean }
   | { kind: "study"; study: PolicyIntentStudyEntry };
-type Exchange = { id: number; question: string; language: ProjectChatLanguage; reply?: Reply };
+type Exchange = { id: number; question: string; language: ProjectChatLanguage; reply?: Reply; audit?: SealedRecord | null };
 type Progress = "search" | "generating" | "policy";
 
 const replyNotes = {
@@ -94,20 +98,22 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
       activeStudy && exchange.reply?.kind === "study" && exchange.reply.study.intent.analysisId === activeStudy.intent.analysisId
         ? { ...exchange, reply: { kind: "study" as const, study: activeStudy } } : exchange), { id, question, language: locale }]);
     field.current?.focus({ preventScroll: true });
-    const finish = (reply: Reply) => {
-      setExchanges((old) => old.map((exchange) => exchange.id === id ? { ...exchange, reply } : exchange));
+    const finish = (reply: Reply, audit?: SealedRecord | null) => {
+      setExchanges((old) => old.map((exchange) => exchange.id === id ? { ...exchange, reply, audit } : exchange));
       setAnnounce(reply.kind === "study" ? "Análise de política disponível para revisão." :
         reply.kind === "answer" ? "Resposta disponível. As fontes podem ser abertas na conversa." : reply.text);
     };
     try {
       if (turn.kind === "clarify") {
         setPendingPolicy(turn.intent);
-        finish({ kind: "note", text: turn.text });
+        const text = t(turn.text);
+        const record = await workspace.audit.record(answerEvent(locale, question, text, "clarification"));
+        finish({ kind: "note", text: turn.text }, record);
         return;
       }
       if (turn.kind === "policy") {
         setProgress("policy");
-        const outcome = await workspace.analyze(turn.intent, controller.signal);
+        const outcome = await workspace.analyze(turn.intent, controller.signal, "conversation");
         controller.signal.throwIfAborted();
         if (outcome?.ok) {
           setPendingPolicy(outcome.intent.assessment?.route === "clarify" ||
@@ -129,13 +135,18 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
         else setPartial((current) => current + event.text);
       });
       controller.signal.throwIfAborted();
-      finish({ kind: "answer", answer });
+      const record = await workspace.audit.record(answerEvent(locale, question, answer, "completed", history));
+      finish({ kind: "answer", answer }, record);
     } catch {
       if (controller.signal.aborted) {
-        finish({ kind: "note", text: "Resposta interrompida. Você pode editar a pergunta e enviá-la novamente." });
+        const text = "Resposta interrompida. Você pode editar a pergunta e enviá-la novamente.";
+        const record = turn.kind === "question" ? await workspace.audit.record(answerEvent(locale, question, t(text), "cancelled")) : null;
+        finish({ kind: "note", text }, record);
         setValue((current) => current || question);
       } else {
-        finish({ kind: "note", text: "A resposta não foi concluída. Tente novamente ou consulte a Base do projeto.", error: true });
+        const text = "A resposta não foi concluída. Tente novamente ou consulte a Base do projeto.";
+        const record = turn.kind === "question" ? await workspace.audit.record(answerEvent(locale, question, t(text), "failed")) : null;
+        finish({ kind: "note", text, error: true }, record);
         setValue((current) => current || question);
       }
     } finally {
@@ -158,6 +169,12 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
             </div>
           </div>
 
+          <AuditWorkbench onProposed={(study) => {
+            assembly.current?.skip();
+            const id = ++nextId.current;
+            setExchanges((old) => [...old, { id, language: locale, question: "Importar XML", reply: { kind: "study", study } }]);
+          }} />
+
           {!hasConversation ? (
             <header className={styles.welcome}>
               <h1 id="project-assistant-title" data-build-layer="text">{t("Entenda o projeto.")}<br /><em>{t("Experimente uma regra.")}</em></h1>
@@ -176,9 +193,9 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
                   setAtEnd(end);
                 }}>
                 <ol className={styles.messages}>
-                  {exchanges.map(({ id, question, language, reply }) => (
+                  {exchanges.map(({ id, question, language, reply, audit }) => (
                     <li className={styles.exchange} key={id}>
-                      <p className={styles.userMessage}><span className="visually-hidden">{t("Você.") + " "}</span>{question}</p>
+                      <p className={styles.userMessage}><span className="visually-hidden">{t("Você.") + " "}</span>{question === "Importar XML" && reply?.kind === "study" ? t(question) : question}</p>
                       <div className={styles.response}>
                         <p className={styles.assistantLabel}><ConversationIcon size={17} />LapLlace</p>
                         {reply?.kind === "answer" && <>
@@ -200,6 +217,7 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
                         {reply?.kind === "study" && (reply.study.intent.analysisId === workspace.entry?.intent.analysisId
                           ? <PolicyProposalCard location="home" onOpenPolicies={() => openPolicies()} />
                           : <PreviousProposal entry={reply.study} />)}
+                        {audit && <AuditRecordDetails record={audit} />}
                         {!reply && (
                           partial ? <p className={styles.answerText} lang={language} data-testid="project-partial-answer">{visibleChatText(partial)}</p> :
                             <p className={styles.progress}><span aria-hidden="true" />

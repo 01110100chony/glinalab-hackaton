@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LapLlaceAuditRecord xmlns="urn:lapllace:consultant:1" schemaVersion="1">
+  <Payload>
+    <schemaVersion>1</schemaVersion>
+    <recordId>2e09489f-5234-4fec-8b77-53ef50919afa</recordId>
+    <language>en</language>
+    <timestampUtc>2026-12-02T23:00:00.000Z</timestampUtc>
+    <app>
+      <version>0.1.0</version>
+      <sha>unknown</sha>
+    </app>
+    <eventType>review</eventType>
+    <status>completed</status>
+    <origin>editor</origin>
+    <mode>replay</mode>
+    <actor>anonymous-session</actor>
+    <analysisId>2e09489f-5234-4fec-8b77-53ef50919afb</analysisId>
+    <revision>1</revision>
+    <candidate>
+      <id>fixture-candidate</id>
+      <baseline>
+        <formatVersion>1</formatVersion>
+        <eur>
+          <capBps>2500</capBps>
+          <lockDurationSeconds>604800</lockDurationSeconds>
+        </eur>
+        <usd>
+          <capBps>2500</capBps>
+          <lockDurationSeconds>604800</lockDurationSeconds>
+        </usd>
+        <pairsMask>1632</pairsMask>
+      </baseline>
+      <config>
+        <formatVersion>1</formatVersion>
+        <eur>
+          <capBps>1000</capBps>
+          <lockDurationSeconds>604800</lockDurationSeconds>
+        </eur>
+        <usd>
+          <capBps>2500</capBps>
+          <lockDurationSeconds>604800</lockDurationSeconds>
+        </usd>
+        <pairsMask>1632</pairsMask>
+      </config>
+      <changes list="true">
+        <item>
+          <field>eur.capBps</field>
+          <unit>bps</unit>
+          <before>2500</before>
+          <value>1000</value>
+        </item>
+      </changes>
+    </candidate>
+    <reference>
+      <chainId>31337</chainId>
+      <origin>eth_call</origin>
+      <snapshot>
+        <manifestHash>0x1111111111111111111111111111111111111111111111111111111111111111</manifestHash>
+        <blockHash>0x2222222222222222222222222222222222222222222222222222222222222222</blockHash>
+        <blockNumber>148</blockNumber>
+        <blockTimestamp>1796016000</blockTimestamp>
+      </snapshot>
+      <policyRef>
+        <configHash>0x3333333333333333333333333333333333333333333333333333333333333333</configHash>
+        <activationEpoch>1</activationEpoch>
+      </policyRef>
+    </reference>
+    <response>A &amp; B &lt; C.&#13;
+Accents: carência.</response>
+    <review>
+      <state>explicit</state>
+      <revision>1</revision>
+      <candidateId>fixture-candidate</candidateId>
+      <reason>accepted</reason>
+    </review>
+    <sources list="true">
+
+    </sources>
+    <models list="true">
+
+    </models>
+    <notes list="true">
+      <item>fixture</item>
+    </notes>
+    <validations list="true">
+      <item>
+        <check>policy-v1</check>
+        <outcome>passed</outcome>
+      </item>
+    </validations>
+    <execution>
+      <state>not-executed</state>
+    </execution>
+  </Payload>
+  <Integrity>
+    <algorithm>JCS-SHA-256</algorithm>
+    <digest>6a8584a67e9c68580373c7e63ba7314e3115f56d3c4c5544c43ce842e666c251</digest>
+  </Integrity>
+</LapLlaceAuditRecord>

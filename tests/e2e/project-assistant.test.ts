@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { PolicyConfigJson } from "@lapllace/contracts-api";
+import { readFile } from "node:fs/promises";
+import { parseConsultantXml } from "@lapllace/contracts-api/consultant-xml";
 
 const baseline: PolicyConfigJson = {
   formatVersion: "1", pairsMask: "1632",
@@ -68,6 +70,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
   await input.press("Enter");
   const thread = page.getByRole("region", { name: "Mensagens da conversa" });
   await expect(thread).toContainText("O LapLlace é um mercado permissionado");
+  await expect(thread.getByTestId("consultant-audit-record").filter({ hasText: "Resposta · Concluído" })).toHaveCount(1);
   const citation = thread.locator("summary").filter({ hasText: "Guia do projeto" });
   await citation.click();
   const link = thread.getByRole("link", { name: "Abrir documento original" });
@@ -125,6 +128,100 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
     expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1]);
   }
 
+});
+
+test("XML v1 linka importação, revisão e comparação e preserva o registro na reimportação", async ({ page }) => {
+  const actions: string[] = [];
+  const unexpected: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && !request.url().endsWith("/api/policy-intent")) unexpected.push(request.url());
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/policy-intent", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "reference") {
+      await route.fulfill({ json: { schemaVersion: "1", reference, baseline } });
+      return;
+    }
+    actions.push(body.action);
+    let imported: Record<string, unknown> | undefined;
+    const draft = body.action === "interpret";
+    const config = { ...baseline, eur: { ...baseline.eur, capBps: draft ? "1000" : "1100" } };
+    if (draft) {
+      expect(route.request().headers()["x-lapllace-xml"]).toBe("1");
+      expect(route.request().headers().authorization).toBeUndefined();
+      const parsed = await parseConsultantXml(body.xml);
+      expect(parsed.kind).toBe("request");
+      imported = { kind: "request", fileSha256: parsed.fileSha256, referenceStatus: "unspecified", inputs: [{
+        path: "/Payload/parameters/item[1]/value", interpretation: "explicit-parameter",
+        parameter: { field: "eur.capBps", unit: "bps", value: "1000" },
+      }] };
+    } else {
+      expect(body.action).toBe("review");
+      expect(body).toMatchObject({ analysisId, revision: 0, candidateConfig: config });
+    }
+    await route.fulfill({ json: { schemaVersion: "1", reference, imported, intent: {
+      version: "1", analysisId, revision: draft ? 0 : 1, baseline, humanReviewRequired: true,
+      stage: draft ? "analysis" : "reviewed", alerts: [],
+      candidate: { config, source: "suggested", fingerprint: (draft ? "a" : "b").repeat(64), diff: [], directions: [] },
+      generation: { status: "needs_review", provenance: { provider: "azure-openai-policy-draft",
+        requested_model: "gpt-6-luna", returned_model: null, source_mode: "replay", latency_ms: 0 } },
+    } } });
+  });
+
+  await page.goto("/?view=home");
+  const panel = page.getByTestId("consultant-xml-import");
+  await panel.locator("summary").click();
+  await panel.getByRole("button", { name: "Carregar exemplo" }).click();
+  await expect(panel.getByTestId("consultant-xml-verified")).toContainText("Sem digest declarado");
+  expect(actions).toEqual([]);
+  await panel.getByRole("button", { name: "Interpretar e propor regra" }).click();
+  const card = page.getByRole("article", { name: "Candidata de política" });
+  await expect(card).toContainText("até 10%");
+  const proposal = card.locator('[data-event="proposal"]');
+  await expect(proposal).toHaveAttribute("data-revision", "0");
+  const recordId = await proposal.getAttribute("data-record-id");
+  await proposal.locator("summary").first().click();
+  await expect(proposal).toContainText("/Payload/parameters/item[1]/value");
+  const exportRecord = async () => {
+    const [download] = await Promise.all([page.waitForEvent("download"), proposal.getByRole("button", { name: "Exportar XML" }).click()]);
+    return readFile((await download.path())!, "utf8");
+  };
+  const original = await exportRecord();
+  expect(await exportRecord()).toBe(original);
+  const parsed = await parseConsultantXml(original);
+  expect(parsed).toMatchObject({ kind: "record", payload: { recordId, analysisId, revision: "0", language: "pt-BR",
+    import: { kind: "request" }, execution: { state: "not-executed" } } });
+  await card.getByRole("button", { name: "Revisar proposta", exact: true }).click();
+  await page.getByTestId("policy-eur-cap-slider").fill("11");
+  await expect(card.getByTestId("policy-intent-compare-btn")).toHaveCount(0);
+  await card.getByRole("button", { name: "Confirmar revisão" }).click();
+  await expect(card.locator('[data-event="review"]')).toHaveAttribute("data-revision", "1");
+  await card.getByRole("button", { name: "Simulação local", exact: true }).click();
+  await expect(card.locator('[data-event="comparison"]')).toHaveAttribute("data-revision", "1");
+  await card.getByRole("button", { name: "Abrir em Políticas" }).click();
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.getByTestId("policy-section").locator('[data-event="proposal"]').first()).toHaveAttribute("data-record-id", recordId!);
+  await expect(page.getByTestId("policy-provenance")).toContainText("Labeled local scenario");
+  await page.reload();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByText("Audit record history", { exact: true }).click();
+  await expect(page.locator('[data-event="proposal"]')).toHaveAttribute("data-record-id", recordId!);
+  await panel.locator("summary").click();
+  await panel.getByLabel("XML file").setInputFiles({ name: "proposal.xml", mimeType: "application/xml", buffer: Buffer.from(original) });
+  await expect(panel.getByTestId("consultant-xml-verified")).toContainText("Digest verified");
+  await expect(panel.getByTestId("consultant-xml-verified")).toContainText("Authorship not authenticated");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(panel.getByLabel("XML document")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await panel.getByLabel("XML document").fill(original.replace("<revision>0</revision>", "<revision>2</revision>"));
+  await panel.getByRole("button", { name: "Verify XML" }).click();
+  await expect(panel.getByRole("alert")).toHaveText(/does not match|unknown, duplicate or invalid|supported policy change/);
+  await expect(panel.getByRole("button", { name: "Interpret and propose a rule" })).toHaveCount(0);
+  expect(actions).toEqual(["interpret", "review"]);
+  expect(unexpected).toEqual([]);
 });
 
 test("a base abre em um navegador novo sem conversa nem chamada a um provedor", async ({ page }) => {

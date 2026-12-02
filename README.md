@@ -6,6 +6,8 @@ Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do H
 
 A demonstração usa a Sepolia e dados sintéticos. Depois da apresentação, **Início** permite perguntar sobre o projeto, abrir as fontes e revisar uma candidata de política na conversa. O estudo segue para **Políticas** com a mesma referência e revisão. Em **Transferir**, consulte as regras antes de reservar uma sessão. Em **Mercado**, confira o histórico verificado e os recibos. As experiências transacionais dependem de vagas temporárias. A assistência usa os provedores da equipe. [Base, contratos e cotas](packages/decision/README.md#perguntas-sobre-o-projeto)
 
+Respostas, propostas, revisões e comparações têm registro auditável. Abra **Importar XML** e **Carregar exemplo** para estudar um limite de 10% em EURf. Confira a estrutura e o digest, revise a candidata e exporte a decisão. A revisão permanece consultiva. [Guia XML v1](docs/operations/consultant-xml/README.md) · [Matriz requisito e prova](docs/evidence/d09-delivery-evidence.md)
+
 ## Bootstrap local
 
 Use Node 24.14.1, npm 11.11.0, Python 3.12 ou posterior e Foundry 1.10.1 no PATH. O materializador verifica a origem do Next e gera o pacote em `vendor/` antes de `npm ci`. Foundry instala solc 0.8.39 no primeiro build.

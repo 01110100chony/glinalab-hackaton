@@ -1,3 +1,5 @@
+import type { AuditReference } from "@lapllace/contracts-api/consultant-record";
+
 export const KNOWLEDGE_TOPICS = [
   ["projeto", "Projeto e problema"],
   ["desafio", "Desafio 09"],
@@ -53,6 +55,8 @@ export const CHAT_HISTORY_TEXT_LIMIT = 768;
 export interface ProjectAnswer {
   text: string;
   sources: readonly string[];
+  contextSources?: readonly string[];
+  reference?: AuditReference;
   mode: "live" | "knowledge" | "read";
   note?: "unavailable" | "quota" | "busy";
   requestedModel?: string;
