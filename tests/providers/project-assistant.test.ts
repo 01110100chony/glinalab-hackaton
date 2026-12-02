@@ -118,7 +118,7 @@ test("o chat usa orçamento independente durável e responde sem consulta paga f
   const events = (await response.text()).trim().split("\n").map((line) => JSON.parse(line) as ProjectChatEvent);
   assert.equal(events[0].type, "generating");
   assert.deepEqual(events[1], { type: "complete", answer: { text: "Mercado permissionado.", sources: ["projeto"],
-    mode: "live", requestedModel: "gpt-6-luna", returnedModel: "test" } });
+    mode: "live", requestedModel: "gpt-6-luna", returnedModel: "test", contextSources: ["projeto"] } });
   const exhausted = await (await build()(post("Explique o projeto em 30 segundos"))).json();
   assert.equal(exhausted.answer.note, "quota");
   assert.equal(calls, 1);
