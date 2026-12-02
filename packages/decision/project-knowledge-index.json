@@ -1,5 +1,5 @@
 {
-  "version": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+  "version": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
   "sources": [
     {
       "id": "projeto",
@@ -17,12 +17,12 @@
         "ficticio"
       ],
       "summary": "O LapLlace é um mercado permissionado de EURf e USDf fictícios, na rede de teste Sepolia. Clientes com carteiras habilitadas podem consultar regras e negociar entre si. O gestor pode estudar mudanças de política. A interface explica bloqueios em português e permite verificar a liquidação em recibos.",
-      "excerpt": "Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do Hacklab Glina 2026. A interface explica as quatro regras de transferência, decompõe o preço de uma proposta e mostra as três parcelas da liquidação atômica. O Policy Studio permite comparar políticas e revisar candidatas elaboradas com assistência do Copiloto.\n\n[Abrir demonstração](https://glinalab-hackaton-production.up.railway.app/) · [Guia de avaliação e pitch](docs/demo/submissao-d09.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Estado da…",
+      "excerpt": "Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do Hacklab Glina 2026. A interface explica as quatro regras de transferência, decompõe o preço de uma proposta e mostra as três parcelas da liquidação atômica. O Policy Studio permite comparar políticas e revisar candidatas elaboradas com assistência do Copiloto.\n\n[Abrir demonstração](https://glinalab-hackaton-production.up.railway.app/) · [Guia de continuidade](docs/operations/GUIA-DE-CONTINUIDADE.md) · [Guia de avaliação e pitch](docs/demo/submissao-d09.md) ·…",
       "source": {
         "path": "README.md",
         "section": "LapLlace",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/README.md#L3",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/README.md#L3",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -45,8 +45,8 @@
       "source": {
         "path": "LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md",
         "section": "Sua missão",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L16",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L16",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -70,8 +70,8 @@
       "source": {
         "path": "LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md",
         "section": "Níveis de solução",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L35",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L35",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -97,8 +97,8 @@
       "source": {
         "path": "docs/interfaces-v1.md",
         "section": "Preflight HTTP de transferência",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/interfaces-v1.md#L20",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/interfaces-v1.md#L20",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -118,12 +118,12 @@
         "aprovacao"
       ],
       "summary": "O limite é imposto no contrato do ativo. Os dois caminhos ERC-20, transfer e transferFrom, aplicam o mesmo avaliador de transferência que a consulta. Allowance concede permissão para gastar, mas as verificações de elegibilidade continuam valendo. Os testes de TransferRoutes, Rules e GroupAccounting sustentam essa afirmação.",
-      "excerpt": "| V02–V03 · Quatro regras e dois caminhos ERC-20 | [Regras](../../contracts/test/unit/Rules.t.sol), [agregação](../../contracts/test/unit/GroupAccounting.t.sol), [ABI pública](../../contracts/test/unit/TransferRoutes.t.sol) e consultas G1 hospedadas. | Recibo G1 na Sepolia. |\n| V04–V06 · Mercado, revalidação e ciclo de vida | Jornada G2 completa pela interface em dois contextos anônimos e cinco recibos Sepolia do lote 0712. Expiração, cancelamento e rollback foram exercitados localmente. [Aceite 0712](preview-07-12.md#g2--mercado) · [Regressão…",
+      "excerpt": "| V03 · E01 p.10/E03 · núcleo · transfer e transferFrom | `IMPLEMENTADO_SEM_PROVA_SUFICIENTE` | O mesmo avaliador protege `transfer` e `transferFrom`. Allowance permite gastar e mantém a exigência de elegibilidade. | [Testes TransferRoutes](../../contracts/test/unit/TransferRoutes.t.sol), Foundry local. O aceite delegado tem três pernas em N1, bloco 12.258.734. | `forge test --root contracts --match-contract TransferRoutes`. Confira eventos no recibo de aceite. | A1/A2, falta fechar o envio direto G1 pela interface. |\n| V04 · E01 p.10/E02 ·…",
       "source": {
         "path": "docs/evidence/d09-delivery-evidence.md",
-        "section": "V02–V03 · Quatro regras e dois caminhos ERC-20",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/d09-delivery-evidence.md#L8",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "section": "V03 · Dois caminhos ERC-20",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/d09-delivery-evidence.md#L11",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -148,8 +148,8 @@
       "source": {
         "path": "docs/interfaces-v1.md",
         "section": "Livro e ações",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/interfaces-v1.md#L68",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/interfaces-v1.md#L68",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -173,8 +173,8 @@
       "source": {
         "path": "docs/evidence/i20-anvil.md",
         "section": "Liquidação e reversão em Anvil",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/i20-anvil.md#L10",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/i20-anvil.md#L10",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -199,8 +199,8 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "Copiloto sem credencial de visitante",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/preview-07-12.md#L32",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L32",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -226,8 +226,8 @@
       "source": {
         "path": "packages/decision/README.md",
         "section": "Texto sintético digitado, edição e comparação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/packages/decision/README.md#L33",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/packages/decision/README.md#L33",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -252,8 +252,8 @@
       "source": {
         "path": "docs/evidence/i20-anvil.md",
         "section": "E10 · Sensibilidade da cotação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/i20-anvil.md#L23",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/i20-anvil.md#L23",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -274,12 +274,12 @@
         "supply"
       ],
       "summary": "O piloto mintável usa o ativo PILOT. EURf e USDf mantêm oferta fixa. Em Anvil a guarda recusou uma emissão quando a cobertura caiu, preservou o supply e aceitou nova emissão com observação válida. A tela de Lastro oferece exemplos rotulados. Esse ensaio não prova que haja um piloto de lastro ativo na Sepolia.",
-      "excerpt": "- **Reserve Monitor.** O piloto isolado `2e2f5bf` exige cobertura para o supply após o mint, atestação vigente e observação estritamente posterior a cada atualização. A2 simulou em Anvil 31337 uma emissão de 60 PILOT, queda da cobertura e revert de novo mint com zero logs e supply preservado. Nova observação permitiu chegar a 90 PILOT. O ensaio mediu 3.968.913 gas para o lote do piloto e seus contratos auxiliares. O bootstrap usa um registry próprio com teto inicial de 100% no ativo piloto.…",
+      "excerpt": "- **Reserve Monitor.** O piloto exige cobertura para o supply após o mint, atestação vigente e observação posterior a cada atualização. O bootstrap usa um registry próprio com teto inicial de 100% no ativo PILOT, separado de EURf e USDf. O ensaio Anvil mediu 3.968.913 unidades de gás para o lote do piloto e auxiliares. [Testes reproduzíveis](../../contracts/test/unit/BackedPilotToken.t.sol)\n- **Policy Studio.** No piloto Anvil, revisão por papel separado antecedeu a ativação administrativa do epoch 1 ao 2. Uma proposta de 5 EURf continuou…",
       "source": {
         "path": "docs/evidence/d09-delivery-evidence.md",
         "section": "Evidências locais do nível difícil",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/d09-delivery-evidence.md#L24",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/d09-delivery-evidence.md#L31",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -304,8 +304,8 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "G2 · Mercado",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/preview-07-12.md#L48",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L54",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -325,12 +325,12 @@
         "limitacoes"
       ],
       "summary": "A consulta G1 de 30 EURf e a revalidação passaram na interface. No último registro documentado, a transmissão ficou UNKNOWN e sem recibo, com a vaga preservada para reconciliação. Uma consulta autorizada não prova mineração.",
-      "excerpt": "A consulta de 30 EURf e a revalidação passaram na interface hospedada. A transmissão ficou `UNKNOWN` no diário, com a vaga pendente preservada e sem reenvio. Os RPCs de produção e contingência retornaram ausência de transação e recibo e nonces confirmado e pendente iguais a zero na observação. O aceite da transferência segue aberto. [Hash G1 em reconciliação](https://sepolia.etherscan.io/tx/0xf865392d72f11a37257d660cfa4f2f48abf20319a92ed7a3739d1911f6d13a48)\n\n### G2 · Mercado\n\nDois contextos anônimos entraram como vendedor e comprador em…",
+      "excerpt": "A consulta de 30 EURf e a revalidação passaram na interface hospedada. A transmissão ficou `UNKNOWN` no diário, com a vaga pendente preservada e sem reenvio. Os RPCs de produção e contingência retornaram ausência de transação e recibo e nonces confirmado e pendente iguais a zero na observação. O aceite da transferência segue aberto. [Hash G1 em reconciliação](https://sepolia.etherscan.io/tx/0xf865392d72f11a37257d660cfa4f2f48abf20319a92ed7a3739d1911f6d13a48)\n\nEm 02/12/2026 às 19h58 BRT, a leitura do SQLite hospedado reencontrou `UNKNOWN`, nonce…",
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "G1 · Transferência",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/preview-07-12.md#L42",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L42",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -352,8 +352,8 @@
       "source": {
         "path": "docs/evidence/market-sepolia.md",
         "section": "Rodada positiva I20 na Sepolia",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/market-sepolia.md#L34",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/market-sepolia.md#L34",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -374,13 +374,39 @@
         "simulacao",
         "impacto real"
       ],
-      "summary": "O comparativo P11 ao vivo ficou sem Lens no pool. Cada implantação estimada excedeu o limite por transação da Sepolia. O cenário local é uma demonstração. A transferência G1 ficou sem recibo na evidência de aceite, e Q21 e holdout ficaram sem coleta registrada. Consulte as telas para o estado atual de uma sessão.",
-      "excerpt": "O `MarketLens` incorpora um `market` imutável. Para três Markets públicos e dois reservados, o preflight mediu cinco payloads de criação nos nonces 329–333. Cada estimativa ficou em cerca de 23,35 milhões de gás e falhou quando repetida com o limite Sepolia de 16.777.216 por transação. O teto teórico agregado de 14.591.106.834.576.720 wei é apenas uma referência de custo. O lote permanece bloqueado e sem assinatura. A comparação ao vivo responde HTTP 503 sem o vínculo do Lens. A demo oferece análise em português, revisão humana e o cenário…",
+      "summary": "O comparativo P11 ao vivo depende de um MarketLens vinculado ao Market. A criação isolada passou em simulação Sepolia nos dois RPCs com orçamento combinado. O perfil publicado continua sem esse vínculo e oferece o cenário local rotulado. A transferência G1 segue sem recibo localizado na evidência e não foi repetida. Q21 e holdout estão sem coleta registrada.",
+      "excerpt": "O `MarketLens` incorpora um `market` imutável. O perfil hospedado não possui Lens nos Markets do pool e o comparativo real retorna HTTP 503. Em 02/12, dois RPCs aceitaram a criação simulada com gas combinado de 29,17 milhões. O preflight anterior havia limitado o **total** a 16.777.216 e reproduziu falta de gas no depósito de código. Glamsterdam mede gás de execução e de estado separadamente. Uma criação pode exigir um limite total acima desse valor. A simulação não criou um contrato. O produto oferece o cenário local de comparação com rótulo.…",
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "P11 no pool",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/evidence/preview-07-12.md#L60",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L68",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
+        "revisionDate": "2026-12-02"
+      }
+    },
+    {
+      "id": "registro-xml",
+      "topic": "politicas",
+      "title": "Registro auditável e importação XML",
+      "kind": "implementação",
+      "keywords": [
+        "xml",
+        "auditoria",
+        "auditavel",
+        "registro",
+        "digest",
+        "exportar",
+        "importar",
+        "integridade",
+        "fonte e revisao"
+      ],
+      "summary": "O consultor guarda respostas, propostas, revisões e comparações como instantâneos. O XML v1 usa JCS e SHA-256 para verificar integridade do conteúdo. A autoria não é autenticada. A importação é validada antes de chamar IA. Uma candidata derivada usa a referência atual e exige revisão explícita na sessão.",
+      "excerpt": "O LapLlace registra cada resposta final, proposta, confirmação de revisão e comparação como um instantâneo verificável. Em **Início** ou **Políticas**, abra **Ver registro auditável** para conferir os parâmetros, a referência e a proveniência. **Exportar XML** baixa o mesmo instantâneo. A importação aceita somente os dois documentos LapLlace v1 abaixo.\n\n| Raiz | Conteúdo | Uso |\n| --- | --- | --- |\n| `LapLlaceAuditRecord` | Evento auditável, com digest obrigatório. | Conferir a integridade, ler a decisão e, havendo alterações estruturadas,…",
+      "source": {
+        "path": "docs/operations/consultant-xml/README.md",
+        "section": "Consultor · XML auditável v1",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/operations/consultant-xml/README.md#L3",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -402,12 +428,12 @@
         "dados pessoais"
       ],
       "summary": "Next.js e TypeScript atendem a interface. SQLite registra reservas, idempotência e reconciliação. Viem liga o backend aos contratos Solidity na Sepolia. Foundry verifica regras, caminhos ERC-20 e invariantes. As evidências distinguem testes locais de transações confirmadas.",
-      "excerpt": "O frontend usa Next.js e TypeScript. O backend usa SQLite para reservas, idempotência e reconciliação. Contratos Solidity em Sepolia usam o mesmo avaliador para consultas e transferências, com viem no acesso à rede. A suite Foundry verifica regras, caminhos ERC-20, liquidação, fuzz e invariantes. Playwright e os gates do release verificam interface e artefato. As provas do piloto Sepolia, dos ensaios Anvil e da inferência real estão identificadas separadamente. Consulte os resultados hospedados antes de usar a janela transacional.…",
+      "excerpt": "O frontend usa Next.js e React, com TypeScript. O backend usa SQLite para sessões, idempotência e reconciliação. Viem acessa os contratos Solidity na Sepolia. Encontram-se no repositório testes Foundry para regras, fuzz, invariantes, atomicidade e gás, testes Playwright de API, navegação e acessibilidade, e o gate Linux Q10 de empacotamento e licenças. O deploy bilíngue confirmou geração de resposta com fonte e análise de política em inglês, além da jornada em português documentada. A capacidade de operações fica sujeita às vagas e à janela da…",
       "source": {
         "path": "docs/demo/submissao-d09.md",
         "section": "Detalhes do projeto",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/demo/submissao-d09.md#L23",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/demo/submissao-d09.md#L41",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     },
@@ -429,12 +455,12 @@
         "disponibilidade"
       ],
       "summary": "A leitura pública, os recibos e os cenários de simulação ficam fora da reserva transacional. Uma sessão de mercado usa um contexto para cada papel. As vagas reservadas à banca têm código próprio. A análise consultiva da demonstração usa a conta da equipe.",
-      "excerpt": "A entrada pública se dá pelo botão de cada papel, sem código, conta ou instalação. A reserva é feita ao iniciar uma sessão transacional. Consultas, evidências e cenários de simulação não usam vaga. Para usar as vagas reservadas, abra **Acesso reservado da banca** em **Transferir** ou **Mercado** e informe o código recebido em privado da equipe. No mercado, use o mesmo código em dois contextos, um por papel.\n\n## Roteiro e storyboard\n\n| Tempo | Tela | Narração e ação |\n| --- | --- | --- |",
+      "excerpt": "A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código de demonstração fornecido pela equipe. Use o mesmo código em ambos os contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Encaminhe o código ao canal privado da avaliação se estiver disponível. Preserve os lugares reservados durante a gravação.\n\n## Roteiro e storyboard\n\nGrave em…",
       "source": {
         "path": "docs/demo/submissao-d09.md",
         "section": "Guia rápido de avaliação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/b178b3d8db0e30930152ee6b8e2da38a3d62822f/docs/demo/submissao-d09.md#L35",
-        "commit": "b178b3d8db0e30930152ee6b8e2da38a3d62822f",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/demo/submissao-d09.md#L70",
+        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
         "revisionDate": "2026-12-02"
       }
     }
