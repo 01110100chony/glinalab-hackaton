@@ -45,7 +45,7 @@ contract BackedPilotTokenTest {
         eligibility.linkWallet(ALICE, A);
         eligibility.linkWallet(ALICE_OTHER, A);
         eligibility.linkWallet(BOB, B);
-        policies = new ReviewedPolicyRegistry(address(this), REVIEWER, ACTIVATOR, config(10_000));
+        policies = new ReviewedPolicyRegistry(address(this), REVIEWER, ACTIVATOR, pilotBootstrapConfig());
         pilot = new BackedPilotToken(eligibility, policies, EligibilityRegistry.Asset.EUR, CUSTODIAN, MINTER);
     }
 
@@ -53,9 +53,13 @@ contract BackedPilotTokenTest {
         return PolicyConfig(1, AssetPolicy(cap, 7 days), AssetPolicy(2500, 7 days), 1632);
     }
 
+    function pilotBootstrapConfig() private pure returns (PolicyConfig memory) {
+        return config(10_000);
+    }
+
     function attest(uint256 coverage, uint64 nonce) private {
         VM.prank(CUSTODIAN);
-        pilot.attest(coverage, NOW, VALID_UNTIL, nonce);
+        pilot.attest(coverage, uint64(block.timestamp), VALID_UNTIL, nonce);
     }
 
     function issue(address recipient, uint256 amount) private {
@@ -65,6 +69,8 @@ contract BackedPilotTokenTest {
 
     function testZeroSupplyRequiresAttestationAndMinter() public {
         require(pilot.totalSupply() == 0 && pilot.decimals() == 6);
+        (PolicyConfig memory bootstrap,) = policies.activePolicyConfig();
+        require(bootstrap.eur.maxConcentrationBps == 10_000 && bootstrap.usd.maxConcentrationBps == 2500);
         VM.expectRevert(BackedPilotToken.CoverageUnavailable.selector);
         issue(ALICE, 1);
         attest(10, 1);
@@ -85,19 +91,34 @@ contract BackedPilotTokenTest {
         VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
         attest(10, 2);
         attest(10, 1);
+        VM.warp(NOW + 1);
         VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
         attest(11, 1);
         VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
         VM.prank(CUSTODIAN);
-        pilot.attest(11, NOW + 1, VALID_UNTIL, 2);
+        pilot.attest(11, NOW + 2, VALID_UNTIL, 2);
         VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
         VM.prank(CUSTODIAN);
         pilot.attest(11, NOW - 1, VALID_UNTIL, 2);
         VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
         VM.prank(CUSTODIAN);
-        pilot.attest(11, NOW, NOW, 2);
+        pilot.attest(11, NOW + 1, NOW + 1, 2);
         (uint256 coverage, uint64 observedAt, uint64 validUntil, uint64 nonce) = pilot.attestation();
         require(coverage == 10 && observedAt == NOW && validUntil == VALID_UNTIL && nonce == 1);
+    }
+
+    function testNonceAndNewDeadlineCannotRenewTheSameObservation() public {
+        attest(10, 1);
+        VM.warp(VALID_UNTIL);
+        VM.expectRevert(BackedPilotToken.InvalidAttestation.selector);
+        VM.prank(CUSTODIAN);
+        pilot.attest(10, NOW, VALID_UNTIL + 1 days, 2);
+        VM.expectRevert(BackedPilotToken.CoverageUnavailable.selector);
+        issue(ALICE, 1);
+        VM.prank(CUSTODIAN);
+        pilot.attest(10, VALID_UNTIL, VALID_UNTIL + 1 days, 2);
+        issue(ALICE, 1);
+        require(pilot.totalSupply() == 1);
     }
 
     function testManualPauseDoesNotReplaceLiveCoverageOrBlockTransfers() public {
@@ -113,6 +134,7 @@ contract BackedPilotTokenTest {
         pilot.transfer(ALICE_OTHER, 1);
         VM.prank(ALICE_OTHER);
         pilot.transfer(ALICE, 1);
+        VM.warp(NOW + 1);
         attest(59, 2);
         pilot.setMintPaused(false);
         require(!pilot.mintPaused());
@@ -126,6 +148,7 @@ contract BackedPilotTokenTest {
         VM.prank(SPENDER);
         pilot.transferFrom(ALICE, BOB, 8);
         require(pilot.totalSupply() == 60 && pilot.groupBalance(A) == 52 && pilot.groupBalance(B) == 8);
+        VM.warp(NOW + 2);
         attest(100, 3);
         VM.warp(VALID_UNTIL - 1);
         issue(BOB, 1);

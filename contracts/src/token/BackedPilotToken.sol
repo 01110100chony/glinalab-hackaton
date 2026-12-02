@@ -65,13 +65,13 @@ contract BackedPilotToken is ERC20 {
         return 6;
     }
 
-    /// @notice Record the latest synthetic declaration, including reductions and zero coverage.
+    /// @notice Record a newer synthetic observation, including reductions and zero coverage.
     function attest(uint256 coverageAtoms, uint64 observedAt, uint64 validUntil, uint64 nonce) external {
         if (msg.sender != custodian) revert Unauthorized();
         Attestation memory previous = attestation;
         if (
-            observedAt == 0 || observedAt < previous.observedAt || observedAt > block.timestamp
-                || validUntil <= block.timestamp || uint256(nonce) != uint256(previous.nonce) + 1
+            observedAt <= previous.observedAt || observedAt > block.timestamp || validUntil <= block.timestamp
+                || uint256(nonce) != uint256(previous.nonce) + 1
         ) revert InvalidAttestation();
         attestation = Attestation(coverageAtoms, observedAt, validUntil, nonce);
         emit CoverageAttested(nonce, coverageAtoms, observedAt, validUntil);
