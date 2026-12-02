@@ -7,6 +7,13 @@ const finalCutoff = Date.parse("2026-12-08T03:00:00Z");
 export const evaluationLeaseMs = 20 * 60_000;
 export const evaluationTransferMax = 30_000_000n;
 export const evaluationMarketSteps = ["CREATE_OFFER", "CREATE_PROPOSAL", "EURf", "USDf", "ACCEPT_PROPOSAL"] as const;
+export const evaluationMarketGas = {
+  CREATE_OFFER: 2_084_358n,
+  CREATE_PROPOSAL: 3_057_429n,
+  EURf: 170_378n,
+  USDf: 170_378n,
+  ACCEPT_PROPOSAL: 952_504n,
+} as const;
 const id = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const digest = /^[0-9a-f]{64}$/;
 

@@ -12,6 +12,7 @@ import { createCallReceiptReader } from "../../../chain/src/transfer-receipt.ts"
 import { openLocalMarketStore } from "./market-store.ts";
 import type { MarketLimits } from "./market-store.ts";
 import type { PublicAcquisition } from "../session/g1-admission.ts";
+import { evaluationMarketGas, evaluationMarketStep } from "../session/evaluation-profile.ts";
 import type { EvaluationProfile } from "../session/evaluation-profile.ts";
 import { assertRehearsalDraft, checkRehearsalBinding, confirmRehearsalNonce, rehearsalLimits, rehearsalStep } from "../session/rehearsal.ts";
 import type { Rehearsal } from "../session/rehearsal.ts";
@@ -232,6 +233,8 @@ export function createLocalMarketRuntime({
         const actor = store.authorize(token);
         if (!actor) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const replay = store.lookup(token, key, action);
+        const evaluationStep = evaluation ? evaluationMarketStep(action) : null;
+        if (evaluation && !evaluationStep) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         const step = rehearsalStep(rehearsal, actor, action);
         const authorized = () => {
           if (!writeOpen() || rehearsal && (!step || !rehearsal.open()) ||
@@ -274,7 +277,12 @@ export function createLocalMarketRuntime({
           chainId: Number(binding.chainId), from: call.sender, to: call.target, data: call.data, value: 0n, nonce,
         });
         if (step) assertRehearsalDraft(step, draft, call.data);
-        const approvedLimits = rehearsalLimits(step, fees);
+        const limits = rehearsalLimits(step, fees);
+        const approvedGas = evaluationStep ? evaluationMarketGas[evaluationStep] : limits.maxGas;
+        const maxGas = approvedGas < limits.maxGas ? approvedGas : limits.maxGas;
+        const actionCost = maxGas * limits.maxFeePerGas;
+        const approvedLimits = evaluationStep ?
+          { ...limits, maxGas, maxCostWei: actionCost < limits.maxCostWei ? actionCost : limits.maxCostWei } : limits;
         assertStorage?.();
         store.assertClaim(requestId, claimId);
         authorized();
