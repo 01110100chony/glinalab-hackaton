@@ -12,18 +12,18 @@ type ReplayConfig = Omit<Generator, "access"> & { access?: Omit<NonNullable<Gene
 type Witness = Readonly<{ offerId: string; proposalId: string }>;
 const uint256Id = (value: unknown) => typeof value === "string" && /^[1-9][0-9]{0,77}$/.test(value) && BigInt(value) < 1n << 256n;
 
-function normalize(policy: PolicyConfigJson): PolicyConfigJson {
+export function normalizePolicyConfig(policy: PolicyConfigJson): PolicyConfigJson {
   return { formatVersion: policy.formatVersion,
     eur: { capBps: policy.eur.capBps, lockDurationSeconds: policy.eur.lockDurationSeconds },
     usd: { capBps: policy.usd.capBps, lockDurationSeconds: policy.usd.lockDurationSeconds }, pairsMask: policy.pairsMask };
 }
 
-function fields(policy: PolicyConfigJson) {
+export function policyFields(policy: PolicyConfigJson) {
   return { "eur.capBps": policy.eur.capBps, "eur.lockDurationSeconds": policy.eur.lockDurationSeconds,
     "usd.capBps": policy.usd.capBps, "usd.lockDurationSeconds": policy.usd.lockDurationSeconds, pairsMask: policy.pairsMask };
 }
 
-const fingerprint = (policy: PolicyConfigJson) => createHash("sha256").update(JSON.stringify(policy)).digest("hex");
+export const policyFingerprint = (policy: PolicyConfigJson) => createHash("sha256").update(JSON.stringify(policy)).digest("hex");
 const replay = (config: ReplayConfig): Generator => ({ ...config, access: config.access && {
   key: config.access.key, transport: config.access.transport, mode: "replay",
 } });
@@ -39,9 +39,9 @@ export function createPolicyIntentReplay(config: {
   return async (fixtureId: keyof typeof fixtures, baseline: unknown, signal: AbortSignal) => {
     if (!Object.hasOwn(fixtures, fixtureId) || !isPolicyConfig(baseline)) throw new Error("Invalid synthetic policy replay input");
     const { text, field, expected } = fixtures[fixtureId];
-    const base = normalize(baseline);
+    const base = normalizePolicyConfig(baseline);
     const request: DecisionRequest = {
-      schema_version: "lapllace-advisory-v1", request_id: randomUUID(), candidate_policy_hash: fingerprint(base), question_set_version: "1",
+      schema_version: "lapllace-advisory-v1", request_id: randomUUID(), candidate_policy_hash: policyFingerprint(base), question_set_version: "1",
       input: { clause_text: text, candidate_behavior: "Preservar os parâmetros fora do campo " + field,
         candidate_parameters: { ...base }, context: "Reprodução sintética local de Policy Studio" },
     };
@@ -49,14 +49,14 @@ export function createPolicyIntentReplay(config: {
     const metadata = { fixtureId, requestId: request.request_id, human_review_required: true as const, generation: generated.provenance };
     if (generated.status !== "needs_review" || !generated.value) return { ...metadata, status: generated.status, draft: null };
 
-    const candidateConfig = normalize(generated.value);
-    const before = fields(base);
-    const after = fields(candidateConfig);
+    const candidateConfig = normalizePolicyConfig(generated.value);
+    const before = policyFields(base);
+    const after = policyFields(candidateConfig);
     const changes = (Object.keys(before) as (keyof typeof before)[]).filter((key) => before[key] !== after[key]);
     if (changes.some((key) => key !== field) || expected !== null && after[field] !== expected) {
       return { ...metadata, status: "invalid_response" as const, draft: null };
     }
-    const review: DecisionRequest = { ...request, candidate_policy_hash: fingerprint(candidateConfig), input: {
+    const review: DecisionRequest = { ...request, candidate_policy_hash: policyFingerprint(candidateConfig), input: {
       ...request.input, candidate_parameters: { ...candidateConfig },
     } };
     const assessments = await Promise.all([jev.assess(review, signal), ...(luna ? [luna.assess(review, signal)] : [])]);
@@ -75,5 +75,5 @@ export function policyImpactInput(candidateConfig: unknown, cases: readonly Witn
       !cases.every((item) => item && Object.keys(item).length === 2 && uint256Id(item.offerId) && uint256Id(item.proposalId))) {
     throw new Error("Invalid P11 witnesses or policy");
   }
-  return { candidateConfig: normalize(candidateConfig), cases: cases.map(({ offerId, proposalId }) => ({ offerId, proposalId })) };
+  return { candidateConfig: normalizePolicyConfig(candidateConfig), cases: cases.map(({ offerId, proposalId }) => ({ offerId, proposalId })) };
 }
