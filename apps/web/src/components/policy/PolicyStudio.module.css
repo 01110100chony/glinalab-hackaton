@@ -527,3 +527,125 @@
     grid-template-columns: 1fr;
   }
 }
+
+.modeControlWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.intelligentPanel {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--select-border);
+  background-color: var(--bg-result);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stageRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.stageChip {
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.stageChipActive {
+  border-color: var(--select-border);
+  background-color: var(--select-bg);
+  color: var(--select-text);
+  font-weight: 600;
+}
+
+.stageChipWarn {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.stageChipDone {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.intentFieldsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.intentField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.intentTextarea,
+.intentTokenInput {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-recessed);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.intentActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.intentAlertBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--warn-border);
+  background-color: var(--warn-bg);
+}
+
+.studySummary {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.studyMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 48rem) {
+  .modeControlWrap {
+    align-items: flex-start;
+  }
+
+  .intentFieldsGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -303,3 +303,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+.synthesisBox {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--select-border);
+  background-color: var(--bg-result);
+  display: grid;
+  gap: 0.35rem;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}

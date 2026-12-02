@@ -1,139 +1,266 @@
 import type { SVGProps } from "react";
 
-interface IconProps extends SVGProps<SVGSVGElement> {
+export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }
 
+const BASE = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.75,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true as const,
+};
+
 export function CheckCircleIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.65" />
-      <path d="M6.5 10.2L8.9 12.6L13.7 7.6" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M8.5 12.25L11 14.75L16 9.5" />
     </svg>
   );
 }
 
 export function CheckIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M4.5 10.5L8.2 14.2L15.8 6.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M5 12.5L9.5 17L19 7.5" />
     </svg>
   );
 }
 
 export function AlertTriangleIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M10 3L18 16.75H2L10 3Z" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" />
-      <path d="M10 8V11.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
-      <circle cx="10" cy="14" r="0.9" fill="currentColor" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
     </svg>
   );
 }
 
 export function XCircleIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.65" />
-      <path d="M7.25 7.25L12.75 12.75M12.75 7.25L7.25 12.75" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M15 9l-6 6M9 9l6 6" />
     </svg>
   );
 }
 
 export function InfoIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.65" />
-      <path d="M10 9.25V14" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
-      <circle cx="10" cy="6.5" r="0.9" fill="currentColor" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
     </svg>
   );
 }
 
 export function ArrowRightIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M4.5 10H15.5M15.5 10L11 5.5M15.5 10L11 14.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
     </svg>
   );
 }
 
 export function ArrowUpRightIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M6 14L14 6M14 6H7.5M14 6V12.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M7 17L17 7" />
+      <path d="M8 7h9v9" />
     </svg>
   );
 }
 
 export function RotateCcwIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M4 10A6 6 0 1 0 5.7 5.8L4 7.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 4V7.5H7.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
     </svg>
   );
 }
 
 export function LockIcon({ size = 14, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <rect x="4.5" y="9" width="11" height="8" rx="2" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M7 9V6.5A3 3 0 0 1 13 6.5V9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="10" cy="13" r="1" fill="currentColor" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   );
 }
 
 export function ScanLineIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5H7M13 3.5H15A1.5 1.5 0 0 1 16.5 5V7M16.5 13V15A1.5 1.5 0 0 1 15 16.5H13M7 16.5H5A1.5 1.5 0 0 1 3.5 15V13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M5.5 10H14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+      <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+      <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+      <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+      <path d="M7 12h10" />
     </svg>
   );
 }
 
 export function FileSearchIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M5 2.75H12L15.5 6.25V17.25H5V2.75Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M7.5 10.5H12.5M7.5 13.5H10.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6" />
+      <circle cx="11.5" cy="14.5" r="2.5" />
+      <path d="M13.3 16.3L15.5 18.5" />
     </svg>
   );
 }
 
 export function SlidersIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M3.5 6H16.5M3.5 14H16.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="7" cy="6" r="2" fill="var(--bg-surface)" stroke="currentColor" strokeWidth="1.6" />
-      <circle cx="13" cy="14" r="2" fill="var(--bg-surface)" stroke="currentColor" strokeWidth="1.6" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
+      <path d="M2 14h4M10 8h4M18 16h4" />
     </svg>
   );
 }
 
 export function CopyIcon({ size = 14, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <rect x="7" y="7" width="9.5" height="9.5" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M12.5 7V4.5A1.5 1.5 0 0 0 11 3H4.5A1.5 1.5 0 0 0 3 4.5V11A1.5 1.5 0 0 0 4.5 12.5H7" stroke="currentColor" strokeWidth="1.6" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
     </svg>
   );
 }
 
 export function CloseIcon({ size = 16, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M18 6L6 18M6 6l12 12" />
     </svg>
   );
 }
 
 export function ChevronDownIcon({ size = 15, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
-      <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+/* Section & domain icons (Lucide-consistent 24x24 geometry) */
+
+export function LayoutDashboardIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <rect x="3" y="3" width="7" height="9" rx="1.5" />
+      <rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" />
+      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    </svg>
+  );
+}
+
+export function SendHorizontalIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M3.7 3.2L21 12L3.7 20.8a.6.6 0 0 1-.86-.65L5.2 12L2.84 3.85a.6.6 0 0 1 .86-.65Z" />
+      <path d="M5.2 12H21" />
+    </svg>
+  );
+}
+
+export function RepeatIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M17 2l4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="M7 22l-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    </svg>
+  );
+}
+
+export function HistoryIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+export function SlidersHorizontalIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3" />
+      <path d="M14 2v4M8 10v4M16 18v4" />
+    </svg>
+  );
+}
+
+export function ShieldCheckIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  );
+}
+
+export function BarChart3Icon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M3 3v18h18" />
+      <path d="M8 17v-5" />
+      <path d="M13 17V9" />
+      <path d="M18 17v-8" />
+    </svg>
+  );
+}
+
+export function FileCheck2Icon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6" />
+      <path d="M9 15l2 2 4-4" />
+    </svg>
+  );
+}
+
+export function SparklesIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+      <path d="M19 3v3M20.5 4.5h-3" />
+    </svg>
+  );
+}
+
+export function ActivityIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  );
+}
+
+export function GitCompareArrowsIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE} {...props}>
+      <circle cx="5" cy="6" r="3" />
+      <path d="M12 6h5a2 2 0 0 1 2 2v7" />
+      <path d="M15 9l-3-3 3-3" />
+      <circle cx="19" cy="18" r="3" />
+      <path d="M12 18H7a2 2 0 0 1-2-2V9" />
+      <path d="M9 15l3 3-3 3" />
     </svg>
   );
 }

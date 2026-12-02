@@ -30,6 +30,7 @@ export interface CompactRuleRow {
   label: string;
   status: string;
   passed: boolean;
+  state?: "pass" | "fail" | "pending";
 }
 
 interface RuleVerdictProps {
@@ -168,9 +169,8 @@ export function RuleVerdict({
         {correction ? (
           <button
             type="button"
-            className={`${styles.correctionBtn} ${
-              correction.tone === "warn" ? styles.correctionBtnWarn : ""
-            }`}
+            className={`${styles.correctionBtn} ${correction.tone === "warn" ? styles.correctionBtnWarn : ""
+              }`}
             onClick={correction.onClick}
             data-testid="verdict-correction-btn"
           >
@@ -230,14 +230,21 @@ export function RuleVerdict({
             <ChevronDownIcon size={15} className={styles.chevron} />
           </summary>
           <ul className={styles.rulesList}>
-            {rules.map((rule) => (
-              <li key={rule.id} className={styles.ruleRow}>
-                <span className={styles.ruleLabel}>{rule.label}</span>
-                <span className={rule.passed ? styles.rulePass : styles.ruleFail}>
-                  {rule.status}
-                </span>
-              </li>
-            ))}
+            {rules.map((rule) => {
+              const effectiveState = rule.state ?? (rule.passed ? "pass" : "fail");
+              const statusClass =
+                effectiveState === "pending"
+                  ? styles.rulePending
+                  : effectiveState === "pass"
+                    ? styles.rulePass
+                    : styles.ruleFail;
+              return (
+                <li key={rule.id} className={styles.ruleRow}>
+                  <span className={styles.ruleLabel}>{rule.label}</span>
+                  <span className={statusClass}>{rule.status}</span>
+                </li>
+              );
+            })}
           </ul>
         </details>
       ) : null}

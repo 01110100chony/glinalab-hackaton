@@ -289,3 +289,9 @@
     max-width: none;
   }
 }
+
+.rulePending {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--select-text);
+}

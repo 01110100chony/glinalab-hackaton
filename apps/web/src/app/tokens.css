@@ -29,64 +29,75 @@
     --radius-pill: 999rem;
 
     /* Editorial financial typographic scale */
-    --text-2xs: 0.6875rem;
-    --text-xs: 0.75rem;
+    --text-2xs: 0.75rem;
+    --text-xs: 0.8125rem;
     --text-sm: 0.875rem;
-    --text-base: 0.9375rem;
+    --text-base: 1rem;
     --text-md: 1.0625rem;
     --text-lg: 1.375rem;
     --text-xl: clamp(1.875rem, 1.55rem + 0.9vw, 2.25rem);
     --text-hero: clamp(2.375rem, 1.5rem + 3.1vw, 4.125rem);
     --text-amount: clamp(2.5rem, 1.9rem + 2.2vw, 3.75rem);
-    --text-kpi: clamp(1.125rem, 1rem + 0.35vw, 1.3125rem);
+    --text-kpi: clamp(1.1875rem, 1.05rem + 0.35vw, 1.375rem);
 
-    --transition-fast: 150ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    /* Shared motion tokens (120-180ms fast, 180-280ms state, 250-400ms panel) */
+    --motion-fast: 150ms;
+    --motion-state: 220ms;
+    --motion-panel: 300ms;
+    --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --motion-ease-spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+    --transition-fast: var(--motion-fast) var(--motion-ease-out);
 
     /* Primary theme: Editorial Financeiro — Grafite & Jade (data-theme="deep-ocean") */
-    --bg-canvas: #070C0A;
-    --bg-rail: #050908;
-    --bg-surface: #0E1612;
-    --bg-surface-elevated: #15211B;
-    --bg-surface-recessed: #0A110E;
-    --bg-hover: #1C2A23;
-    --segment-active-bg: #1B2C23;
+    --bg-canvas: #070D0B;
+    --bg-rail: #050A09;
+    --bg-surface: #0D1714;
+    --bg-surface-elevated: #14231E;
+    --bg-surface-recessed: #09110F;
+    --bg-result: #0F1A17;
+    --bg-hover: #1B2C26;
+    --segment-active-bg: #1A2D25;
 
-    --border-hairline: #18241E;
-    --border-subtle: #24342C;
-    --border-default: #354A40;
-    --border-control: #657F70;
-    --border-strong: #8AA395;
+    --border-hairline: #172520;
+    --border-subtle: #233630;
+    --border-default: #334C43;
+    --border-control: #638073;
+    --border-strong: #8AA79B;
 
-    --text-primary: #F1F1E9;
-    --text-secondary: #A6B3A9;
-    --text-muted: #8E9E93;
+    --text-primary: #F2F4EE;
+    --text-secondary: #B2C0B8;
+    --text-muted: #93A59B;
 
     --accent-primary: #C5E8D5;
     --accent-primary-hover: #DCF2E3;
-    --accent-on-primary: #13251A;
+    --accent-on-primary: #102318;
     --accent-text: #C5E8D5;
-    --accent-subtle: #1D2B22;
-    --accent-border: #5E7E6B;
+    --accent-subtle: #1A2D24;
+    --accent-border: #5E836E;
 
-    --ok-bg: #172A1F;
-    --ok-border: #4B8562;
+    --select-bg: #12222B;
+    --select-border: #5389A8;
+    --select-text: #C2E4F7;
+
+    --ok-bg: #152B20;
+    --ok-border: #4B8A66;
     --ok-text: #C5E8D5;
 
-    --warn-bg: #2B2618;
-    --warn-border: #9E864D;
-    --warn-text: #E7CE9D;
+    --warn-bg: #2B2516;
+    --warn-border: #A68B4B;
+    --warn-text: #EBD29D;
 
-    --danger-bg: #2F1C18;
-    --danger-border: #BD695C;
-    --danger-text: #FFB0A3;
+    --danger-bg: #2F1B18;
+    --danger-border: #C26B5D;
+    --danger-text: #FFB5A8;
 
-    --info-bg: #162326;
-    --info-border: #567B85;
-    --info-text: #C0DCE4;
+    --info-bg: #14242A;
+    --info-border: #568294;
+    --info-text: #C2E1EC;
 
-    --neutral-bg: #1A221D;
-    --neutral-border: #56665C;
-    --neutral-text: #CFD8D1;
+    --neutral-bg: #19221F;
+    --neutral-border: #576861;
+    --neutral-text: #D1DBD5;
 
     --focus-ring: #C5E8D5;
     --backdrop-scrim: rgba(5, 9, 7, 0.78);
@@ -117,6 +128,7 @@
     --bg-surface: #131316;
     --bg-surface-elevated: #1C1C21;
     --bg-surface-recessed: #0F0F12;
+    --bg-result: #16161B;
     --bg-hover: #24242B;
     --segment-active-bg: #272730;
 
@@ -136,6 +148,10 @@
     --accent-text: #E4E4E7;
     --accent-subtle: #202026;
     --accent-border: #6E6E7C;
+
+    --select-bg: #16202A;
+    --select-border: #5882A3;
+    --select-text: #CBE4F5;
 
     --ok-bg: #15251D;
     --ok-border: #4A8261;
@@ -174,6 +190,7 @@
     --bg-surface: #FFFFFF;
     --bg-surface-elevated: #F8F8F5;
     --bg-surface-recessed: #F1F2EE;
+    --bg-result: #FAFBF8;
     --bg-hover: #E5E7E1;
     --segment-active-bg: #FFFFFF;
 
@@ -193,6 +210,10 @@
     --accent-text: #165B3F;
     --accent-subtle: #E7F0EA;
     --accent-border: #5E7E6B;
+
+    --select-bg: #EBF4FA;
+    --select-border: #2B6D91;
+    --select-text: #123B52;
 
     --ok-bg: #ECF7F0;
     --ok-border: #1C744F;

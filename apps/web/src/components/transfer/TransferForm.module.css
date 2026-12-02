@@ -194,7 +194,10 @@
 .recipientDetail {
   padding-inline-start: 2.65rem;
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .actionsBlock {
@@ -317,6 +320,7 @@
   display: grid;
   gap: 0.5rem;
 }
+
 .edgeSelect {
   width: 100%;
   min-height: 2.65rem;

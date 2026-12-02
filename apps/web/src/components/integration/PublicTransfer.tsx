@@ -1,21 +1,30 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import type { Asset, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
+import type { Asset, Hash32, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
+import {
+  projectTransactionEvidence,
+  projectTransferEvidence,
+} from "@lapllace/contracts-api/execution-evidence";
 import { EditorialOpening } from "../assembly/EditorialOpening";
-import { LapLaceAssembly, type LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
 import { EconomicsLab } from "../economics/EconomicsLab";
 import { EvidenceCenter } from "../evidence/EvidenceCenter";
+import {
+  ExecutionInspectorDrawer,
+  type ExecutionInspectorData,
+} from "../inspector/ExecutionInspectorDrawer";
 import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
 import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
 import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDrawer";
-import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
+import { RuleVerdict, type CompactRuleRow, type VerdictKind } from "../transfer/RuleVerdict";
 import { LifecycleStepper, type LifecycleStepItem } from "../transfer/LifecycleStepper";
 import { SessionActivityTable, type ActivityRowItem } from "../transfer/SessionActivityTable";
-import { ArrowRightIcon, ArrowUpRightIcon, LockIcon, RotateCcwIcon } from "../ui/Icons";
+import { ActivityIcon, ArrowRightIcon, ArrowUpRightIcon, LockIcon, RotateCcwIcon } from "../ui/Icons";
 import { abbreviateHex, formatAtomsParts, formatBrasiliaTimestamp } from "./atoms";
 import {
   buildPublicRuleRows,
@@ -189,6 +198,13 @@ function buildEvidenceFromRead(read: ParsedTransferRead): EvidenceViewModel {
   };
 }
 
+const PUBLIC_PENDING_RULES: ReadonlyArray<CompactRuleRow> = [
+  { id: "eligibility", label: "Participantes", status: "A verificar", passed: false, state: "pending" },
+  { id: "jurisdiction", label: "Jurisdição", status: "A verificar", passed: false, state: "pending" },
+  { id: "lockup", label: "Carência", status: "A verificar", passed: false, state: "pending" },
+  { id: "concentration", label: "Concentração", status: "A verificar", passed: false, state: "pending" },
+];
+
 export function PublicTransfer({
   operational,
   initialSection = "transfer",
@@ -196,7 +212,6 @@ export function PublicTransfer({
   operational: boolean;
   initialSection?: WorkspaceSection;
 }) {
-  const transferStageRef = useRef<HTMLDivElement | null>(null);
   const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
   const lockRef = useRef(false);
 
@@ -219,6 +234,7 @@ export function PublicTransfer({
 
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+  const [inspectorData, setInspectorData] = useState<ExecutionInspectorData | null>(null);
   const [activity, setActivity] = useState<ActivityRowItem[]>([]);
 
   const attemptRaw = useSyncExternalStore(subscribeJournal, readJournalSnapshot, () => null);
@@ -540,22 +556,25 @@ export function PublicTransfer({
     };
 
     setActivity((prev) => {
-      if (prev.some((item) => item.id === `receipt-${parsed.txHash}`)) return prev;
-      return [
-        {
-          id: `receipt-${parsed.txHash}`,
-          kind: "TRANSFER",
-          timestampDisplay: `Bloco ${parsed.blockNumber}`,
-          asset: resolvedAsset,
-          amountAtoms: attemptItem.amountAtoms ?? PUBLIC_DEMO_AMOUNT_ATOMS,
-          counterparty: RECIPIENT_META[resolvedRole].label,
-          outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
-          tone: succeeded ? "ok" : "danger",
-          sourceTag: "Recibo",
-          evidence: receiptEvidence,
-        },
-        ...prev,
-      ];
+      const nextRow: ActivityRowItem = {
+        id: `attempt-${attemptItem.id}`,
+        kind: "TRANSFER",
+        timestampDisplay: `Bloco ${parsed.blockNumber}`,
+        asset: resolvedAsset,
+        amountAtoms: attemptItem.amountAtoms ?? PUBLIC_DEMO_AMOUNT_ATOMS,
+        counterparty: RECIPIENT_META[resolvedRole].label,
+        outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
+        tone: succeeded ? "ok" : "danger",
+        sourceTag: "Recibo",
+        evidence: receiptEvidence,
+      };
+      const idx = prev.findIndex(
+        (item) => item.id === `attempt-${attemptItem.id}` || item.id === `receipt-${parsed.txHash}`,
+      );
+      if (idx === -1) return [nextRow, ...prev];
+      const updated = [...prev];
+      updated[idx] = nextRow;
+      return updated;
     });
   }
 
@@ -724,9 +743,80 @@ export function PublicTransfer({
   }, [isStale, lastRead, recipientInfo.label]);
 
   const ruleRows = useMemo(() => {
-    if (!lastRead || isStale) return [];
+    if (!lastRead || isStale) return [...PUBLIC_PENDING_RULES];
     return buildPublicRuleRows(lastRead);
   }, [isStale, lastRead]);
+
+  function openPublicInspector() {
+    if (!lastRead) return;
+    const transfer = projectTransferEvidence({
+      origin: "eth_call",
+      requestId: lastRead.requestId ?? `public-${lastRead.snapshot.blockNumber}`,
+      chainId: lastRead.chainId,
+      snapshot: {
+        blockNumber: lastRead.snapshot.blockNumber,
+        blockHash: lastRead.snapshot.blockHash as Hash32,
+        blockTimestamp: lastRead.snapshot.blockTimestamp ?? "0",
+        manifestHash: lastRead.snapshot.manifestHash as Hash32,
+      },
+      policyRef: {
+        configHash: lastRead.policyRef.configHash as Hash32,
+        activationEpoch: lastRead.policyRef.activationEpoch,
+      },
+      asset: lastRead.asset,
+      recipientRole: lastRead.recipientRole,
+      amountAtoms: lastRead.amountAtoms,
+      materialResult: {
+        allowed: lastRead.allowed,
+        failureMask: lastRead.failureMask !== null ? String(lastRead.failureMask) : lastRead.allowed ? "0" : "1",
+        primaryReason: lastRead.primaryReason ?? null,
+        availableAt: lastRead.availableAt ?? "0",
+        maxIncomingAtoms: lastRead.maxIncomingAtoms ?? "0",
+      },
+      administrativeResult: {
+        allowed: lastRead.administrativeAllowed,
+        code: lastRead.administrativeCode ?? null,
+      },
+      ...(lastRead.sender?.groupId && lastRead.sender.balanceAtoms
+        ? {
+            sender: {
+              groupId: lastRead.sender.groupId,
+              balanceAtoms: lastRead.sender.balanceAtoms,
+              groupBalanceAtoms: lastRead.sender.balanceAtoms,
+            },
+          }
+        : {}),
+      ...(lastRead.recipient?.groupId && lastRead.recipient.groupBalanceAtoms
+        ? {
+            recipient: {
+              groupId: lastRead.recipient.groupId,
+              balanceAtoms: lastRead.recipient.groupBalanceAtoms,
+              groupBalanceAtoms: lastRead.recipient.groupBalanceAtoms,
+            },
+          }
+        : {}),
+      ...(lastRead.supplyAtoms ? { supplyAtoms: lastRead.supplyAtoms } : {}),
+    });
+
+    const transaction = savedAttempt
+      ? projectTransactionEvidence(
+          {
+            requestId: savedAttempt.id,
+            status: savedAttempt.lastStatus ?? "UNKNOWN",
+            txHash: savedAttempt.txHash as Hash32 | undefined,
+          },
+          undefined,
+          "observed",
+        )
+      : null;
+
+    setInspectorData({
+      title: `Fluxo na Sepolia · 30,00 ${lastRead.asset}`,
+      subtitle: `${lastRead.ownLease ? "Sessão reservada" : "Consulta pública"} → ${RECIPIENT_META[lastRead.recipientRole].label}`,
+      transfer,
+      transaction,
+    });
+  }
 
   // If a saved attempt was loaded from sessionStorage after a page refresh, surface pending state clearly.
   const effectiveVerdictKind: VerdictKind =
@@ -834,8 +924,12 @@ export function PublicTransfer({
             type="button"
             className={styles.subtleBtn}
             onClick={() => {
-              setActiveSection("transfer");
-              window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+              if (activeSection === "intro") {
+                setActiveSection("transfer");
+                window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+              } else {
+                workspaceAssemblyRef.current?.replay();
+              }
             }}
             data-testid="replay-workspace-assembly-btn"
           >
@@ -877,6 +971,11 @@ export function PublicTransfer({
             evidence={selectedEvidence}
             onClose={() => setSelectedEvidence(null)}
           />
+          <ExecutionInspectorDrawer
+            open={inspectorData !== null}
+            data={inspectorData}
+            onClose={() => setInspectorData(null)}
+          />
         </>
       }
     >
@@ -884,12 +983,19 @@ export function PublicTransfer({
         <EditorialOpening
           active={activeSection === "intro"}
           onEnterWorkspace={() => setActiveSection("transfer")}
+          onNavigateSection={setActiveSection}
           environmentFootNote="Sepolia · ativos fictícios"
         />
       ) : null}
 
       {activeSection === "transfer" ? (
-        <div ref={transferStageRef} className={styles.transferStage}>
+        <SectionAssemblyStage
+          key="transfer"
+          ref={workspaceAssemblyRef}
+          section="transfer"
+          active={activeSection === "transfer"}
+          className={styles.transferStage}
+        >
           <div className={styles.pageHeader}>
             <div>
               <p className={styles.kicker} data-build-layer="text">
@@ -901,26 +1007,20 @@ export function PublicTransfer({
               </h1>
             </div>
 
-            <div className={styles.contextBalances} data-build-layer="frame">
-              <div className={styles.balanceItem} data-build-layer="leaf">
-                <span className={styles.balanceLabel}>Quantidade da demonstração</span>
-                <strong className={`${styles.balanceValue} tabular-nums`}>
-                  30,00<span className={styles.balanceUnit}>{asset}</span>
-                </strong>
-              </div>
-              {senderBalanceText ? (
-                <div className={styles.balanceItem}>
+            {senderBalanceText ? (
+              <div className={styles.contextBalances} data-build-layer="frame">
+                <div className={styles.balanceItem} data-build-layer="leaf">
                   <span className={styles.balanceLabel}>Saldo na consulta</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
                     {senderBalanceText}
                   </strong>
                 </div>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </div>
 
           <div className={styles.workspace}>
-            <div className={styles.composer} data-build-layer="frame">
+            <div className={styles.composer} data-build-layer="frame" data-build-connect="1">
               <form
                 action="/api/public/transfer"
                 method="get"
@@ -998,7 +1098,7 @@ export function PublicTransfer({
                     </select>
                   </div>
                   <p className={styles.recipientDetail} data-build-layer="text">
-                    {recipientInfo.detail}
+                    <strong>{recipientInfo.label}</strong> · {recipientInfo.detail}
                   </p>
                 </div>
 
@@ -1079,52 +1179,67 @@ export function PublicTransfer({
               </div>
             </div>
 
-            <RuleVerdict
-              kind={busy ? "checking" : effectiveVerdictKind}
-              headingRight={lease ? "Sessão Sepolia" : "Consulta pública"}
-              title={effectiveVerdictTitle}
-              description={effectiveVerdictDesc}
-              statusMeta={busy ? undefined : statusMeta || undefined}
-              asStatusRegion={true}
-              primaryAction={
-                savedAttempt
-                  ? {
-                    label: "Verificar recibo",
-                    onClick: () => void runExclusive(handleCheckReceipt),
-                    disabled: busy,
-                    testId: "public-check-receipt-btn",
-                  }
-                  : null
-              }
-              secondaryAction={
-                savedAttempt?.recoverable && !txHash
-                  ? {
-                    label: "Retomar envio com a mesma chave",
-                    onClick: () => void runExclusive(handleRecoverAction),
-                    disabled: busy,
-                    testId: "public-recover-action-btn",
-                  }
-                  : null
-              }
-              secondaryLink={
-                txHash
-                  ? {
-                    label: "Ver tentativa na Sepolia",
-                    href: `${SEPOLIA_EXPLORER_TX_BASE}${txHash}`,
-                  }
-                  : null
-              }
-              concentration={concentrationProps}
-              rules={ruleRows}
-              onOpenEvidence={
-                lastRead && !isStale
-                  ? () => setSelectedEvidence(buildEvidenceFromRead(lastRead))
-                  : undefined
-              }
-              evidenceDisabled={!lastRead || isStale}
-              evidenceLabel="Ver evidência da consulta"
-              buildLayers={true}
-            />
+            <div data-build-connect="2">
+              <RuleVerdict
+                kind={busy ? "checking" : effectiveVerdictKind}
+                headingRight={lease ? "Sessão Sepolia" : "Consulta pública"}
+                title={effectiveVerdictTitle}
+                description={effectiveVerdictDesc}
+                statusMeta={busy ? undefined : statusMeta || undefined}
+                asStatusRegion={true}
+                primaryAction={
+                  savedAttempt
+                    ? {
+                      label: "Verificar recibo",
+                      onClick: () => void runExclusive(handleCheckReceipt),
+                      disabled: busy,
+                      testId: "public-check-receipt-btn",
+                    }
+                    : null
+                }
+                secondaryAction={
+                  savedAttempt?.recoverable && !txHash
+                    ? {
+                      label: "Retomar envio com a mesma chave",
+                      onClick: () => void runExclusive(handleRecoverAction),
+                      disabled: busy,
+                      testId: "public-recover-action-btn",
+                    }
+                    : null
+                }
+                secondaryLink={
+                  txHash
+                    ? {
+                      label: "Ver tentativa na Sepolia",
+                      href: `${SEPOLIA_EXPLORER_TX_BASE}${txHash}`,
+                    }
+                    : null
+                }
+                concentration={concentrationProps}
+                rules={ruleRows}
+                onOpenEvidence={
+                  lastRead && !isStale
+                    ? () => setSelectedEvidence(buildEvidenceFromRead(lastRead))
+                    : undefined
+                }
+                evidenceDisabled={!lastRead || isStale}
+                evidenceLabel="Ver evidência da consulta"
+                extraFooter={
+                  lastRead && !isStale ? (
+                    <button
+                      type="button"
+                      className={styles.subtleBtn}
+                      onClick={openPublicInspector}
+                      data-testid="open-inspector-btn"
+                    >
+                      <ActivityIcon size={14} />
+                      <span>Inspecionar fluxo</span>
+                    </button>
+                  ) : null
+                }
+                buildLayers={true}
+              />
+            </div>
           </div>
 
           <LifecycleStepper steps={lifecycleSteps} ariaLabel="Etapas da transferência na Sepolia" />
@@ -1148,50 +1263,89 @@ export function PublicTransfer({
               ))}
             </div>
           </section>
-
-          <LapLaceAssembly
-            ref={workspaceAssemblyRef}
-            rootRef={transferStageRef}
-            active={activeSection === "transfer"}
-            onceKey="lapllace-workspace-assembly-v1"
-          />
-        </div>
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "market" ? (
-        <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+        <SectionAssemblyStage
+          key="market"
+          ref={workspaceAssemblyRef}
+          section="market"
+          active={activeSection === "market"}
+        >
+          <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "activity" ? (
-        <SessionActivityTable
-          rows={activity}
-          footnote="Consultas on-chain (eth_call) e recibos desta navegação na Sepolia."
-          onSelectEvidence={setSelectedEvidence}
-          onStartTransfer={() => setActiveSection("transfer")}
-        />
+        <SectionAssemblyStage
+          key="activity"
+          ref={workspaceAssemblyRef}
+          section="activity"
+          active={activeSection === "activity"}
+        >
+          <SessionActivityTable
+            rows={activity}
+            footnote="Consultas on-chain (eth_call) e recibos desta navegação na Sepolia."
+            onSelectEvidence={setSelectedEvidence}
+            onStartTransfer={() => setActiveSection("transfer")}
+          />
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "policies" ? (
-        <PolicyStudio
-          activePolicy={SEPOLIA_INITIAL_POLICY}
-          activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
-          configHash={lastRead?.policyRef.configHash ?? null}
-          sourceLabel={
-            lastRead
-              ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Versão ${lastRead.policyRef.activationEpoch}`
-              : "Sepolia · Referência bloco 12.242.515"
-          }
-          footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
-          deployedLinks={SEPOLIA_DEPLOY_LINKS}
-        />
+        <SectionAssemblyStage
+          key="policies"
+          ref={workspaceAssemblyRef}
+          section="policies"
+          active={activeSection === "policies"}
+        >
+          <PolicyStudio
+            activePolicy={SEPOLIA_INITIAL_POLICY}
+            activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
+            configHash={lastRead?.policyRef.configHash ?? null}
+            sourceLabel={
+              lastRead
+                ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Versão ${lastRead.policyRef.activationEpoch}`
+                : "Sepolia · Referência bloco 12.242.515"
+            }
+            footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
+            deployedLinks={SEPOLIA_DEPLOY_LINKS}
+          />
+        </SectionAssemblyStage>
       ) : null}
 
-      {activeSection === "reserve" ? <ReserveMonitor /> : null}
+      {activeSection === "reserve" ? (
+        <SectionAssemblyStage
+          key="reserve"
+          ref={workspaceAssemblyRef}
+          section="reserve"
+          active={activeSection === "reserve"}
+        >
+          <ReserveMonitor />
+        </SectionAssemblyStage>
+      ) : null}
 
-      {activeSection === "economics" ? <EconomicsLab /> : null}
+      {activeSection === "economics" ? (
+        <SectionAssemblyStage
+          key="economics"
+          ref={workspaceAssemblyRef}
+          section="economics"
+          active={activeSection === "economics"}
+        >
+          <EconomicsLab />
+        </SectionAssemblyStage>
+      ) : null}
 
       {activeSection === "evidence" ? (
-        <EvidenceCenter sessionRows={activity} onSelectEvidence={setSelectedEvidence} />
+        <SectionAssemblyStage
+          key="evidence"
+          ref={workspaceAssemblyRef}
+          section="evidence"
+          active={activeSection === "evidence"}
+        >
+          <EvidenceCenter sessionRows={activity} onSelectEvidence={setSelectedEvidence} />
+        </SectionAssemblyStage>
       ) : null}
     </AppShell>
   );

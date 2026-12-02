@@ -76,8 +76,12 @@ export function SessionActivityTable({
     <section className={styles.section} aria-label="Registro de atividade" data-testid="activity-section">
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Registro de operações</p>
-          <h1 className={styles.title}>Atividade.</h1>
+          <p className={styles.kicker} data-build-layer="text">
+            Registro de operações
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Atividade.
+          </h1>
         </div>
 
         {rows.length > 0 ? (
@@ -111,9 +115,11 @@ export function SessionActivityTable({
       </div>
 
       {rows.length === 0 ? (
-        <div className={styles.emptyState} data-testid="activity-empty">
-          <h2 className={styles.emptyTitle}>Nenhuma transferência ainda.</h2>
-          <p className={styles.emptyDesc}>
+        <div className={styles.emptyState} data-testid="activity-empty" data-build-layer="frame">
+          <h2 className={styles.emptyTitle} data-build-layer="text">
+            Nenhuma transferência ainda.
+          </h2>
+          <p className={styles.emptyDesc} data-build-layer="text">
             Sua primeira operação aparecerá aqui. Consultas e envios ficam registrados separadamente,
             cada um com acesso à sua evidência.
           </p>
@@ -122,20 +128,21 @@ export function SessionActivityTable({
             className={styles.primaryBtn}
             onClick={onStartTransfer}
             data-testid="empty-new-transfer-btn"
+            data-build-layer="leaf"
           >
             <span>Nova transferência</span>
             <ArrowUpRightIcon size={15} />
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <div className={styles.emptyState}>
+        <div className={styles.emptyState} data-build-layer="frame">
           <h2 className={styles.emptyTitle}>Nenhum registro neste filtro.</h2>
           <p className={styles.emptyDesc}>
             Altere o filtro acima para visualizar as demais consultas ou envios da sessão.
           </p>
         </div>
       ) : (
-        <div className={styles.tableContainer}>
+        <div className={styles.tableContainer} data-build-layer="frame">
           <table className={styles.table} data-testid="activity-table">
             <thead>
               <tr>

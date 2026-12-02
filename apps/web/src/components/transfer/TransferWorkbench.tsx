@@ -1,9 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Asset, RecipientRole } from "@lapllace/contracts-api";
+import type { Asset, Hash32, RecipientRole } from "@lapllace/contracts-api";
+import {
+  projectTransactionEvidence,
+  projectTransferEvidence,
+} from "@lapllace/contracts-api/execution-evidence";
 import { EditorialOpening } from "../assembly/EditorialOpening";
-import { LapLaceAssembly, type LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
+import {
+  ExecutionInspectorDrawer,
+  type ExecutionInspectorData,
+} from "../inspector/ExecutionInspectorDrawer";
 import {
   formatAtomsInput,
   formatAtomsParts,
@@ -26,7 +35,7 @@ import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
-import { RotateCcwIcon } from "../ui/Icons";
+import { ActivityIcon, RotateCcwIcon } from "../ui/Icons";
 import { ConfirmTransferDialog } from "./ConfirmTransferDialog";
 import {
   EvidenceDrawer,
@@ -96,13 +105,21 @@ function outcomeForExecution(execution: ExecutionResponse): {
   return { label: "Consulta indisponível", tone: "warn" };
 }
 
+const ZERO_HASH = `0x${"00".repeat(32)}` as Hash32;
+
+const PENDING_RULES: ReadonlyArray<CompactRuleRow> = [
+  { id: "eligibility", label: "Participantes", status: "A verificar", passed: false, state: "pending" },
+  { id: "jurisdiction", label: "Jurisdição", status: "A verificar", passed: false, state: "pending" },
+  { id: "lockup", label: "Carência", status: "A verificar", passed: false, state: "pending" },
+  { id: "concentration", label: "Concentração", status: "A verificar", passed: false, state: "pending" },
+];
+
 export function TransferWorkbench({
   gateway: providedGateway,
   initialSection = "transfer",
   initialSnapshot,
 }: TransferWorkbenchProps) {
   const gatewayRef = useRef<TransferGateway>(providedGateway ?? createFixtureTransferGateway());
-  const transferStageRef = useRef<HTMLDivElement | null>(null);
   const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -125,6 +142,7 @@ export function TransferWorkbench({
 
   const [confirmOpen, setConfirmOpen] = useState<boolean>(false);
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+  const [inspectorData, setInspectorData] = useState<ExecutionInspectorData | null>(null);
   const [activity, setActivity] = useState<ActivityRecord[]>([]);
   const [politeAnnouncement, setPoliteAnnouncement] = useState<string>("");
   const [assertiveAnnouncement, setAssertiveAnnouncement] = useState<string>("");
@@ -417,7 +435,17 @@ export function TransferWorkbench({
         preflightSnapshot: preflight,
         executionSnapshot: reconciled,
       };
-      setActivity((prev) => [record, ...prev]);
+      setActivity((prev) => {
+        const idx = prev.findIndex(
+          (item) =>
+            item.kind === "EXECUTION" &&
+            item.executionSnapshot?.idempotencyKey === execution.idempotencyKey,
+        );
+        if (idx === -1) return [record, ...prev];
+        const next = [...prev];
+        next[idx] = { ...record, id: prev[idx].id };
+        return next;
+      });
       setPoliteAnnouncement("Tentativa reconciliada na simulação local sem novo envio.");
     } finally {
       setIsBusy(false);
@@ -456,6 +484,69 @@ export function TransferWorkbench({
         session.networkLabel,
       ),
     );
+  }
+
+  function openCurrentInspector() {
+    if (!session || !preflight || !selectedRecipient) return;
+    const transfer = projectTransferEvidence({
+      origin: "fixture",
+      requestId: preflight.requestId,
+      chainId: "31337",
+      snapshot: {
+        blockNumber: "1",
+        blockHash: ZERO_HASH,
+        blockTimestamp: preflight.evaluatedAtEpoch,
+        manifestHash: ZERO_HASH,
+      },
+      policyRef: {
+        configHash: (session.policy.configHash as Hash32 | null) ?? ZERO_HASH,
+        activationEpoch: preflight.activationEpoch,
+      },
+      asset,
+      recipientRole,
+      amountAtoms: preflight.actionPayload.args.amountAtoms,
+      materialResult: {
+        allowed: preflight.allowed,
+        failureMask: String(preflight.failureMask),
+        primaryReason: preflight.primaryError?.code ?? null,
+        availableAt: preflight.availableAtEpoch ?? "0",
+        maxIncomingAtoms: preflight.maxIncomingAtoms,
+      },
+      administrativeResult: {
+        allowed: preflight.allowed,
+        code: preflight.primaryError?.code ?? null,
+      },
+      sender: {
+        groupId: session.participant.groupId,
+        balanceAtoms: availableBalanceAtoms,
+        groupBalanceAtoms: availableBalanceAtoms,
+      },
+      recipient: {
+        groupId: selectedRecipient.groupId,
+        balanceAtoms: preflight.concentration.beforeAtoms,
+        groupBalanceAtoms: preflight.concentration.beforeAtoms,
+      },
+      supplyAtoms: preflight.concentration.fixedSupplyAtoms,
+    });
+
+    const transaction = execution
+      ? projectTransactionEvidence(
+          {
+            requestId: execution.requestId,
+            status: execution.txState,
+            txHash: (execution.txHash as Hash32 | null) ?? undefined,
+          },
+          undefined,
+          "fixture",
+        )
+      : null;
+
+    setInspectorData({
+      title: `Fluxo de transferência · ${formatAtomsParts(preflight.actionPayload.args.amountAtoms).compact} ${asset}`,
+      subtitle: `${session.participant.displayName} → ${selectedRecipient.displayName}`,
+      transfer,
+      transaction,
+    });
   }
 
   const activityRows = useMemo(() => {
@@ -530,6 +621,7 @@ export function TransferWorkbench({
     verdictKind = "stale";
     verdictTitle = "Verifique novamente.";
     verdictDesc = "Os dados mudaram. Consulte este cenário antes de abrir a revisão.";
+    compactRules = [...PENDING_RULES];
   } else if (preflight.primaryError?.code === "RPC_UNAVAILABLE") {
     verdictKind = "unavailable";
     verdictTitle = "Consulta indisponível.";
@@ -685,8 +777,12 @@ export function TransferWorkbench({
             type="button"
             className={styles.subtleBtn}
             onClick={() => {
-              setActiveSection("transfer");
-              window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+              if (activeSection === "intro") {
+                setActiveSection("transfer");
+                window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
+              } else {
+                workspaceAssemblyRef.current?.replay();
+              }
             }}
             data-testid="replay-workspace-assembly-btn"
           >
@@ -732,6 +828,11 @@ export function TransferWorkbench({
             evidence={selectedEvidence}
             onClose={() => setSelectedEvidence(null)}
           />
+          <ExecutionInspectorDrawer
+            open={inspectorData !== null}
+            data={inspectorData}
+            onClose={() => setInspectorData(null)}
+          />
         </>
       }
     >
@@ -739,12 +840,19 @@ export function TransferWorkbench({
         <EditorialOpening
           active={activeSection === "intro"}
           onEnterWorkspace={() => setActiveSection("transfer")}
+          onNavigateSection={setActiveSection}
           environmentFootNote="Simulação local · ativos fictícios"
         />
       ) : null}
 
       {activeSection === "transfer" ? (
-        <div ref={transferStageRef} className={styles.transferStage}>
+        <SectionAssemblyStage
+          key="transfer"
+          ref={workspaceAssemblyRef}
+          section="transfer"
+          active={activeSection === "transfer"}
+          className={styles.transferStage}
+        >
           <div className={styles.pageHeader}>
             <div>
               <p className={styles.kicker} data-build-layer="text">
@@ -800,77 +908,131 @@ export function TransferWorkbench({
               buildLayers={true}
             />
 
-            <RuleVerdict
-              kind={verdictKind}
-              headingRight="Simulação local"
-              title={verdictTitle}
-              description={verdictDesc}
-              statusMeta={verdictMeta}
-              correction={verdictCorrection}
-              primaryAction={verdictPrimaryAction}
-              concentration={
-                showConcentration && preflight
-                  ? {
-                    groupLabel: `Grupo de destino (${preflight.concentration.recipientGroupId})`,
-                    beforePercentBps: preflight.concentration.beforePercentBps,
-                    afterPercentBps: preflight.concentration.afterPercentBps,
-                    capBps: preflight.concentration.capBps,
-                    exceedsCap: preflight.concentration.exceedsCap,
-                    known: true,
-                  }
-                  : null
-              }
-              rules={compactRules}
-              onOpenEvidence={openCurrentEvidence}
-              evidenceDisabled={evidenceDisabled}
-              evidenceLabel={evidenceLabel}
-              buildLayers={true}
-            />
+            <div data-build-connect="2">
+              <RuleVerdict
+                kind={verdictKind}
+                headingRight="Simulação local"
+                title={verdictTitle}
+                description={verdictDesc}
+                statusMeta={verdictMeta}
+                correction={verdictCorrection}
+                primaryAction={verdictPrimaryAction}
+                concentration={
+                  showConcentration && preflight
+                    ? {
+                      groupLabel: `Grupo de destino (${preflight.concentration.recipientGroupId})`,
+                      beforePercentBps: preflight.concentration.beforePercentBps,
+                      afterPercentBps: preflight.concentration.afterPercentBps,
+                      capBps: preflight.concentration.capBps,
+                      exceedsCap: preflight.concentration.exceedsCap,
+                      known: true,
+                    }
+                    : null
+                }
+                rules={compactRules}
+                onOpenEvidence={openCurrentEvidence}
+                evidenceDisabled={evidenceDisabled}
+                evidenceLabel={evidenceLabel}
+                extraFooter={
+                  preflight && !isStale ? (
+                    <button
+                      type="button"
+                      className={styles.subtleBtn}
+                      onClick={openCurrentInspector}
+                      data-testid="open-inspector-btn"
+                    >
+                      <ActivityIcon size={14} />
+                      <span>Inspecionar fluxo</span>
+                    </button>
+                  ) : null
+                }
+                buildLayers={true}
+              />
+            </div>
           </div>
 
           <LifecycleStepper steps={localLifecycleSteps} ariaLabel="Etapas da transferência simulada" />
-
-          <LapLaceAssembly
-            ref={workspaceAssemblyRef}
-            rootRef={transferStageRef}
-            active={activeSection === "transfer"}
-            onceKey="lapllace-workspace-assembly-v1"
-          />
-        </div>
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "market" ? (
-        <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+        <SectionAssemblyStage
+          key="market"
+          ref={workspaceAssemblyRef}
+          section="market"
+          active={activeSection === "market"}
+        >
+          <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "activity" ? (
-        <SessionActivityTable
-          rows={activityRows}
-          footnote="Registros da simulação local. Nenhum envio ou recibo de rede é gerado neste modo."
-          onSelectEvidence={setSelectedEvidence}
-          onStartTransfer={() => setActiveSection("transfer")}
-        />
+        <SectionAssemblyStage
+          key="activity"
+          ref={workspaceAssemblyRef}
+          section="activity"
+          active={activeSection === "activity"}
+        >
+          <SessionActivityTable
+            rows={activityRows}
+            footnote="Registros da simulação local. Nenhum envio ou recibo de rede é gerado neste modo."
+            onSelectEvidence={setSelectedEvidence}
+            onStartTransfer={() => setActiveSection("transfer")}
+          />
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "policies" ? (
-        <PolicyStudio
-          activePolicy={session.policy.config}
-          activationEpoch={session.policy.activationEpoch}
-          configHash={session.policy.configHash}
-          sourceLabel="Política v1 · Simulação local"
-          footnote="Os parâmetros acima refletem a política vigente na simulação local."
-        />
+        <SectionAssemblyStage
+          key="policies"
+          ref={workspaceAssemblyRef}
+          section="policies"
+          active={activeSection === "policies"}
+        >
+          <PolicyStudio
+            activePolicy={session.policy.config}
+            activationEpoch={session.policy.activationEpoch}
+            configHash={session.policy.configHash}
+            sourceLabel="Política v1 · Simulação local"
+            footnote="Os parâmetros acima refletem a política vigente na simulação local."
+          />
+        </SectionAssemblyStage>
       ) : null}
 
-      {activeSection === "reserve" ? <ReserveMonitor /> : null}
+      {activeSection === "reserve" ? (
+        <SectionAssemblyStage
+          key="reserve"
+          ref={workspaceAssemblyRef}
+          section="reserve"
+          active={activeSection === "reserve"}
+        >
+          <ReserveMonitor />
+        </SectionAssemblyStage>
+      ) : null}
 
-      {activeSection === "economics" ? <EconomicsLab /> : null}
+      {activeSection === "economics" ? (
+        <SectionAssemblyStage
+          key="economics"
+          ref={workspaceAssemblyRef}
+          section="economics"
+          active={activeSection === "economics"}
+        >
+          <EconomicsLab />
+        </SectionAssemblyStage>
+      ) : null}
 
       {activeSection === "evidence" ? (
-        <EvidenceCenter
-          sessionRows={activityRows}
-          onSelectEvidence={setSelectedEvidence}
-        />
+        <SectionAssemblyStage
+          key="evidence"
+          ref={workspaceAssemblyRef}
+          section="evidence"
+          active={activeSection === "evidence"}
+        >
+          <EvidenceCenter
+            sessionRows={activityRows}
+            onSelectEvidence={setSelectedEvidence}
+          />
+        </SectionAssemblyStage>
       ) : null}
     </AppShell>
   );

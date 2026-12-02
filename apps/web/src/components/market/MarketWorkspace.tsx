@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { OfferState, ProposalState } from "@lapllace/contracts-api";
+import type { Hash32, OfferState, ProposalState } from "@lapllace/contracts-api";
+import {
+  projectSettlementEvidence,
+  projectTransactionEvidence,
+} from "@lapllace/contracts-api/execution-evidence";
+import {
+  ExecutionInspectorDrawer,
+  type ExecutionInspectorData,
+} from "../inspector/ExecutionInspectorDrawer";
 import {
   abbreviateHex,
   formatAtomsParts,
@@ -14,6 +22,7 @@ import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
 import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDrawer";
 import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
 import { FileSearchIcon, RotateCcwIcon } from "../ui/Icons";
+import { SettlementVisualizer } from "./SettlementVisualizer";
 import {
   admitMarketRole,
   fetchFullMarketBook,
@@ -219,6 +228,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const [verdictMeta, setVerdictMeta] = useState<string | undefined>(undefined);
   const [pendingReview, setPendingReview] = useState<PendingReview | null>(null);
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+  const [inspectorData, setInspectorData] = useState<ExecutionInspectorData | null>(null);
 
   const attemptRaw = useSyncExternalStore(subscribeMarketAttempt, readMarketAttemptRaw, () => null);
   const attempt = useMemo(() => parseSavedMarketAttempt(attemptRaw), [attemptRaw]);
@@ -357,6 +367,87 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     if (!book || !selectedOffer) return [];
     return book.proposals.filter((p) => p.offerId === selectedOffer.id);
   }, [book, selectedOffer]);
+
+  const featuredProposal = useMemo(() => {
+    if (offerProposals.length === 0) return null;
+    return (
+      offerProposals.find((p) => p.state === "LIVE") ??
+      offerProposals.find((p) => p.state === "SETTLED") ??
+      offerProposals[0]
+    );
+  }, [offerProposals]);
+
+  const settlementProjection = useMemo(() => {
+    if (!book || !selectedOffer || !featuredProposal) return null;
+    const settledLog = book.history.find(
+      (item) =>
+        item.event === "TradeSettled" &&
+        item.details.offerId === selectedOffer.id &&
+        item.details.proposalId === featuredProposal.id,
+    );
+    const execution =
+      settledLog
+        ? projectTransactionEvidence(
+            {
+              requestId: `event-${settledLog.key}`,
+              status: "MINED_SUCCESS",
+              txHash: settledLog.txHash as Hash32,
+            },
+            {
+              requestId: `event-${settledLog.key}`,
+              status: "MINED_SUCCESS",
+              txHash: settledLog.txHash as Hash32,
+              receipt: {
+                origin: "receipt",
+                status: "success",
+                blockNumber: settledLog.blockNumber,
+                blockHash: settledLog.blockHash as Hash32,
+              },
+            },
+            "observed",
+          )
+        : attempt
+          ? projectTransactionEvidence(
+              {
+                requestId: attempt.requestId ?? attempt.idempotencyKey,
+                status: attempt.lastStatus ?? (attempt.status === "PENDING" ? "BROADCAST" : attempt.status),
+                txHash: attempt.txHash as Hash32 | undefined,
+              },
+              undefined,
+              "observed",
+            )
+          : undefined;
+
+    return projectSettlementEvidence(
+      {
+        origin: "eth_call",
+        chainId: book.chainId,
+        snapshot: book.snapshot,
+        policyRef: book.policyRef,
+        offerId: selectedOffer.id,
+        proposalId: featuredProposal.id,
+        termsHash: featuredProposal.terms.termsHash,
+        baseAmountAtoms: selectedOffer.baseAmountAtoms,
+        price: {
+          grossQuoteAtoms: featuredProposal.terms.grossQuoteAtoms,
+          spreadAtoms: featuredProposal.terms.spreadAtoms,
+          penaltyAtoms: featuredProposal.terms.penaltyAtoms,
+          sellerNetAtoms: featuredProposal.terms.sellerNetAtoms,
+          totalBuyerAtoms: featuredProposal.terms.totalBuyerAtoms,
+        },
+        preflight: null,
+      },
+      execution,
+      book.history.map((item) => ({
+        event: item.event,
+        txHash: item.txHash as Hash32,
+        blockNumber: item.blockNumber,
+        blockHash: item.blockHash as Hash32,
+        logIndex: item.logIndex,
+        details: item.details,
+      })),
+    );
+  }, [attempt, book, featuredProposal, selectedOffer]);
 
   async function runPreflightForReview(
     action: MarketAction,
@@ -764,8 +855,12 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     <section className={styles.section} aria-label="Mercado secundário" data-testid="market-section">
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Mercado secundário · EURf / USDf</p>
-          <h1 className={styles.title}>Mercado.</h1>
+          <p className={styles.kicker} data-build-layer="text">
+            Mercado secundário · EURf / USDf
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Mercado.
+          </h1>
           {authorizedRole ? (
             <p className={styles.sessionMeta} data-testid="market-admission-active">
               Sessão de demonstração ativa ({authorizedRole === "seller" ? "Vendedor" : "Comprador"})
@@ -819,79 +914,89 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           <p className={styles.unavailableDesc}>Consultando snapshot canônico do mercado.</p>
         </div>
       ) : unavailable || !book ? (
-        <div className={styles.unavailableBox} data-testid="market-unavailable" role="status">
-          <h2 className={styles.unavailableTitle}>
-            {unavailable?.code === "NOT_AUTHORIZED"
-              ? "Entre com um papel para negociar."
-              : "Mercado indisponível nesta sessão."}
-          </h2>
-          <p className={styles.unavailableDesc}>
-            {unavailable?.message ?? "O livro de ofertas não está acessível sem sessão ativa."} Nenhuma
-            oferta, cotação ou liquidação fictícia é exibida sem resposta real de{" "}
-            <code>/api/offers</code>.
-          </p>
-
-          <div className={styles.admissionPanel} data-testid="market-admission-panel">
-            <div className={styles.admissionHeader}>
-              <strong className={styles.subTitle}>Admissão anônima por papel</strong>
-              <span className={styles.metaText} data-testid="market-admission-label">
-                {admissionLabels[admissionUnavailable ? "unavailable" : admissionState.kind]}
-              </span>
-            </div>
-            <p className={styles.admissionMessage} data-testid="market-admission-status">
-              {marketUnavailable && admissionState.kind === "idle"
-                ? "A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde."
-                : admissionState.message}
+        <div className={styles.unavailableStack}>
+          <div
+            className={styles.unavailableBox}
+            data-testid="market-unavailable"
+            role="status"
+            data-build-layer="frame"
+            data-build-connect="1"
+          >
+            <h2 className={styles.unavailableTitle} data-build-layer="text">
+              {unavailable?.code === "NOT_AUTHORIZED"
+                ? "Entre com um papel para negociar."
+                : "Mercado indisponível nesta sessão."}
+            </h2>
+            <p className={styles.unavailableDesc} data-build-layer="text">
+              {unavailable?.message ?? "Não foi possível atualizar os dados sem sessão ativa."} Nenhuma
+              oferta, cotação ou liquidação fictícia é exibida sem resposta real de{" "}
+              <code>/api/offers</code>.
             </p>
-            <div className={styles.unavailableActions}>
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                disabled={busy || admissionUnavailable}
-                onClick={() => void handleStartAdmission("seller")}
-                data-testid="market-admit-seller"
-              >
-                Entrar como Vendedor (EURf)
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                disabled={busy || admissionUnavailable}
-                onClick={() => void handleStartAdmission("buyer")}
-                data-testid="market-admit-buyer"
-              >
-                Entrar como Comprador (USDf)
-              </button>
-              {admissionState.kind === "ambiguous" && admissionState.role && admissionState.challengeReady ? (
+
+            <div className={styles.admissionPanel} data-testid="market-admission-panel" data-build-layer="leaf">
+              <div className={styles.admissionHeader}>
+                <strong className={styles.subTitle}>Escolha como participar</strong>
+                <span className={styles.metaText} data-testid="market-admission-label">
+                  {admissionLabels[admissionUnavailable ? "unavailable" : admissionState.kind]}
+                </span>
+              </div>
+              <p className={styles.admissionMessage} data-testid="market-admission-status">
+                {marketUnavailable && admissionState.kind === "idle"
+                  ? "A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde."
+                  : admissionState.message}
+              </p>
+              <div className={styles.unavailableActions}>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  disabled={busy || admissionUnavailable}
+                  onClick={() => void handleStartAdmission("seller")}
+                  data-testid="market-admit-seller"
+                >
+                  Entrar como Vendedor (EURf)
+                </button>
                 <button
                   type="button"
                   className={styles.secondaryBtn}
-                  disabled={busy}
-                  onClick={() => void handleStartAdmission(admissionState.role!, true)}
-                  data-testid="market-recover-admission-btn"
+                  disabled={busy || admissionUnavailable}
+                  onClick={() => void handleStartAdmission("buyer")}
+                  data-testid="market-admit-buyer"
                 >
-                  Retomar admissão pendente
+                  Entrar como Comprador (USDf)
+                </button>
+                {admissionState.kind === "ambiguous" && admissionState.role && admissionState.challengeReady ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    disabled={busy}
+                    onClick={() => void handleStartAdmission(admissionState.role!, true)}
+                    data-testid="market-recover-admission-btn"
+                  >
+                    Retomar admissão pendente
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className={styles.unavailableActions}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={busy}
+                onClick={() => void loadBook()}
+                data-testid="market-retry-btn"
+              >
+                Tentar novamente
+              </button>
+              {onBackToTransfer ? (
+                <button type="button" className={styles.secondaryBtn} onClick={onBackToTransfer}>
+                  Voltar para Transferir
                 </button>
               ) : null}
             </div>
           </div>
 
-          <div className={styles.unavailableActions}>
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              disabled={busy}
-              onClick={() => void loadBook()}
-              data-testid="market-retry-btn"
-            >
-              Tentar novamente
-            </button>
-            {onBackToTransfer ? (
-              <button type="button" className={styles.secondaryBtn} onClick={onBackToTransfer}>
-                Voltar para Transferir
-              </button>
-            ) : null}
-          </div>
+          <SettlementVisualizer mode="historical" />
         </div>
       ) : (
         <>
@@ -935,7 +1040,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           ) : null}
 
           <div className={styles.workspace}>
-            <div className={styles.bookColumn}>
+            <div className={styles.bookColumn} data-build-layer="frame" data-build-connect="1">
               <div className={styles.columnHeading}>
                 <h2 className={styles.subTitle}>Livro de ofertas ({filteredOffers.length})</h2>
                 <span className={`${styles.metaText} tabular-nums`}>
@@ -1392,7 +1497,38 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               </div>
             </div>
 
-            {marketVerdict}
+            <div className={styles.rightRailStack}>
+              {marketVerdict}
+              <SettlementVisualizer
+                mode="live"
+                projection={settlementProjection}
+                offerState={selectedOffer?.state ?? null}
+                proposalState={featuredProposal?.state ?? null}
+                onInspect={
+                  settlementProjection
+                    ? () =>
+                        setInspectorData({
+                          title: `Liquidação · Oferta #${settlementProjection.offerId} / Proposta #${settlementProjection.proposalId}`,
+                          subtitle: `${networkLabel} · bloco ${book.snapshot.blockNumber}`,
+                          settlement: settlementProjection,
+                          transaction: attempt
+                            ? projectTransactionEvidence(
+                                {
+                                  requestId: attempt.requestId ?? attempt.idempotencyKey,
+                                  status:
+                                    attempt.lastStatus ??
+                                    (attempt.status === "PENDING" ? "BROADCAST" : attempt.status),
+                                  txHash: attempt.txHash as Hash32 | undefined,
+                                },
+                                undefined,
+                                "observed",
+                              )
+                            : null,
+                        })
+                    : undefined
+                }
+              />
+            </div>
           </div>
 
           {book.history.length > 0 ? (
@@ -1479,6 +1615,12 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         open={selectedEvidence !== null}
         evidence={selectedEvidence}
         onClose={() => setSelectedEvidence(null)}
+      />
+
+      <ExecutionInspectorDrawer
+        open={inspectorData !== null}
+        data={inspectorData}
+        onClose={() => setInspectorData(null)}
       />
     </section>
   );

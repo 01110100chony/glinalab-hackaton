@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { SECTION_ICON_MAP } from "../ui/sectionIcons";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import styles from "./AppShell.module.css";
 
@@ -135,6 +136,7 @@ export function AppShell({
               <ul className={styles.navList}>
                 {group.items.map((item) => {
                   const isActive = activeSection === item.id;
+                  const { Icon } = SECTION_ICON_MAP[item.id];
                   return (
                     <li key={item.id}>
                       <button
@@ -142,8 +144,12 @@ export function AppShell({
                         className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
                         aria-current={isActive ? "page" : undefined}
                         onClick={() => onSelectSection(item.id)}
+                        data-nav-section={item.id}
                       >
-                        <span>{item.label}</span>
+                        <span className={styles.navLinkStart}>
+                          <Icon size={15} className={styles.navIcon} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </span>
                         {item.badge !== undefined ? (
                           <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
                         ) : null}

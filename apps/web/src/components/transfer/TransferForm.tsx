@@ -48,8 +48,8 @@ function formatRecipientOptionLabel(recipient: RecipientOption): string {
   const name = recipient.displayName.split("·")[0]?.trim() ?? recipient.displayName;
   if (!recipient.approved) return `${name} · sem aprovação`;
   if (recipient.role === "blocked-jurisdiction") return `${name} · ${recipient.jurisdictionLabel}`;
-  if (recipient.role === "concentration-target") return `${name} · grupo próximo do limite`;
-  return `${name} · participante habilitado`;
+  if (recipient.role === "concentration-target") return `${name} · limite 25%`;
+  return `${name} · habilitado`;
 }
 
 export function TransferForm({
@@ -92,6 +92,7 @@ export function TransferForm({
       noValidate
       aria-label="Composição da transferência"
       data-build-layer={layerAttr("frame")}
+      data-build-connect={buildLayers ? "1" : undefined}
     >
       <div className={styles.topRow}>
         <label
@@ -203,7 +204,8 @@ export function TransferForm({
           data-testid="recipient-detail"
           data-build-layer={layerAttr("text")}
         >
-          Grupo {selectedRecipient.groupId} · {selectedRecipient.jurisdictionLabel}
+          <strong>{selectedRecipient.displayName}</strong> · Grupo {selectedRecipient.groupId} ·{" "}
+          {selectedRecipient.jurisdictionLabel}
         </p>
       </div>
 

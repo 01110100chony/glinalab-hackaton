@@ -3,12 +3,23 @@
 import { useMemo, useState } from "react";
 import type { PolicyConfigJson, UIntDec } from "@lapllace/contracts-api";
 import { decodePairsMask, formatAtomsParts, formatBpsPercent, formatDurationPtBr } from "../integration/atoms";
-import { ArrowRightIcon, ArrowUpRightIcon, ChevronDownIcon } from "../ui/Icons";
+import { ArrowRightIcon, ArrowUpRightIcon, ChevronDownIcon, SparklesIcon } from "../ui/Icons";
 import {
   postPolicyImpact,
   simulateLocalPolicyScenario,
   type PolicyImpactResult,
 } from "./policyImpactClient";
+import {
+  describePolicyAlert,
+  postPolicyIntentAnalyze,
+  postPolicyIntentCompare,
+  postPolicyIntentHistory,
+  postPolicyIntentReview,
+  samePolicyConfig,
+  type PolicyIntentError,
+  type PolicyIntentStudy,
+  type PolicyIntentStudyEntry,
+} from "./policyIntentClient";
 import styles from "./PolicyStudio.module.css";
 
 interface PolicyStudioProps {
@@ -43,6 +54,12 @@ function togglePairBit(maskStr: string, fromCode: number, toCode: number): strin
   return next.toString();
 }
 
+const INTENT_EXAMPLES = [
+  "Reduzir o teto de concentração de EURf para 10%",
+  "Ampliar a carência rígida de EURf para 14 dias",
+  "Autorizar transferências da Jurisdição A para a Jurisdição C",
+] as const;
+
 export function PolicyStudio({
   activePolicy,
   activationEpoch,
@@ -55,6 +72,8 @@ export function PolicyStudio({
     { offerId: "2", proposalId: "2" },
   ],
 }: PolicyStudioProps) {
+  const [studioMode, setStudioMode] = useState<"manual" | "intelligent">("manual");
+
   // Local draft changes never dispatch network calls automatically.
   const [candidate, setCandidate] = useState<PolicyConfigJson>(() => ({
     formatVersion: "1",
@@ -66,6 +85,26 @@ export function PolicyStudio({
   const [busy, setBusy] = useState(false);
   const [liveError, setLiveError] = useState<{ status: number; message: string } | null>(null);
   const [impact, setImpact] = useState<PolicyImpactResult | null>(null);
+  const [evaluatedCandidate, setEvaluatedCandidate] = useState<PolicyConfigJson | null>(null);
+
+  // Intelligent mode state (credential strictly in-memory, never persisted or placed in history)
+  const [intentText, setIntentText] = useState<string>(INTENT_EXAMPLES[0]);
+  const [evaluatorToken, setEvaluatorToken] = useState<string>("");
+  const [intentStageBusy, setIntentStageBusy] = useState<"analyze" | "review" | "compare" | "history" | null>(null);
+  const [intentError, setIntentError] = useState<PolicyIntentError | null>(null);
+  const [activeStudy, setActiveStudy] = useState<PolicyIntentStudy | null>(null);
+  const [studyHistory, setStudyHistory] = useState<ReadonlyArray<PolicyIntentStudyEntry>>([]);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+
+  const editedAfterStudy = useMemo(() => {
+    if (!activeStudy?.candidate) return false;
+    return !samePolicyConfig(candidate, activeStudy.candidate.config);
+  }, [activeStudy, candidate]);
+
+  const hasUnevaluatedChanges = useMemo(() => {
+    if (!evaluatedCandidate) return true;
+    return !samePolicyConfig(candidate, evaluatedCandidate);
+  }, [candidate, evaluatedCandidate]);
 
   const activeCells = useMemo(() => decodePairsMask(activePolicy.pairsMask), [activePolicy.pairsMask]);
   const candidateCells = useMemo(() => decodePairsMask(candidate.pairsMask), [candidate.pairsMask]);
@@ -114,11 +153,79 @@ export function PolicyStudio({
       return;
     }
     setImpact(outcome.result);
+    setEvaluatedCandidate(candidate);
   }
 
   function handleLoadLocalScenario() {
     setLiveError(null);
     setImpact(simulateLocalPolicyScenario(activePolicy, candidate));
+    setEvaluatedCandidate(candidate);
+  }
+
+  async function handleAnalyzeIntent() {
+    setIntentStageBusy("analyze");
+    setIntentError(null);
+    const outcome = await postPolicyIntentAnalyze(intentText, evaluatorToken);
+    setIntentStageBusy(null);
+    if (!outcome.ok) {
+      setIntentError(outcome);
+      return;
+    }
+    setActiveStudy(outcome.intent);
+    if (outcome.intent.candidate?.config) {
+      setCandidate(outcome.intent.candidate.config);
+    }
+  }
+
+  async function handleReviewStudy() {
+    setIntentStageBusy("review");
+    setIntentError(null);
+    const existing = activeStudy
+      ? { analysisId: activeStudy.analysisId, revision: activeStudy.revision }
+      : undefined;
+    const outcome = await postPolicyIntentReview(candidate, evaluatorToken, existing);
+    setIntentStageBusy(null);
+    if (!outcome.ok) {
+      setIntentError(outcome);
+      return;
+    }
+    setActiveStudy(outcome.intent);
+    if (outcome.intent.candidate?.config) {
+      setCandidate(outcome.intent.candidate.config);
+    }
+  }
+
+  async function handleCompareReviewedStudy() {
+    if (!activeStudy || activeStudy.stage !== "reviewed" || editedAfterStudy) return;
+    setIntentStageBusy("compare");
+    setIntentError(null);
+    setLiveError(null);
+    const outcome = await postPolicyIntentCompare(
+      activeStudy.analysisId,
+      activeStudy.revision,
+      defaultCases,
+      evaluatorToken,
+    );
+    setIntentStageBusy(null);
+    if (!outcome.ok) {
+      setIntentError(outcome);
+      return;
+    }
+    setImpact(outcome.result);
+    setEvaluatedCandidate(candidate);
+  }
+
+  async function handleLoadHistory() {
+    setIntentStageBusy("history");
+    setIntentError(null);
+    const outcome = await postPolicyIntentHistory(evaluatorToken);
+    setIntentStageBusy(null);
+    if (!outcome.ok) {
+      setIntentError(outcome);
+      return;
+    }
+    setStudyHistory(outcome.studies);
+    setHistoryOpen(true);
   }
 
   return (
@@ -129,16 +236,279 @@ export function PolicyStudio({
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Governança · Policy Studio</p>
-          <h1 className={styles.title}>Regras claras.</h1>
-          <p className={styles.lead}>
+          <p className={styles.kicker} data-build-layer="text">
+            Governança · Policy Studio
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Regras claras.
+          </h1>
+          <p className={styles.lead} data-build-layer="text">
             Compare uma política candidata contra a versão vigente antes da revisão humana. Separe
-            quais propostas perdem elegibilidade daquelas que permanecem permitidas mediante novo
-            consentimento.
+            quais propostas podem continuar mediante novo consentimento daquelas que são bloqueadas.
           </p>
         </div>
-        <p className={styles.sourceMeta}>{sourceLabel}</p>
+        <div className={styles.modeControlWrap}>
+          <div className={styles.segmented} role="group" aria-label="Modo do Policy Studio">
+            <button
+              type="button"
+              className={`${styles.segBtn} ${studioMode === "manual" ? styles.segBtnActive : ""}`}
+              aria-pressed={studioMode === "manual"}
+              onClick={() => setStudioMode("manual")}
+              data-testid="policy-mode-manual"
+            >
+              Manual
+            </button>
+            <button
+              type="button"
+              className={`${styles.segBtn} ${studioMode === "intelligent" ? styles.segBtnActive : ""}`}
+              aria-pressed={studioMode === "intelligent"}
+              onClick={() => setStudioMode("intelligent")}
+              data-testid="policy-mode-intelligent"
+            >
+              <SparklesIcon size={14} />
+              <span>Inteligente</span>
+            </button>
+          </div>
+          <p className={styles.sourceMeta}>{sourceLabel}</p>
+        </div>
       </div>
+
+      {studioMode === "intelligent" ? (
+        <div
+          className={styles.intelligentPanel}
+          data-testid="policy-intelligent-panel"
+          data-build-layer="frame"
+        >
+          <div className={styles.colHeading}>
+            <div>
+              <span className={styles.kicker}>Assistência consultiva · revisão humana obrigatória</span>
+              <h2 className={styles.subTitle}>Descreva a mudança desejada em português</h2>
+            </div>
+            <div className={styles.presetRow}>
+              <button
+                type="button"
+                className={styles.presetBtn}
+                disabled={intentStageBusy !== null}
+                onClick={() => void handleLoadHistory()}
+                data-testid="policy-intent-history-btn"
+              >
+                {intentStageBusy === "history" ? "Carregando…" : "Histórico da sessão"}
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.stageRow} aria-label="Etapas do modo Inteligente">
+            <span className={`${styles.stageChip} ${styles.stageChipActive}`}>1. Intenção</span>
+            <span
+              className={`${styles.stageChip} ${
+                intentStageBusy === "analyze" || activeStudy ? styles.stageChipActive : ""
+              }`}
+            >
+              2. Extração e validação
+            </span>
+            <span
+              className={`${styles.stageChip} ${
+                activeStudy?.stage === "reviewed" && !editedAfterStudy
+                  ? styles.stageChipDone
+                  : activeStudy
+                    ? styles.stageChipWarn
+                    : ""
+              }`}
+            >
+              3. Revisão humana
+            </span>
+            <span
+              className={`${styles.stageChip} ${
+                impact && !hasUnevaluatedChanges ? styles.stageChipDone : ""
+              }`}
+            >
+              4. Comparação
+            </span>
+          </div>
+
+          <div className={styles.presetRow} aria-label="Exemplos sintéticos de intenção">
+            {INTENT_EXAMPLES.map((example, idx) => (
+              <button
+                key={example}
+                type="button"
+                className={styles.presetBtn}
+                onClick={() => setIntentText(example)}
+                data-testid={`policy-intent-example-${idx}`}
+              >
+                {example}
+              </button>
+            ))}
+          </div>
+
+          <div className={styles.intentFieldsGrid}>
+            <div className={styles.intentField}>
+              <label htmlFor="policy-intent-textarea" className={styles.controlLabel}>
+                Intenção sintética
+              </label>
+              <textarea
+                id="policy-intent-textarea"
+                rows={2}
+                value={intentText}
+                onChange={(e) => setIntentText(e.target.value)}
+                className={styles.intentTextarea}
+                data-testid="policy-intent-input"
+              />
+            </div>
+
+            <div className={styles.intentField}>
+              <label htmlFor="policy-intent-token" className={styles.controlLabel}>
+                Credencial do avaliador (apenas em memória)
+              </label>
+              <input
+                id="policy-intent-token"
+                type="password"
+                autoComplete="off"
+                placeholder="Token Bearer autorizado"
+                value={evaluatorToken}
+                onChange={(e) => setEvaluatorToken(e.target.value)}
+                className={styles.intentTokenInput}
+                data-testid="policy-intent-token"
+              />
+              <span className={styles.metricDesc}>
+                Nunca salva em armazenamento local nem exibida no histórico.
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.intentActions}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={intentStageBusy !== null || !intentText.trim()}
+              onClick={() => void handleAnalyzeIntent()}
+              data-testid="policy-intent-analyze-btn"
+            >
+              <SparklesIcon size={15} />
+              <span>{intentStageBusy === "analyze" ? "Analisando intenção…" : "Analisar intenção"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              disabled={intentStageBusy !== null}
+              onClick={() => void handleReviewStudy()}
+              data-testid="policy-intent-review-btn"
+            >
+              {intentStageBusy === "review" ? "Registrando revisão…" : "Confirmar revisão humana"}
+            </button>
+
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              disabled={
+                intentStageBusy !== null ||
+                !activeStudy ||
+                activeStudy.stage !== "reviewed" ||
+                editedAfterStudy
+              }
+              onClick={() => void handleCompareReviewedStudy()}
+              data-testid="policy-intent-compare-btn"
+            >
+              {intentStageBusy === "compare" ? "Comparando…" : "Comparar proposta revisada"}
+            </button>
+          </div>
+
+          {intentError ? (
+            <div className={styles.intentAlertBox} role="alert" data-testid="policy-intent-error">
+              <strong className={styles.statusWarn}>{intentError.message}</strong>
+              <button
+                type="button"
+                className={styles.presetBtn}
+                onClick={() => setStudioMode("manual")}
+              >
+                Continuar no modo Manual
+              </button>
+            </div>
+          ) : null}
+
+          {editedAfterStudy ? (
+            <div
+              className={styles.intentAlertBox}
+              role="status"
+              data-testid="policy-intent-stale-warning"
+            >
+              <strong className={styles.statusWarn}>
+                Candidata editada manualmente após a análise. A avaliação anterior não cobre esta
+                versão — clique em “Confirmar revisão humana” antes de comparar.
+              </strong>
+            </div>
+          ) : null}
+
+          {activeStudy ? (
+            <div className={styles.studySummary} data-testid="policy-intent-study-meta">
+              <div className={styles.studyMetaRow}>
+                <span>
+                  <strong>Estágio:</strong>{" "}
+                  {activeStudy.stage === "reviewed"
+                    ? `Revisada (rev. ${activeStudy.revision})`
+                    : `Análise inicial (rev. ${activeStudy.revision})`}
+                </span>
+                {activeStudy.generation?.provenance ? (
+                  <span className="mono-tech">
+                    Geração: {activeStudy.generation.provenance.provider} ·{" "}
+                    {activeStudy.generation.provenance.model}
+                  </span>
+                ) : null}
+                {activeStudy.assessment?.provenance ? (
+                  <span className="mono-tech">
+                    Avaliação: {activeStudy.assessment.provenance.provider} ·{" "}
+                    {activeStudy.assessment.provenance.model}
+                    {activeStudy.assessment.route ? ` (${activeStudy.assessment.route})` : ""}
+                  </span>
+                ) : null}
+              </div>
+
+              {activeStudy.alerts.length > 0 ? (
+                <ul className={styles.diffList} data-testid="policy-intent-alerts">
+                  {activeStudy.alerts.map((alert, idx) => (
+                    <li key={`${alert.code}-${idx}`}>{describePolicyAlert(alert)}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {historyOpen ? (
+            <div className={styles.studySummary} data-testid="policy-intent-history-list">
+              <strong className={styles.controlLabel}>
+                Histórico sanitizado da sessão ({studyHistory.length})
+              </strong>
+              {studyHistory.length === 0 ? (
+                <p className={styles.metricDesc}>Nenhum estudo registrado nesta sessão.</p>
+              ) : (
+                <ul className={styles.diffList}>
+                  {studyHistory.map((entry) => (
+                    <li key={`${entry.intent.analysisId}-${entry.intent.revision}`}>
+                      Estudo {entry.intent.analysisId.slice(0, 8)} · estágio {entry.intent.stage} ·
+                      revisão {entry.intent.revision}
+                      {entry.intent.candidate ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className={styles.presetBtn}
+                            onClick={() => {
+                              setActiveStudy(entry.intent);
+                              setCandidate(entry.intent.candidate!.config);
+                            }}
+                          >
+                            Carregar no formulário
+                          </button>
+                        </>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={styles.activeSummaryStrip}>
         <div className={styles.metricItem}>
@@ -167,7 +537,7 @@ export function PolicyStudio({
       </div>
 
       <div className={styles.workbench}>
-        <div className={styles.editorCol}>
+        <div className={styles.editorCol} data-build-layer="frame" data-build-connect="1">
           <div className={styles.colHeading}>
             <h2 className={styles.subTitle}>Proposta de política candidata</h2>
             <div className={styles.presetRow}>
@@ -195,6 +565,37 @@ export function PolicyStudio({
                 Restaurar vigente
               </button>
             </div>
+          </div>
+
+          <div className={styles.reviewSummaryBox} data-build-layer="leaf">
+            <div className={styles.colHeading}>
+              <strong className={styles.controlLabel}>
+                {hasUnevaluatedChanges
+                  ? "Alterações locais ainda não avaliadas"
+                  : "Candidata sincronizada com a última simulação"}
+              </strong>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                disabled={busy}
+                onClick={() => void handleRunImpact()}
+                data-testid="policy-run-impact-btn"
+              >
+                <span>{busy ? "Consultando impacto…" : "Executar simulação de impacto"}</span>
+                <ArrowRightIcon size={15} />
+              </button>
+            </div>
+            {parameterChanges.length === 0 ? (
+              <p className={styles.metricDesc}>
+                Candidata idêntica à política vigente. Ajuste concentração, carência ou rotas abaixo.
+              </p>
+            ) : (
+              <ul className={styles.diffList}>
+                {parameterChanges.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className={styles.controlGroup}>
@@ -370,34 +771,15 @@ export function PolicyStudio({
             </div>
           </div>
 
-          <div className={styles.reviewSummaryBox}>
-            <strong className={styles.controlLabel}>Resumo antes de consultar impacto</strong>
-            {parameterChanges.length === 0 ? (
-              <p className={styles.metricDesc}>
-                Candidata idêntica à política vigente. Ajuste concentração, carência ou rotas acima.
-              </p>
-            ) : (
-              <ul className={styles.diffList}>
-                {parameterChanges.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            )}
-
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              disabled={busy}
-              onClick={() => void handleRunImpact()}
-              data-testid="policy-run-impact-btn"
-            >
-              <span>{busy ? "Consultando impacto…" : "Executar simulação de impacto"}</span>
-              <ArrowRightIcon size={15} />
-            </button>
-          </div>
         </div>
 
-        <div className={styles.impactCol} aria-live="polite" data-testid="policy-impact-panel">
+        <div
+          className={styles.impactCol}
+          aria-live="polite"
+          data-testid="policy-impact-panel"
+          data-build-layer="frame"
+          data-build-connect="2"
+        >
           <div className={styles.colHeading}>
             <h2 className={styles.subTitle}>Impacto sobre propostas abertas</h2>
             <button
@@ -406,7 +788,7 @@ export function PolicyStudio({
               onClick={handleLoadLocalScenario}
               data-testid="policy-load-g3-local"
             >
-              Cenário local rotulado
+              Explorar exemplo · Simulação local
             </button>
           </div>
 
@@ -547,7 +929,7 @@ export function PolicyStudio({
 
       <div className={styles.principlesGrid}>
         <div>
-          <h2 className={styles.subTitle}>Elegibilidade material vs. reconsentimento administrativo</h2>
+          <h2 className={styles.subTitle}>Quem pode continuar? Quem precisa aceitar novos termos?</h2>
           <p className={styles.metricDesc}>
             Uma proposta pequena pode continuar dentro das quatro regras financeiras na nova política e,
             ainda assim, exigir nova proposta assinada após ativação da política atualizada.

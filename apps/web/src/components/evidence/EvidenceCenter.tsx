@@ -20,23 +20,27 @@ interface EvidenceCenterProps {
 
 const PROVENANCE_LEVELS = [
   {
-    title: "Fixture local",
-    desc: "Exemplos sintéticos para desenvolvimento sem envio em rede.",
+    title: "Cenário ilustrativo",
+    desc: "Exemplos locais de desenvolvimento sem envio em rede.",
   },
   {
-    title: "Anvil local (31337)",
-    desc: "Execução determinística em cadeia efêmera com contas de teste.",
+    title: "Reprodução verificada",
+    desc: "Replay determinístico sobre casos canônicos identificados.",
   },
   {
-    title: "Consulta Sepolia (eth_call)",
+    title: "Execução local (Anvil 31337)",
+    desc: "Execução completa em cadeia efêmera com contas de teste isoladas.",
+  },
+  {
+    title: "Consulta ao contrato (eth_call)",
     desc: "Leitura verificada em bloco canônico sem alterar saldos ou consumo de taxa.",
   },
   {
-    title: "Recibo confirmado (Sepolia)",
+    title: "Transação confirmada (Sepolia)",
     desc: "Transação minerada e validada por recibo on-chain com sucesso.",
   },
   {
-    title: "Recibo revertido (Sepolia)",
+    title: "Transação revertida (Sepolia)",
     desc: "Operação enviada e recusada pelo contrato; distinta de negativa preventiva na UI.",
   },
 ] as const;
@@ -60,20 +64,24 @@ export function EvidenceCenter({
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Análise e evidências · Evidence Center</p>
-          <h1 className={styles.title}>Evidências.</h1>
-          <p className={styles.lead}>
-            Cada prova distingue claramente o que já está confirmado na Sepolia, o que foi validado
-            em cadeia local Anvil e o que permanece em simulação consultiva.
+          <p className={styles.kicker} data-build-layer="text">
+            Análise e evidências · Evidence Center
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Evidências.
+          </h1>
+          <p className={styles.lead} data-build-layer="text">
+            Cada prova começa pelo que foi demonstrado e distingue claramente cenário ilustrativo,
+            reprodução, execução local, consulta ao contrato e transação confirmada ou revertida.
           </p>
         </div>
 
-        <div className={styles.candidateMeta}>
+        <div className={styles.candidateMeta} data-build-layer="leaf">
           Runtime Railway verificado · {RAILWAY_CANDIDATE_SHORT}
         </div>
       </div>
 
-      <div className={styles.legendGrid} aria-label="Níveis de proveniência dos dados">
+      <div className={styles.legendGrid} aria-label="Níveis de proveniência dos dados" data-build-layer="frame">
         {PROVENANCE_LEVELS.map((level) => (
           <div key={level.title} className={styles.legendCard}>
             <strong className={styles.legendTitle}>{level.title}</strong>
@@ -137,7 +145,7 @@ export function EvidenceCenter({
         ))}
       </div>
 
-      <div className={styles.cardsGrid}>
+      <div className={styles.cardsGrid} data-build-layer="frame">
         {visibleItems.map((item) => {
           const badgeClass =
             item.category === "sepolia"

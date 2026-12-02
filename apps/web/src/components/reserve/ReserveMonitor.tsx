@@ -165,11 +165,15 @@ export function ReserveMonitor() {
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Governança · Reserve Monitor</p>
-          <h1 className={styles.title}>Lastro.</h1>
-          <p className={styles.lead}>
-            Central somente leitura de supervisão do ativo piloto com lastro simulado. Separa
-            explicitamente recusa automática por insuficiência ou expiração de pausa administrativa.
+          <p className={styles.kicker} data-build-layer="text">
+            Governança · Reserve Monitor
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Lastro.
+          </h1>
+          <p className={styles.lead} data-build-layer="text">
+            Supervisão somente leitura do ativo piloto com lastro simulado. Separa recusa automática
+            por insuficiência ou expiração de pausa administrativa.
           </p>
         </div>
 
@@ -198,12 +202,12 @@ export function ReserveMonitor() {
       ) : null}
 
       {!loading && liveError && !selectedLocalId ? (
-        <div className={styles.unavailableBox} role="status" data-testid="reserve-unavailable">
+        <div className={styles.unavailableBox} role="status" data-testid="reserve-unavailable" data-build-layer="frame">
           <strong>Piloto de lastro indisponível neste ambiente.</strong>
           <p className={styles.footnote}>{liveError}</p>
           <p className={styles.footnote}>
             EURf e USDf têm oferta fixa após implantação inicial; o piloto com lastro opera em
-            contrato separado. Selecione um cenário local rotulado abaixo para inspecionar os seis
+            contrato separado. Explore um exemplo de simulação local abaixo para inspecionar os seis
             estados da guarda de emissão:
           </p>
           <div className={styles.scenarioBar} role="group" aria-label="Cenários locais do piloto">
@@ -256,8 +260,12 @@ export function ReserveMonitor() {
           ) : null}
 
           <div className={styles.dashboardGrid}>
-            <div className={styles.gaugePanel}>
+            <div className={styles.gaugePanel} data-build-layer="frame" data-build-connect="1">
               <span className={styles.kicker}>Índice de cobertura atestada</span>
+              <p className={styles.footnote}>
+                Origem do cenário: <strong>{displayData.originLabel}</strong> · Razão = Custódia
+                atestada (PILOT) ÷ Quantidade emitida (PILOT)
+              </p>
               <div className={styles.ringWrap}>
                 <svg viewBox="0 0 124 124" className={styles.ringSvg} aria-hidden="true">
                   <circle cx="62" cy="62" r="52" className={styles.ringTrack} />
@@ -288,16 +296,16 @@ export function ReserveMonitor() {
               </div>
             </div>
 
-            <div className={styles.metricsPanel}>
+            <div className={styles.metricsPanel} data-build-layer="frame" data-build-connect="2">
               <div className={styles.kpiRow}>
-                <div className={styles.kpiCard}>
-                  <span className={styles.kicker}>Supply emitida</span>
+                <div className={styles.kpiCard} data-build-layer="leaf">
+                  <span className={styles.kicker}>Quantidade emitida</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-supply">
                     {formatAtomsParts(displayData.totalSupplyAtoms).compact} PILOT
                   </strong>
                 </div>
 
-                <div className={styles.kpiCard}>
+                <div className={styles.kpiCard} data-build-layer="leaf">
                   <span className={styles.kicker}>Custódia atestada</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-coverage">
                     {displayData.coverageAtoms !== null
@@ -306,8 +314,8 @@ export function ReserveMonitor() {
                   </strong>
                 </div>
 
-                <div className={styles.kpiCard}>
-                  <span className={styles.kicker}>Margem de lastro</span>
+                <div className={styles.kpiCard} data-build-layer="leaf">
+                  <span className={styles.kicker}>Margem disponível</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-headroom">
                     {formatAtomsParts(displayData.headroomAtoms).compact} PILOT
                   </strong>

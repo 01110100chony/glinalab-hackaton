@@ -174,11 +174,15 @@ export function EconomicsLab() {
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker}>Análise econômica · Economics Lab</p>
-          <h1 className={styles.title}>Economia.</h1>
-          <p className={styles.lead}>
-            Decomposição determinística de preços em 6 casas decimais comparando mercado secundário,
-            entrada primária e resgate — mostrando também quando o deságio deixa de compensar.
+          <p className={styles.kicker} data-build-layer="text">
+            Análise econômica · Veja como o preço é formado
+          </p>
+          <h1 className={styles.title} data-build-layer="text">
+            Economia.
+          </h1>
+          <p className={styles.lead} data-build-layer="text">
+            Veja quanto o comprador paga, quanto o vendedor recebe e quando o deságio deixa de ser
+            vantajoso frente às alternativas hipotéticas de entrada primária e resgate.
           </p>
         </div>
       </div>
@@ -201,7 +205,7 @@ export function EconomicsLab() {
       </div>
 
       <div className={styles.workbench}>
-        <div className={styles.controlsCol}>
+        <div className={styles.controlsCol} data-build-layer="frame" data-build-connect="1">
           <h2 className={styles.subTitle}>Parâmetros da negociação</h2>
 
           <div className={styles.fieldGrid}>
@@ -368,7 +372,12 @@ export function EconomicsLab() {
           </div>
         </div>
 
-        <div className={styles.outputCol} data-testid="economics-results">
+        <div
+          className={styles.outputCol}
+          data-testid="economics-results"
+          data-build-layer="frame"
+          data-build-connect="2"
+        >
           {evaluation.error || !evaluation.output ? (
             <p role="alert" className={styles.deltaBad}>
               {evaluation.error}
@@ -386,9 +395,30 @@ export function EconomicsLab() {
 
               const buyerBetter = res.buyerSavingsAgainstPrimaryAtoms >= 0n;
               const sellerBetter = res.sellerGainAgainstRedemptionAtoms >= 0n;
+              const buyerAbsDiff =
+                res.buyerSavingsAgainstPrimaryAtoms >= 0n
+                  ? res.buyerSavingsAgainstPrimaryAtoms
+                  : -res.buyerSavingsAgainstPrimaryAtoms;
+              const sellerAbsDiff =
+                res.sellerGainAgainstRedemptionAtoms >= 0n
+                  ? res.sellerGainAgainstRedemptionAtoms
+                  : -res.sellerGainAgainstRedemptionAtoms;
 
               return (
                 <>
+                  <div className={styles.synthesisBox} data-testid="economics-synthesis" data-build-layer="leaf">
+                    <p className={buyerBetter ? styles.deltaOk : styles.deltaBad}>
+                      {buyerBetter
+                        ? `Comprador economiza ${formatEconomicUsd(buyerAbsDiff.toString())} neste cenário frente à entrada primária hipotética.`
+                        : `Comprador paga ${formatEconomicUsd(buyerAbsDiff.toString())} a mais neste cenário frente à entrada primária hipotética.`}
+                    </p>
+                    <p className={sellerBetter ? styles.deltaOk : styles.deltaBad}>
+                      {sellerBetter
+                        ? `Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString())} a mais frente ao resgate hipotético.`
+                        : `Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString())} a menos frente ao resgate hipotético.`}
+                    </p>
+                  </div>
+
                   <div className={styles.kpiGrid}>
                     <div className={styles.kpiCard}>
                       <span className={styles.kicker}>Comprador paga</span>
@@ -516,6 +546,11 @@ export function EconomicsLab() {
                         direto.
                       </>
                     )}
+                    <div style={{ marginTop: "0.45rem", opacity: 0.9 }}>
+                      <strong>Separação obrigatória:</strong> a penalidade comercial depende da
+                      maturidade econômica e nunca libera a carência regulatória obrigatória de 7
+                      dias do ativo.
+                    </div>
                   </div>
                 </>
               );
