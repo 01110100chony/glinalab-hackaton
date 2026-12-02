@@ -1,325 +1,389 @@
 .opening {
   position: relative;
-  padding: clamp(2.25rem, 5vw, 4rem) clamp(1.25rem, 3.4vw, 2.75rem) 1.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--stage-glow), var(--bg-surface);
+  min-block-size: 100dvh;
+  inline-size: 100%;
+  background-color: var(--bg-canvas);
   overflow: hidden;
   isolation: isolate;
-}
-
-.heroGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  gap: clamp(2rem, 4vw, 3rem);
-  align-items: center;
-  position: relative;
-  z-index: 1;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(1rem, 2.4vw, 1.85rem) clamp(1.1rem, 3.6vw, 3rem) clamp(1.35rem, 3vw, 2.5rem);
+  cursor: crosshair;
 }
 
-.heroCopy {
-  display: grid;
-  gap: 1.25rem;
-  align-content: start;
-  min-width: 0;
-}
-
-.kicker {
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.headline {
-  font-family: var(--font-display-stack);
-  font-weight: 450;
-  font-size: var(--text-hero);
-  line-height: 1.05;
-  letter-spacing: -0.045em;
-  color: var(--text-primary);
-}
-
-.headline em {
-  font-family: var(--font-serif-stack);
-  font-style: italic;
-  font-weight: 400;
-  color: var(--accent-text);
-  letter-spacing: -0.025em;
-}
-
-.subtitle {
-  color: var(--text-secondary);
-  font-size: var(--text-base);
-  max-width: 24rem;
-  line-height: 1.6;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem 1.25rem;
-  margin-top: 0.5rem;
-}
-
-.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-  min-height: 2.85rem;
-  padding: 0.75rem 1.25rem;
-  border-radius: var(--radius-btn);
-  border: 1px solid transparent;
-  background: var(--accent-primary);
-  color: var(--accent-on-primary);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  transition: background var(--transition-fast), transform var(--transition-fast);
-}
-
-.primaryBtn:hover {
-  background: var(--accent-primary-hover);
-  transform: translateY(-1px);
-}
-
-.replayBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.25rem;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  transition: color var(--transition-fast);
-}
-
-.replayBtn:hover {
-  color: var(--text-primary);
-}
-
-/* Single Enrolment radial dot-field stage restricted to the opening */
-.stage {
-  position: relative;
-  min-height: 21rem;
-  padding: 1.25rem 0;
-  display: grid;
-  align-content: center;
-  min-width: 0;
-}
-
-.dotField {
+.scrim {
   position: absolute;
-  inset: -2.25rem -1.75rem;
-  background-image: radial-gradient(var(--stage-dots) 1px, transparent 1px);
-  background-size: 9px 9px;
-  opacity: 0.22;
-  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 69%);
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 0%, transparent 69%);
-  transform: rotate(-8deg);
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 52% at 14% 92%, color-mix(in srgb, var(--bg-canvas) 82%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 36% at 88% 12%, color-mix(in srgb, var(--bg-canvas) 70%, transparent) 0%, transparent 74%),
+    linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 74%, transparent) 0%, transparent 32%);
 }
 
-.previewCard {
+/* Top-center floating Strata pill */
+.topBar {
   position: relative;
-  background: var(--bg-surface-recessed);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-elevated);
-  transform: rotate(-1.8deg);
-}
-
-.previewHead {
+  z-index: 20;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 1.1rem 1.35rem;
-  border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  gap: 0.55rem;
+  cursor: default;
 }
 
-.previewValue {
-  padding: 1.4rem 1.35rem 1.25rem;
-  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.6rem);
-  font-weight: 400;
-  letter-spacing: -0.045em;
-  line-height: 1.15;
-  color: var(--text-primary);
-}
-
-.previewUnit {
-  font-size: var(--text-xs);
-  letter-spacing: 0.01em;
-  color: var(--text-muted);
-  margin-inline-start: 0.5rem;
-}
-
-.previewRoute {
-  margin: 0 1.35rem;
-  padding: 0.85rem 0;
-  display: flex;
+.floatingPill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--text-sm);
-  color: var(--text-primary);
+  padding: 0.42rem 0.55rem 0.42rem 0.85rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background-color: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-popover);
+  max-inline-size: 100%;
 }
 
-.party {
+.pillBrand {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  flex-shrink: 0;
 }
 
-.avatar {
-  width: 1.875rem;
-  height: 1.875rem;
+.brandMark {
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--accent-subtle);
+  inline-size: 1.45rem;
+  block-size: 1.45rem;
+  border-radius: 0.35rem;
   border: 1px solid var(--accent-border);
+  background-color: var(--accent-subtle);
   color: var(--accent-text);
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-family: var(--font-serif-stack);
+  font-style: italic;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
-.routeArrow {
-  color: var(--text-muted);
-  flex-shrink: 0;
+.pillName {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-primary);
 }
 
-.previewFoot {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 1.1rem 1.35rem;
-  font-size: var(--text-xs);
+.pillArrow {
   color: var(--accent-text);
+  font-size: 0.82rem;
 }
 
-.caption {
-  position: relative;
-  margin: 0.95rem 0 0 0.4rem;
-  font-family: var(--font-mono-stack);
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  letter-spacing: 0.02em;
-}
-
-.openingFooter {
-  margin-top: clamp(2rem, 4vw, 3.25rem);
-  padding-top: 1.15rem;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
+.pillTag {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  position: relative;
-  z-index: 1;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-@media (max-width: 820px) {
-  .heroGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.pillCursor {
+  display: inline-block;
+  inline-size: 0.42rem;
+  block-size: 0.82rem;
+  border-radius: 1px;
+  background-color: var(--accent-primary);
+}
 
-  .stage {
-    min-height: 0;
-    max-width: 26rem;
-    width: 100%;
-    justify-self: center;
-  }
-
-  .previewCard {
-    transform: none;
+@media (prefers-reduced-motion: no-preference) {
+  .pillCursor {
+    animation: strataBlink 1.15s steps(2, start) infinite;
   }
 }
 
-@media (max-width: 400px) {
-  .opening {
-    padding: 1.5rem 1rem 1.25rem;
-  }
-
-  .headline {
-    font-size: clamp(2rem, 10vw, 2.5rem);
-    letter-spacing: -0.035em;
-    overflow-wrap: break-word;
-  }
-
-  .previewHead,
-  .previewFoot {
-    padding: 0.9rem 1rem;
-  }
-
-  .previewValue {
-    padding: 1.1rem 1rem;
-    font-size: clamp(2rem, 11vw, 2.6rem);
-  }
-
-  .previewRoute {
-    margin: 0 1rem;
-    font-size: var(--text-xs);
-    flex-wrap: wrap;
-  }
+@keyframes strataBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.18; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .previewCard {
-    transform: none;
-  }
+.pillControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-inline-start: 0.35rem;
+  border-inline-start: 1px solid var(--border-subtle);
 }
 
-.quickLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-block-start: var(--space-2);
-}
-
-.quickLinkBtn {
-  min-block-size: 2rem;
-  padding: 0.28rem 0.72rem;
-  border-radius: var(--radius-pill);
+.menuBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2.15rem;
+  min-block-size: 2.15rem;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
-  background-color: var(--bg-surface);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.menuBtn:hover {
+  border-color: var(--accent-border);
+  background-color: var(--bg-hover);
+}
+
+.hamburger {
+  display: grid;
+  gap: 4px;
+  inline-size: 13px;
+}
+
+.hamburger span {
+  display: block;
+  block-size: 1.5px;
+  background-color: currentColor;
+  border-radius: 1px;
+}
+
+.floatingMenu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
+  background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-popover);
+  max-inline-size: min(40rem, calc(100vi - 2rem));
+}
+
+.menuItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 2.25rem;
+  padding: 0.35rem 0.78rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  background-color: transparent;
   color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
 }
 
-.quickLinkBtn:hover {
+.menuItem:hover {
   color: var(--text-primary);
+  border-color: var(--accent-border);
+  background-color: var(--accent-subtle);
+}
+
+/* Top-right statement & status */
+.topRightCopy {
+  position: relative;
+  z-index: 10;
+  justify-self: end;
+  align-self: start;
+  margin-block-start: clamp(1rem, 3.2vw, 2.75rem);
+  max-inline-size: 21.5rem;
+  display: grid;
+  gap: 0.85rem;
+  cursor: default;
+}
+
+.statement {
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--text-primary);
+  font-weight: 450;
+}
+
+.statusLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.09em;
+  color: var(--text-secondary);
+}
+
+.statusDot {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 50%;
+  background-color: var(--accent-primary);
+  box-shadow: 0 0 10px var(--accent-primary);
+  flex-shrink: 0;
+}
+
+/* Bottom row: monumental headline on left, subtle cue on right */
+.bottomRow {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.heroCopy {
+  display: grid;
+  gap: 0.9rem;
+  max-inline-size: 38rem;
+  min-inline-size: 0;
+}
+
+.kicker {
+  font-size: 0.72rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.headline {
+  font-family: var(--font-display-stack);
+  font-weight: 650;
+  font-size: clamp(2.45rem, 1.55rem + 3.4vw, 4.75rem);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  color: var(--text-primary);
+}
+
+.headline em {
+  font-style: normal;
+  color: var(--accent-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 0.45rem;
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-block-size: 2.85rem;
+  padding: 0.65rem 1.35rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--accent-primary);
+  color: var(--accent-on-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryBtn:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+.secondaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.85rem;
+  padding: 0.65rem 1.25rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background-color: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.secondaryBtn:hover {
   border-color: var(--accent-border);
   background-color: var(--bg-hover);
 }
 
-.previewRules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.75rem;
-  padding-block: 0.55rem;
-  border-block-start: 1px solid var(--border-hairline);
-  font-size: 0.75rem;
-  color: var(--ok-text);
-}
-
-.previewRules span {
+.replayBtn {
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.5rem;
+  padding: 0.4rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.replayBtn:hover {
+  color: var(--text-primary);
+}
+
+.bottomRightHint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 0.3rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  text-align: end;
+}
+
+.envHint {
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+@media (max-width: 52rem) {
+  .pillArrow,
+  .pillTag {
+    display: none;
+  }
+
+  .topRightCopy {
+    justify-self: start;
+    margin-block-start: 1.25rem;
+    max-inline-size: 100%;
+  }
+
+  .bottomRightHint {
+    align-items: flex-start;
+    text-align: start;
+  }
+}
+
+@media (max-width: 26rem) {
+  .opening {
+    padding: 0.85rem 0.9rem 1.25rem;
+  }
+
+  .floatingPill {
+    gap: 0.45rem;
+    padding: 0.35rem 0.45rem 0.35rem 0.65rem;
+  }
+
+  .headline {
+    font-size: clamp(2.05rem, 10vw, 2.55rem);
+  }
+
+  .primaryBtn,
+  .secondaryBtn {
+    padding-inline: 1rem;
+    font-size: var(--text-xs);
+  }
 }

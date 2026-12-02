@@ -1,13 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceSection } from "../shell/AppShell";
-import { ArrowRightIcon, ArrowUpRightIcon, CheckCircleIcon, RotateCcwIcon, ScanLineIcon } from "../ui/Icons";
+import { ThemeSwitcher } from "../shell/ThemeSwitcher";
+import { ArrowUpRightIcon, CloseIcon, RotateCcwIcon } from "../ui/Icons";
+import { SECTION_ICON_MAP } from "../ui/sectionIcons";
 import {
   LapLaceAssembly,
   type AssemblyPhase,
   type LapLaceAssemblyHandle,
 } from "./LapLaceAssembly";
+import { StrataVoxelField, type StrataVoxelFieldHandle } from "./StrataVoxelField";
 import styles from "./EditorialOpening.module.css";
 
 interface EditorialOpeningProps {
@@ -18,6 +21,16 @@ interface EditorialOpeningProps {
   environmentFootNote?: string;
 }
 
+const MENU_SECTIONS: ReadonlyArray<{ id: Exclude<WorkspaceSection, "intro">; label: string }> = [
+  { id: "transfer", label: "Transferir" },
+  { id: "market", label: "Mercado" },
+  { id: "activity", label: "Atividade" },
+  { id: "policies", label: "Políticas" },
+  { id: "reserve", label: "Lastro" },
+  { id: "economics", label: "Economia" },
+  { id: "evidence", label: "Evidências" },
+];
+
 export function EditorialOpening({
   active,
   onEnterWorkspace,
@@ -27,7 +40,23 @@ export function EditorialOpening({
 }: EditorialOpeningProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const assemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
+  const voxelRef = useRef<StrataVoxelFieldHandle | null>(null);
   const [phase, setPhase] = useState<AssemblyPhase>("idle");
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  function handleReplay() {
+    voxelRef.current?.triggerWave();
+    assemblyRef.current?.replay();
+  }
 
   return (
     <section
@@ -37,24 +66,106 @@ export function EditorialOpening({
       data-testid="editorial-opening"
       data-assembly-state={phase}
     >
-      <div className={styles.heroGrid}>
-        <div className={styles.heroCopy}>
-          <span className={styles.kicker} data-build-layer="text">
-            Negociar · Governar · Verificar
+      <StrataVoxelField ref={voxelRef} active={active} />
+      <div className={styles.scrim} aria-hidden="true" />
+
+      {/* Top-center floating Strata pill */}
+      <div className={styles.topBar}>
+        <div className={styles.floatingPill} data-build-layer="frame">
+          <div className={styles.pillBrand}>
+            <span className={styles.brandMark} aria-hidden="true">
+              L
+            </span>
+            <span className={styles.pillName}>LAPLLACE</span>
+          </div>
+
+          <span className={styles.pillArrow} aria-hidden="true">
+            →
           </span>
+
+          <span className={`${styles.pillTag} mono-tech`}>
+            ATIVOS PERMISSIONADOS
+            <span className={styles.pillCursor} aria-hidden="true" />
+          </span>
+
+          <div className={styles.pillControls}>
+            <ThemeSwitcher />
+            <button
+              type="button"
+              className={styles.menuBtn}
+              aria-label={menuOpen ? "Fechar menu de seções" : "Abrir menu de seções"}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              data-testid="landing-menu-btn"
+            >
+              {menuOpen ? (
+                <CloseIcon size={15} />
+              ) : (
+                <span className={styles.hamburger} aria-hidden="true">
+                  <span />
+                  <span />
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {menuOpen ? (
+          <nav
+            className={`${styles.floatingMenu} panel-enter`}
+            aria-label="Navegação rápida do produto"
+            data-testid="landing-nav-menu"
+          >
+            {MENU_SECTIONS.map((item) => {
+              const { Icon } = SECTION_ICON_MAP[item.id];
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    if (onNavigateSection) {
+                      onNavigateSection(item.id);
+                    } else {
+                      onEnterWorkspace();
+                    }
+                  }}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        ) : null}
+      </div>
+
+      {/* Top-right editorial statement & live status */}
+      <aside className={styles.topRightCopy} aria-label="Resumo da proposta" data-build-layer="text">
+        <p className={styles.statement}>
+          Transferências permissionadas, liquidação atômica e políticas verificáveis diretamente no
+          ativo.
+        </p>
+        <p className={`${styles.statusLine} mono-tech`}>
+          <span className={styles.statusDot} aria-hidden="true" />
+          <span>EURf / USDf · COMPLIANCE DETERMINÍSTICO</span>
+        </p>
+      </aside>
+
+      {/* Bottom-left monumental Strata headline + pill actions */}
+      <div className={styles.bottomRow}>
+        <div className={styles.heroCopy}>
+          <p className={`${styles.kicker} mono-tech`} data-build-layer="text">
+            INFRAESTRUTURA PERMISSIONADA — HACKLAB GLINA
+          </p>
           <h1 className={styles.headline} data-build-layer="text" data-build-connect="1">
-            Negocie ativos com
-            <br />
-            regras claras.
+            Ativos sob rigor.
             <br />
             <em>Regras à vista.</em>
           </h1>
-          <p className={styles.subtitle} data-build-layer="text">
-            Uma negociação só acontece quando suas condições permitem. Entenda cada decisão,
-            acompanhe suas consequências e verifique a evidência.
-          </p>
 
-          <div className={styles.actions} data-build-connect="3">
+          <div className={styles.actions} data-build-connect="2">
             <button
               type="button"
               className={styles.primaryBtn}
@@ -67,93 +178,29 @@ export function EditorialOpening({
 
             <button
               type="button"
+              className={styles.secondaryBtn}
+              onClick={() => (onNavigateSection ? onNavigateSection("market") : onEnterWorkspace())}
+              data-testid="opening-market-btn"
+            >
+              <span>Explorar mercado</span>
+            </button>
+
+            <button
+              type="button"
               className={styles.replayBtn}
-              onClick={() => assemblyRef.current?.replay()}
+              onClick={handleReplay}
               data-testid="opening-replay-btn"
             >
-              <RotateCcwIcon size={15} />
+              <RotateCcwIcon size={14} />
               <span>Rever montagem</span>
             </button>
           </div>
-
-          {onNavigateSection ? (
-            <div className={styles.quickLinks} aria-label="Acesso direto às ferramentas">
-              {(
-                [
-                  { id: "transfer", label: "Transferir" },
-                  { id: "market", label: "Mercado" },
-                  { id: "policies", label: "Políticas" },
-                  { id: "evidence", label: "Evidências" },
-                ] as const
-              ).map((tool) => (
-                <button
-                  key={tool.id}
-                  type="button"
-                  className={styles.quickLinkBtn}
-                  onClick={() => onNavigateSection(tool.id)}
-                >
-                  {tool.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
 
-        <div className={styles.stage}>
-          <div className={styles.dotField} aria-hidden="true" data-build-layer="leaf" />
-          <div className={styles.previewCard} data-build-layer="frame" data-build-connect="2">
-            <div className={styles.previewHead} data-build-layer="text">
-              <span>Operação fictícia · Transferência</span>
-              <span className="tabular-nums">EURf · 4 regras</span>
-            </div>
-            <div className={`${styles.previewValue} tabular-nums`} data-build-layer="text">
-              30,00<span className={styles.previewUnit}>EURf</span>
-            </div>
-            <div className={styles.previewRoute} data-build-layer="leaf">
-              <span className={styles.party}>
-                <span className={styles.avatar} aria-hidden="true">
-                  AN
-                </span>
-                <span>Ana · G-01</span>
-              </span>
-              <ArrowRightIcon size={16} className={styles.routeArrow} />
-              <span className={styles.party}>
-                <span>Bruno · G-02</span>
-                <span className={styles.avatar} aria-hidden="true">
-                  BR
-                </span>
-              </span>
-            </div>
-            <div className={styles.previewRules} data-build-layer="leaf">
-              <span>
-                <CheckCircleIcon size={13} /> Elegibilidade
-              </span>
-              <span>
-                <CheckCircleIcon size={13} /> Jurisdição A→B
-              </span>
-              <span>
-                <CheckCircleIcon size={13} /> Carência 7d
-              </span>
-              <span>
-                <CheckCircleIcon size={13} /> Limite 25%
-              </span>
-            </div>
-            <div className={styles.previewFoot} data-build-layer="text">
-              <ScanLineIcon size={15} />
-              <span>Decisão explicada e evidência verificável</span>
-            </div>
-          </div>
-          <p className={styles.caption} data-build-layer="text">
-            Composição ilustrativa · nenhum envio é realizado
-          </p>
+        <div className={`${styles.bottomRightHint} mono-tech`} data-build-layer="text">
+          <span>MOVA O CURSOR · CLIQUE NOS BLOCOS</span>
+          <span className={styles.envHint}>{environmentFootNote}</span>
         </div>
-      </div>
-
-      <div className={styles.openingFooter} data-build-layer="frame">
-        <span data-build-layer="text">01 / Preparar</span>
-        <span data-build-layer="text">02 / Verificar e revisar</span>
-        <span data-build-layer="text">03 / Acompanhar</span>
-        <span data-build-layer="text">{environmentFootNote}</span>
       </div>
 
       <LapLaceAssembly
@@ -161,6 +208,7 @@ export function EditorialOpening({
         rootRef={sectionRef}
         section="intro"
         active={active}
+        showRulers={false}
         onPhaseChange={setPhase}
       />
     </section>

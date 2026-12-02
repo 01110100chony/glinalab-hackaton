@@ -96,78 +96,90 @@ export function AppShell({
         : styles.dotLocal;
 
   return (
-    <div className={`${styles.shell} ${!isIntro ? styles.shellWithRail : ""}`}>
+    <div
+      className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail}`}
+    >
       <a href="#conteudo-principal" className="skip-link">
         Ir para o conteúdo principal
       </a>
 
-      <header className={styles.topHeader}>
-        <div className={styles.topHeaderInner}>
-          <div className={styles.brandCluster}>
-            <button
-              type="button"
-              className={styles.brandButton}
-              aria-label="LapLlace, abertura editorial"
-              onClick={() => onSelectSection("intro")}
-            >
-              <span className={styles.brandMark} aria-hidden="true">
-                L
-              </span>
-              <span className={styles.brandName}>LapLlace</span>
-            </button>
-            <span className={styles.brandTagline}>Negociar · Governar · Verificar</span>
-          </div>
-
-          <div className={styles.topRight}>
-            <span className={styles.envIndicator} data-testid="env-indicator">
-              <span className={`${styles.envDot} ${dotClass}`} aria-hidden="true" />
-              <span>{environmentLabel}</span>
-            </span>
-            <ThemeSwitcher />
-          </div>
-        </div>
-      </header>
-
-      <nav className={styles.railNav} aria-label="Navegação principal do produto">
-        <div className={styles.railNavInner}>
-          {navGroups.map((group) => (
-            <div key={group.id} className={styles.navGroup}>
-              <span className={styles.navGroupLabel}>{group.label}</span>
-              <ul className={styles.navList}>
-                {group.items.map((item) => {
-                  const isActive = activeSection === item.id;
-                  const { Icon } = SECTION_ICON_MAP[item.id];
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
-                        aria-current={isActive ? "page" : undefined}
-                        onClick={() => onSelectSection(item.id)}
-                        data-nav-section={item.id}
-                      >
-                        <span className={styles.navLinkStart}>
-                          <Icon size={15} className={styles.navIcon} aria-hidden="true" />
-                          <span>{item.label}</span>
-                        </span>
-                        {item.badge !== undefined ? (
-                          <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+      {!isIntro ? (
+        <header className={styles.topHeader}>
+          <div className={styles.topHeaderInner}>
+            <div className={styles.brandCluster}>
+              <button
+                type="button"
+                className={styles.brandButton}
+                aria-label="LapLlace, abertura editorial"
+                onClick={() => onSelectSection("intro")}
+              >
+                <span className={styles.brandMark} aria-hidden="true">
+                  L
+                </span>
+                <span className={styles.brandName}>LapLlace</span>
+              </button>
+              <span className={styles.brandTagline}>Negociar · Governar · Verificar</span>
             </div>
-          ))}
-        </div>
-      </nav>
 
-      <main className={styles.main} id="conteudo-principal" tabIndex={-1}>
-        <div className={styles.mainInner}>{children}</div>
+            <div className={styles.topRight}>
+              <span className={styles.envIndicator} data-testid="env-indicator">
+                <span className={`${styles.envDot} ${dotClass}`} aria-hidden="true" />
+                <span>{environmentLabel}</span>
+              </span>
+              <ThemeSwitcher />
+            </div>
+          </div>
+        </header>
+      ) : null}
+
+      {!isIntro ? (
+        <nav className={styles.railNav} aria-label="Navegação principal do produto">
+          <div className={styles.railNavInner}>
+            {navGroups.map((group) => (
+              <div key={group.id} className={styles.navGroup}>
+                <span className={styles.navGroupLabel}>{group.label}</span>
+                <ul className={styles.navList}>
+                  {group.items.map((item) => {
+                    const isActive = activeSection === item.id;
+                    const { Icon } = SECTION_ICON_MAP[item.id];
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
+                          aria-current={isActive ? "page" : undefined}
+                          onClick={() => onSelectSection(item.id)}
+                          data-nav-section={item.id}
+                        >
+                          <span className={styles.navLinkStart}>
+                            <Icon size={15} className={styles.navIcon} aria-hidden="true" />
+                            <span>{item.label}</span>
+                          </span>
+                          {item.badge !== undefined ? (
+                            <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </nav>
+      ) : null}
+
+      <main
+        className={`${styles.main} ${isIntro ? styles.mainIntro : ""}`}
+        id="conteudo-principal"
+        tabIndex={-1}
+      >
+        <div className={`${styles.mainInner} ${isIntro ? styles.mainInnerIntro : ""}`}>
+          {children}
+        </div>
       </main>
 
-      {footerLeft || footerRight ? (
+      {!isIntro && (footerLeft || footerRight) ? (
         <footer className={styles.footer}>
           <div className={styles.footerInner}>
             <div className={styles.footerSide}>{footerLeft}</div>

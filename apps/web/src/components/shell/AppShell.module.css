@@ -414,3 +414,18 @@
     padding: var(--space-4) 0.75rem var(--space-5);
   }
 }
+
+.shellIntro {
+  grid-template-rows: 1fr;
+}
+
+.mainIntro {
+  min-block-size: 100dvh;
+}
+
+.mainInnerIntro {
+  max-inline-size: none;
+  padding: 0;
+  gap: 0;
+  min-block-size: 100dvh;
+}
