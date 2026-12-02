@@ -6,6 +6,13 @@
 - Um Chromium sem sessão abriu a home, o Mercado e a central de evidências e confirmou link para recibo Sepolia. A navegação não reservou vagas.
 - O lote prevê três instâncias públicas, duas reservadas à banca e uma de contingência em cada modalidade. A janela termina em 07/12/2026 às 23h59 BRT. As chaves da contingência ficam no cofre local. [Orçamento e escopo](../operations/preview-07-12.json)
 
+## Publicação final e verificação
+
+- O corte A4 final e o Copiloto estão publicados no candidato Linux `b12e908f64197bc7d0e8deee10e109131ac74316`. SHA-256 do tar `a8e384170628de0b69607f7876cc07f873eeed4681e46d9ecac041637f989697`. [Bootstrap](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46922935300) · [Q10](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46922943011)
+- O pool-readiness verificou as 12 instâncias dos três perfis no bloco Sepolia 12.256.112. O redeploy de ativação confirmou G1 e G2 em modo real e releu o marcador SQLite no mesmo volume.
+- Um navegador com uma sessão pública G2 e a credencial de avaliador recebeu HTTP 200 do Copiloto. A geração produziu um rascunho para revisão, e o assessor respondeu com estado `assessed`.
+- O teste público reservou uma instância G1 e um mercado G2. Permanecem duas instâncias públicas por modalidade, além das duas da banca e uma de contingência por modalidade. A consulta da sessão G1 e a leitura do livro G2 no Railway ficaram indisponíveis durante o teste. O leitor do livro respondeu com o mesmo manifesto em dois RPCs fora do Railway. As jornadas on-chain da configuração pública seguem sem confirmação.
+
 ## Submissão
 
 Use a URL Railway como demonstração e o [repositório](https://github.com/01110100chony/glinalab-hackaton) como código-fonte. A [documentação da demonstração](../demo/README.md) reúne o roteiro e as capturas. A evidência do piloto descreve o caminho de mercado e a liquidação em Sepolia. [Piloto Sepolia](market-sepolia.md)
