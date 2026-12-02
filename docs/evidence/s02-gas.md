@@ -82,3 +82,18 @@ A1 também usou os artefatos de C10/C11 e o tuple da fixture `policy-v1.json` pa
 | PolicyRegistry | 5.072.825 | 6.341.032 | 114.138.576 |
 
 Os registros usam `eth_estimateGas` sobre criações independentes a partir do mesmo bloco e hash rechecado. Antes de assinar, reestime a transação específica com nonce e taxas atualizadas. O token depende dos registries implantados e vinculados aos grupos reais do cenário. O Market não faz parte desta validação de G1. Nenhuma transação em Sepolia foi assinada ou enviada por A1.
+
+## E11 · Aceite G2 do lote 0712
+
+Os cinco recibos de `g2-0712-publico-1` vieram de uma rodada pela interface Railway no SHA `efdceb2`. Cada ação confirmou sucesso em Sepolia. A taxa observada é o gás usado multiplicado pelo preço efetivo do recibo. [Aceite e deltas de saldo](preview-07-12.md#g2--mercado)
+
+| Ação e recibo | Bloco | Gás usado | Limite assinado | Teto aprovado | Taxa em wei |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Oferta](https://sepolia.etherscan.io/tx/0x7acbc30a0e89b87fff1e9c5a658e00dce30672f5e54538c5ca0aa884d2875974) | 12.258.724 | 1.569.411 | 1.899.641 | 2.084.358 | 15.694.122.555.288 |
+| [Proposta](https://sepolia.etherscan.io/tx/0x356e9602dae7a24e2fa2cbdeaeb2e97fb1f36f3d91a461db70a958e5f25860f2) | 12.258.726 | 2.302.222 | 2.785.994 | 3.057.429 | 23.022.238.417.776 |
+| [Approval EURf](https://sepolia.etherscan.io/tx/0xb1876363a379d820960810a5e547cbc9ac8c04dbff13e70c7187427ac50f936e) | 12.258.729 | 128.273 | 155.238 | 170.378 | 1.282.731.026.184 |
+| [Approval USDf](https://sepolia.etherscan.io/tx/0x7c29f4e0f4d260388c90bd14ff67b2e5b7f7554a0b1ba96914a62f71e0cdc00d) | 12.258.731 | 128.273 | 155.238 | 170.378 | 1.282.731.026.184 |
+| [Aceite](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd) | 12.258.734 | 664.095 | 845.883 | 952.504 | 6.640.955.312.760 |
+| **Total** | | **4.792.274** | | | **47.922.778.338.192** |
+
+A transferência G1 de 30 EURf teve estimativa canônica de 119.844 unidades. O envio ficou `UNKNOWN` e o gás efetivamente usado continua sem confirmação. [Estado do G1](preview-07-12.md#g1--transferência)

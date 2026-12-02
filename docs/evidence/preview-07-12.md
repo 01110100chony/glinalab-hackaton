@@ -13,7 +13,7 @@
 - Um navegador com uma sessão pública G2 e a credencial de avaliador recebeu HTTP 200 do Copiloto. A geração produziu um rascunho para revisão, e o assessor respondeu com estado `assessed`.
 - O teste público reservou uma instância G1 e um mercado G2. Permanecem duas instâncias públicas por modalidade, além das duas da banca e uma de contingência por modalidade. A consulta da sessão G1 e a leitura do livro G2 no Railway ficaram indisponíveis durante o teste. O leitor do livro respondeu com o mesmo manifesto em dois RPCs fora do Railway. As jornadas on-chain da configuração pública seguem sem confirmação.
 
-## Release hospedado
+## Release anterior ao aceite final
 
 - **Código** `71909a93396b290e501fb0ccb1d180d90f768a88`. **Tar Linux** SHA-256 `87907cb5679ee47638952e0db82b0a24a4040f1771c98738fe8133a3073b51de`. O deploy `264b7611-ad7d-4e3c-a065-477458eeb3f2` respondeu 200 em `/api/health`. Os hashes do servidor e do build ID conferiram com o tar. O runtime releu o marcador SQLite anterior como usuário 65534, no mesmo volume. [Bootstrap](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46928341631) · [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46928341617)
 - **Vagas restantes**. Em cada modalidade resta uma vaga pública, duas reservadas à banca e uma de contingência local. Dois ensaios públicos por modalidade deixaram concessões no SQLite. O G1 não registrou uma tentativa assinada e o diário G2 conserva os cinco recibos I20 anteriores. O volume contém 15 signers participantes. As três chaves de contingência ficam no cofre local. A interface recebe o código da banca exclusivamente no POST de admissão. O prazo de corte é 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos.
@@ -30,3 +30,31 @@ O pacote reúne os sete campos da plataforma, as declarações e o pitch de 175 
 ## Copiloto sem credencial de visitante
 
 O deploy `80e948b3-1ff7-420b-b815-852c123a48f4` corresponde ao SHA `048d7f124a56762ceb3b31ab1a12efdbe1854c6b` e ao tar Linux SHA-256 `28a29f2beadbc6943ff8350ed15e08f0b24c3b87e9919d615739a448c27b2364`. Em uma janela anônima, o Copiloto gerou e revisou uma candidata com Luna e Decision 1.1 pelo fluxo hospedado. A segunda janela recebeu histórico vazio. Nenhuma janela precisou de sessão de mercado ou chave de provedor. A cota de até 100 análises continua no SQLite, até 07/12/2026 às 23h59 BRT. As chaves são variáveis do serviço Railway. [Copiloto](https://glinalab-hackaton-production.up.railway.app/?view=policies) · [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46946522562)
+
+## Aceite final do lote 0712
+
+O Railway publicou `efdceb218b88b9610463bd5f7e4aa83db13d6871`, no deploy `39847799-ae44-41d0-a1ff-f4688e038f8c`. O build ID correspondeu ao tar de SHA-256 `689c6a0918cf38fb475228ec0a2af8c0e767e27a8c1dac5e0ef84bca10ce5ef4`. A CI passou 38 casos Playwright e 96 Foundry. [Bootstrap](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46956952363) · [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46956952301)
+
+Foram recuperadas as vagas públicas 1 e 2 de cada modalidade. No bloco 12.258.696, os seis signers ainda tinham nonce zero e os créditos e saldos do provisionamento. Os dois Markets estavam vazios e os allowances eram zero. O SQLite confirmou expiração e ausência de ações. O operador preservou os vínculos de endereços e a trilha de admissão, registrou a prova e arquivou as capacidades G2 expiradas em uma transação. As reservas da banca, a contingência e a vaga pública 3 ficaram fora do ensaio. SHA-256 da prova `f491c47447581f6463ba8063279bde8bf683b14ca791e194dc4918f7f553b711` e do backup SQLite `3cce925e456f4f07a70047aa05520be3cc8ad55e5ae73dd3b4227fa196b2d801`. [Operador](../../infra/s02/recover-unused-0712.cjs)
+
+### G1 · Transferência
+
+A consulta de 30 EURf e a revalidação passaram na interface hospedada. A transmissão ficou `UNKNOWN` no diário, com a vaga pendente preservada e sem reenvio. Os RPCs de produção e contingência retornaram ausência de transação e recibo e nonces confirmado e pendente iguais a zero na observação. O aceite da transferência segue aberto. [Hash G1 em reconciliação](https://sepolia.etherscan.io/tx/0xf865392d72f11a37257d660cfa4f2f48abf20319a92ed7a3739d1911f6d13a48)
+
+### G2 · Mercado
+
+Dois contextos anônimos entraram como vendedor e comprador em `g2-0712-publico-1`, leram o livro, criaram a oferta e a proposta, autorizaram os valores exatos e concluíram o aceite pela interface. A admissão inicial retornou 503 antes de alocar a vaga. A segunda tentativa entrou sem repetir envios. A interface confirmou os cinco recibos e exibiu a liquidação ao vivo. [Cinco recibos, gás e taxas E11](s02-gas.md#e11--aceite-g2-do-lote-0712)
+
+O recibo do aceite, no bloco 12.258.734, contém um `TradeSettled` para a oferta 1 e a proposta 1. Os três eventos `Transfer` registraram 30 EURf do vendedor ao comprador, 31,6932 USDf do comprador ao vendedor e 0,6468 USDf do comprador à tesouraria. A proposta somou 32,34 USDf. As leituras de saldo em Sepolia conferiram com os eventos. [Recibo da liquidação](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd)
+
+| Papel | EURf inicial → final | USDf inicial → final |
+| --- | ---: | ---: |
+| Vendedor | 100 → 70 | 110 → 141,6932 |
+| Comprador | 150 → 180 | 320 → 287,66 |
+| Tesouraria | 180 → 180 | 140 → 140,6468 |
+
+Após o ensaio, cada modalidade tinha duas vagas públicas disponíveis, duas reservadas à banca e uma de contingência local. O acesso público dispensa cadastro, instalação e código. O código da equipe dá acesso às reservas. Consultas, evidências e cenários locais ficam acessíveis sem vaga. [Guia de avaliação](../demo/submissao-d09.md#guia-rápido-de-avaliação)
+
+### P11 no pool
+
+O `MarketLens` incorpora um `market` imutável. Para três Markets públicos e dois reservados, o preflight mediu cinco payloads de criação nos nonces 329–333. Cada estimativa ficou em cerca de 23,35 milhões de gás e falhou quando repetida com o limite Sepolia de 16.777.216 por transação. O teto teórico agregado de 14.591.106.834.576.720 wei é apenas uma referência de custo. O lote permanece bloqueado e sem assinatura. A comparação ao vivo responde HTTP 503 sem o vínculo do Lens. A demo oferece análise em português, revisão humana e o cenário local rotulado de comparação. [Preflight do Lens](../../infra/s02/lens-preflight.md) · [Limite por transação na Sepolia](https://blog.ethereum.org/en/2025/10/21/fusaka-gascap-update)
