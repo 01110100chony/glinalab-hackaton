@@ -26,6 +26,7 @@ type Configured = {
   runtime: Runtime;
   http: ReturnType<typeof createMarketHttp>;
   provisionExecution: () => Promise<boolean>;
+  policyIntentStorage: () => string;
   rehearsal: boolean;
   hasLens: boolean;
   origin: string;
@@ -169,7 +170,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       }
     }
     return { status: "ready", instanceId: binding.instanceId, runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
-      provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens), origin };
+      provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens), origin,
+      policyIntentStorage() { assertStorage(); return volume.databasePath; } };
   }
 
   const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
@@ -219,6 +221,12 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   }
 
   return {
+    async policyIntentReference(token: string) {
+      const host = await configured();
+      if (host.status !== "ready") return { ok: false as const, code: "SNAPSHOT_UNAVAILABLE" as const };
+      const result = await host.runtime.readPolicyReference(token);
+      return result.ok ? { ...result, storage: host.policyIntentStorage } : result;
+    },
     sessions: createMarketSessionHttp(admission, async (...args) => {
       const host = await state();
       return host.status === "ready" && host.instanceId === args[0] && await host.provisionExecution() ?

@@ -12,6 +12,7 @@ import { custom, decodeFunctionData, encodeFunctionResult, HttpRequestError, kec
 import type { Abi, Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { marketAbi } from "../../packages/chain/src/abi/market.ts";
+import { configHash as hashPolicyConfig } from "../../packages/chain/src/policy-hash.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "../../packages/chain/src/abi/transfer.ts";
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
@@ -21,6 +22,7 @@ import { parseMarketManifest } from "../../packages/server/src/market/market-man
 import { openLocalMarketStore } from "../../packages/server/src/market/market-store.ts";
 import { createG1Admission } from "../../packages/server/src/session/g1-admission.ts";
 import type { G1SignerProvider } from "../../packages/server/src/session/g1-host.ts";
+import type { PolicyConfigJson } from "@lapllace/contracts-api";
 
 const digest = (n: number) => toHex(n, { size: 32 });
 const addr = (n: number) => toHex(n, { size: 20 });
@@ -38,7 +40,7 @@ const origin = "https://market-assessment.invalid";
 const instanceId = "synthetic-market";
 const action = { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "100" } };
 
-function scenario(t: TestContext) {
+function scenario(t: TestContext, activeConfig?: PolicyConfigJson) {
   const directory = mkdtempSync(join(tmpdir(), "lapllace-market-host-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const files = { configuration: join(directory, "config.json"), catalog: join(directory, "catalog.json"),
@@ -48,10 +50,11 @@ function scenario(t: TestContext) {
   writeFileSync(files.database, "");
   writeFileSync(files.signers, JSON.stringify({ schemaVersion: "1", signers: { [refs.seller]: digest(1), [refs.buyer]: digest(2) } }), { mode: 0o600 });
   writeFileSync(files.catalog, JSON.stringify({ instanceId, keyRefs: refs, maxBidRateMicros: "2000000" }));
+  const activeHash = activeConfig ? hashPolicyConfig(11155111n, addresses.policyRegistry, activeConfig) : configHash;
   const manifest = Buffer.from(JSON.stringify({
     schemaVersion: "1", chainId: "11155111", instanceId, blockNumber: "1", blockHash: digest(1),
     targets: Object.fromEntries(Object.entries(addresses).map(([name, address]) => [name, { address, codeHash: keccak256(bytecode) }])),
-    actors, treasury, controllers, groups, expectedPolicy: { configHash, activationEpoch: "2" },
+    actors, treasury, controllers, groups, expectedPolicy: { configHash: activeHash, activationEpoch: "2" },
   }));
   writeFileSync(files.manifest, manifest);
   const manifestSha256 = createHash("sha256").update(manifest).digest("hex");
@@ -68,7 +71,7 @@ function scenario(t: TestContext) {
   };
   const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n,
     prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn },
-    sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502 };
+    sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502, changedPolicyConfig: false };
   const chain = { tx: undefined as undefined | { hash: Hex; input: Hex; from: Address; to: Address } };
   const selectors = new Map<string, { abi: Abi }>([
     [addresses.Market, { abi: marketAbi }], [addresses.eligibilityRegistry, { abi: eligibilityRegistryAbi }],
@@ -112,7 +115,13 @@ function scenario(t: TestContext) {
           baseToken: switches.base, quoteToken: addresses.USDf, treasury, policyRegistry: addresses.policyRegistry,
           eligibilityRegistry: switches.linked ? addresses.eligibilityRegistry : addr(90),
           administrator: controllers.administrator, proposer: controllers.proposer,
-          activePolicy: { configHash, activationEpoch: switches.epoch },
+          activePolicy: { configHash: activeHash, activationEpoch: switches.epoch },
+          activePolicyConfig: activeConfig && [{
+            formatVersion: 1, eur: { maxConcentrationBps: switches.changedPolicyConfig ? 999 : Number(activeConfig.eur.capBps),
+              lockDurationSeconds: BigInt(activeConfig.eur.lockDurationSeconds) },
+            usd: { maxConcentrationBps: Number(activeConfig.usd.capBps), lockDurationSeconds: BigInt(activeConfig.usd.lockDurationSeconds) },
+            allowedPairsMask: Number(activeConfig.pairsMask),
+          }, { configHash: activeHash, activationEpoch: switches.epoch }],
           walletState: { groupId: wallet === actors.seller.toLowerCase() ? groups.seller : wallet === actors.buyer.toLowerCase() ? groups.buyer : groups.treasury,
             epoch: 1n, suspended: false },
           asset: to.toLowerCase() === addresses.EURf ? 0 : 1, decimals: 6, totalSupply: 1_000_000n, fixedSupply: 1_000_000n,
@@ -171,6 +180,24 @@ const marketAdmission = {
   LAPLACE_G2_ACQUISITION_WINDOW_MS: "60000",
 };
 const marketSessions = origin + "/api/market-sessions";
+
+test("Policy Studio reads canonical active configuration under an existing lease without a signer", async (t) => {
+  const active = { formatVersion: "1" as const, eur: { capBps: "2000", lockDurationSeconds: "0" },
+    usd: { capBps: "9000", lockDurationSeconds: "3600" }, pairsMask: "32" };
+  const { host, environment, switches } = scenario(t, active);
+  const lease = await host().issue();
+  assert.ok(lease);
+  const reader = host({ ...environment, LAPLACE_G2_SIGNERS_PATH: "" }, null);
+  const result = await reader.policyIntentReference(lease.tokens.seller);
+  assert.ok(result.ok);
+  assert.deepEqual(result.baseline, active);
+  assert.equal(result.reference.policyRef.configHash, hashPolicyConfig(11155111n, addresses.policyRegistry, active));
+  assert.equal(result.reference.snapshot.blockHash, digest(2));
+  assert.equal(switches.balanceReads, 0);
+  switches.changedPolicyConfig = true;
+  assert.deepEqual(await reader.policyIntentReference(lease.tokens.seller), { ok: false, code: "SNAPSHOT_UNAVAILABLE" });
+  assert.equal(switches.sends, 0);
+});
 
 test("concurrent G2 startup shares one retry of a transient signer balance read", async (t) => {
   const { host, switches } = scenario(t);

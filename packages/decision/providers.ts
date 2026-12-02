@@ -221,19 +221,21 @@ function lunaProbabilities(input: unknown) {
 }
 
 function createStructuredGenerator<T>(provider: "azure-openai-case-suggestion" | "azure-openai-policy-draft", config: ProviderConfig,
-  instructions: string, format: typeof caseFormat | typeof policyFormat | typeof intentFormat, validate: (value: unknown) => value is T) {
+  instructions: string, format: typeof caseFormat | typeof policyFormat | typeof intentFormat, validate: (value: unknown) => value is T,
+  maxCompletionTokens?: number) {
   const send = createTransport(provider, config);
   return async (request: DecisionRequest, signal: AbortSignal) => {
     const then = Date.now();
     const result = (status: DecisionResult["status"], data?: Record<string, unknown>, value: T | null = null) => ({
       status, value, human_review_required: true as const,
-      provenance: provenance(provider, config, request, [instructions, format], Date.now() - then, data),
+      provenance: provenance(provider, config, request,
+        maxCompletionTokens ? [instructions, format, maxCompletionTokens] : [instructions, format], Date.now() - then, data),
     });
     if (!isDecisionRequest(request)) return result("invalid_response");
     if (!send) return result("disabled");
     const response = await send({ model: config.model, messages: [
       { role: "system", content: instructions }, { role: "user", content: JSON.stringify(request.input) },
-    ], response_format: format }, signal);
+    ], response_format: format, max_completion_tokens: maxCompletionTokens }, signal);
     if (response.status !== "received") return result(response.status);
     const { data } = response;
     const choice = Array.isArray(data.choices) && data.choices.length === 1 ? object(data.choices[0]) : null;
@@ -266,9 +268,12 @@ export function createPolicyDraftProvider(config: ProviderConfig) {
     policyInstructions, policyFormat, isPolicyConfig) };
 }
 
-export function createPolicyChangeProvider(config: ProviderConfig) {
+export function createPolicyChangeProvider(config: ProviderConfig, { maxCompletionTokens }: { maxCompletionTokens?: number } = {}) {
+  if (maxCompletionTokens !== undefined && (!Number.isSafeInteger(maxCompletionTokens) || maxCompletionTokens < 1 || maxCompletionTokens > 512)) {
+    throw new Error("Invalid policy generation limit");
+  }
   return { extract: createStructuredGenerator("azure-openai-policy-draft", config, intentInstructions, intentFormat,
-    (value): value is Record<string, unknown> => object(value) !== null) };
+    (value): value is Record<string, unknown> => object(value) !== null, maxCompletionTokens) };
 }
 
 type FoundryPolicyAgentConfig = {

@@ -1,6 +1,6 @@
 import { versions } from "node:process";
 import type { ApiError, Asset, DemoAction, PolicyConfigJson, PolicyRefJson } from "@lapllace/contracts-api";
-import { isDemoAction } from "@lapllace/contracts-api/validation";
+import { isDemoAction, isPolicyConfig } from "@lapllace/contracts-api/validation";
 import {
   BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, encodeFunctionData, keccak256,
 } from "viem";
@@ -9,6 +9,7 @@ import { marketAbi } from "./abi/market.ts";
 import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from "./abi/transfer.ts";
 import { comparePolicyCases } from "./policy-comparison.ts";
 import type { LensTarget, PolicyCase } from "./policy-comparison.ts";
+import { configHash } from "./policy-hash.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market adapter is server-only");
 
@@ -200,6 +201,23 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
   return {
     plan,
     checkBoundSeed,
+    async readPolicyReference() {
+      const point = await snapshot();
+      const [active, ref] = await client.readContract({
+        abi: policyRegistryAbi, address: binding.policyRegistry.address, functionName: "activePolicyConfig", ...point.pinned,
+      });
+      const asset = (value: typeof active.eur) => ({
+        capBps: String(value.maxConcentrationBps), lockDurationSeconds: String(value.lockDurationSeconds),
+      });
+      const baseline = { formatVersion: String(active.formatVersion), eur: asset(active.eur), usd: asset(active.usd),
+        pairsMask: String(active.allowedPairsMask) };
+      if (!isPolicyConfig(baseline) || !hexEqual(ref.configHash, point.policyRef.configHash) ||
+          String(ref.activationEpoch) !== point.policyRef.activationEpoch ||
+          !hexEqual(configHash(BigInt(binding.chainId), binding.policyRegistry.address, baseline), ref.configHash)) throw unavailable();
+      await point.canonical();
+      return { baseline, reference: { origin: "eth_call" as const, chainId: binding.chainId,
+        snapshot: point.ref, policyRef: point.policyRef } };
+    },
     async policyImpact(lens: LensTarget, candidate: PolicyConfigJson, cases: readonly PolicyCase[]) {
       const point = await snapshot();
       const report = await comparePolicyCases(client, {

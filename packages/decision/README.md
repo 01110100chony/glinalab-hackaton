@@ -63,3 +63,22 @@ const payload = reviewedPolicyImpactInput(review, "compare", selectedCases);
 ```
 
 Execute o exemplo só no processo do operador. Testes do adaptador usam token fictício e transporte injetado. A mensagem do agente inclui o esquema para o JSON, e o LapLlace valida deterministicamente a candidata. O conector envia `tool_choice: "none"`, `store: false` e limite de 512 tokens e recusa saídas de ferramentas. O inventário do deployment e o smoke direto de Luna estão registrados no [plano AI10](AI10-call-plan.md). O endpoint do agente precisa de um token Entra ativo para aceite real. Jev TypeSafe é uma alternativa de assessor quando a credencial estiver pronta. O adapter Azure OpenAI Decisions continua disponível para testes de comparação com mocks. `generation` e `assessment` preservam `source_mode` e `latency_ms` dos adapters. `null` indica que a etapa não produziu um envelope utilizável. A proveniência histórica segue no resultado após edição, vinculada pelo fingerprint original. Compare somente quando o revisor escolher as testemunhas e a revisão vigente.
+
+### HTTP autenticado de Policy Studio v1
+
+`POST /api/policy-intent` exige origem G2, JSON, cookie `lapllace_market` e `Authorization: Bearer <capacidade-do-avaliador>`. A capacidade é aleatória, com 32 bytes codificados em base64url, provisionada fora do código do cliente. Configure somente o SHA-256 hexadecimal da string no servidor em `LAPLACE_POLICY_INTENT_EVALUATOR_SHA256`. Todo resultado usa `Cache-Control: no-store`.
+
+| Body | Resposta HTTP 200 |
+| --- | --- |
+| `{"action":"analyze","text":"..."}` | `{schemaVersion:"1",reference,intent}`. `intent.stage` é `analysis` e `revision` começa em 0. Texto fictício com até 2.000 bytes UTF-8. |
+| `{action:"review",analysisId?,revision?,candidateConfig}` | Mesmo envelope, com `intent.stage:"reviewed"` e revisão incrementada. Omita ID e revisão juntos para edição manual sobre a política vigente. |
+| `{action:"compare",analysisId,revision,cases}` | O envelope P11 v1, para revisão explícita e de 1 a 12 testemunhas da sessão. |
+| `{"action":"history"}` | `{schemaVersion:"1",studies:[{reference,intent}]}`, até 20 análises recentes da sessão autenticada. |
+
+O DTO inclui alertas, candidata, diff, testemunhas de direção e proveniência. `generation` e `assessment` usam status e `provenance.source_mode` para separar origem live, replay e indisponibilidade. O fingerprint da candidata é SHA-256 do JSON normalizado. `reference.policyRef.configHash` é o hash on-chain da política vigente, conferido com os parâmetros ativos no bloco canônico. O relatório de P11 valida a mesma referência de política e de manifesto, inclusive o epoch. A revisão não ativa uma política.
+
+Erros usam o envelope v1. HTTP 400 indica entrada inválida, 401 sessão inválida, 403 origem inválida, 404 análise fora do escopo, 409 revisão ou política stale, 429 análise em curso ou orçamento consumido e 503 indisponibilidade. O histórico e os rascunhos guardam somente projeções sanitizadas, sem texto bruto, credenciais ou payloads de provider.
+
+O perfil pago começa desativado. Habilite `LAPLACE_POLICY_INTENT_LIVE=1` somente após confirmar destinatários e registrar o envelope aprovado. Configure `LAPLACE_POLICY_INTENT_APPROVAL_REF`, `LAPLACE_POLICY_INTENT_APPROVAL_UNTIL_UTC`, `LAPLACE_POLICY_INTENT_MAX_ANALYSES`, `LAPLACE_POLICY_INTENT_MAX_COST_MICROS` e `LAPLACE_POLICY_INTENT_COST_PER_ANALYSIS_MICROS`. Use micros da mesma unidade monetária do envelope e fixe a reserva superior para as duas chamadas. Em cada análise, o SQLite do G2 reserva a cota e o custo integral antes dos providers, inclusive se houver timeout ou recusa. O servidor mantém uma análise paga por volume em andamento, uma geração e uma avaliação por análise, sem retry, e um prazo total de até oito segundos. Cada request aos providers é limitado a 16 KiB e cada resposta a 64 KiB. Luna usa até 512 tokens de completion.
+
+Provisione `LAPLACE_POLICY_INTENT_LUNA_ORIGIN` e `LAPLACE_POLICY_INTENT_LUNA_KEY` para Chat Completions de `gpt-6-luna`, e `LAPLACE_POLICY_INTENT_DECISION_ORIGIN` e `LAPLACE_POLICY_INTENT_DECISION_KEY` para System One de `Decision-1.1`. A revisão manual e o P11 continuam disponíveis sem chaves de inferência quando os demais requisitos de autorização e referência forem satisfeitos.

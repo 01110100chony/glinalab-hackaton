@@ -64,6 +64,8 @@ function capability(request: Request) {
   return tokenPattern.test(token) ? token : null;
 }
 
+export { capability as marketCapability };
+
 export function localMarketCookie(token: string, expiresAt: number, secure = false) {
   if (!tokenPattern.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
     throw new Error("Invalid fixture capability");
