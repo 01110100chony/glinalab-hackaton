@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AssessmentAccess } from "../integration/AssessmentAccess";
 import type { Hash32, OfferState, ProposalState } from "@lapllace/contracts-api";
 import {
   projectSettlementEvidence,
@@ -201,6 +202,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const [selectedRole, setRole] = useState<MarketRole>("seller");
   const [admittedSession, setAdmittedSession] = useState<MarketAdmissionSession | null>(null);
   const [admissionState, setAdmissionState] = useState(initialAdmissionState);
+  const [assessmentCode, setAssessmentCode] = useState("");
 
   const [book, setBook] = useState<MarketBookSnapshot | null>(null);
   const [readingSession, setReadingSession] = useState<MarketBookSnapshot["session"]>();
@@ -324,7 +326,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         hasChallenge = true;
       }
 
-      const outcome = await admitMarketRole(targetRole);
+      const outcome = await admitMarketRole(targetRole, fetch, assessmentCode.trim());
       if (!outcome.ok) {
         setAdmissionState({
           kind: outcome.kind,
@@ -335,6 +337,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         return;
       }
 
+      setAssessmentCode("");
       setAdmittedSession(outcome.session);
       setRole(outcome.session.role);
       setAdmissionState({
@@ -950,6 +953,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                   ? "A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde."
                   : admissionState.message}
               </p>
+              {!admittedSession && (
+                <AssessmentAccess code={assessmentCode} onChange={setAssessmentCode} disabled={busy || admissionUnavailable} />
+              )}
               <div className={styles.unavailableActions}>
                 <button
                   type="button"

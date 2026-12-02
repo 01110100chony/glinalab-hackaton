@@ -32,6 +32,8 @@ Codex e Antigravity auxiliaram na implementação, nos testes e na documentaçã
 3. Em **Políticas**, use **Manual** para editar as regras. Com a credencial de avaliador e uma sessão G2, use **Inteligente** para descrever a mudança, analisar a intenção e revisar a candidata em português.
 4. Confira o estado atual das funções hospedadas e as evidências locais de comparação, rollback e lastro antes de apresentar o pitch. [Evidências da prévia](../evidence/preview-07-12.md) · [Matriz D09](../evidence/d09-delivery-evidence.md)
 
+Para usar as vagas da banca, abra **Acesso reservado da banca** em **Transferir** ou **Mercado**, digite o código fornecido pela equipe e inicie a sessão. No mercado, cada navegador entra com um papel. Use o código de avaliador do Copiloto somente no campo do modo **Inteligente**.
+
 ## Roteiro e storyboard
 
 | Tempo | Tela | Narração e ação |

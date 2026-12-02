@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { AssessmentAccess } from "./AssessmentAccess";
 import type { Asset, Hash32, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
 import {
   projectTransactionEvidence,
@@ -220,6 +221,7 @@ export function PublicTransfer({
   const [asset, setAsset] = useState<Asset>("EURf");
   const [role, setRole] = useState<RecipientRole>("approved");
   const [lease, setLease] = useState(false);
+  const [assessmentCode, setAssessmentCode] = useState("");
   const [confirmation, setConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -382,11 +384,14 @@ export function PublicTransfer({
       return;
     }
 
+    const code = assessmentCode.trim();
     const response = await fetch("/api/demo-sessions", {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "X-Lapllace-Intent": "start-transaction",
+        ...(code && { "X-Lapllace-Assessment": code }),
       },
       body: JSON.stringify({ scenario: "transfer" }),
     });
@@ -397,7 +402,9 @@ export function PublicTransfer({
         response.status === 429 ? "Limite de admissões atingido." : "Nenhuma sessão disponível.",
       );
       const desc =
-        response.status === 429
+        response.status === 403 && code
+          ? "Confira o código de acesso da banca e tente novamente."
+          : response.status === 429
           ? "Limite de admissões atingido. Continue explorando em modo de leitura."
           : "Nenhuma sessão disponível. As consultas públicas continuam acessíveis.";
       setVerdictDesc(desc);
@@ -419,6 +426,7 @@ export function PublicTransfer({
       return;
     }
 
+    setAssessmentCode("");
     setLease(true);
     await consult(true);
   }
@@ -1104,6 +1112,7 @@ export function PublicTransfer({
                 {!lease && !savedAttempt ? (
                   operational ? (
                     <>
+                      <AssessmentAccess code={assessmentCode} onChange={setAssessmentCode} disabled={busy} />
                       <button
                         type="button"
                         className={styles.primaryBtn}

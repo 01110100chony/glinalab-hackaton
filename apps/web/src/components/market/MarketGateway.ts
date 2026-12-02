@@ -156,13 +156,16 @@ export async function requestMarketChallenge(
 export async function admitMarketRole(
   role: MarketRole,
   fetcher: typeof fetch = fetch,
+  assessmentCode = "",
 ): Promise<MarketAdmissionOutcome> {
   try {
     const response = await fetcher("/api/market-sessions", {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "X-Lapllace-Intent": "start-transaction",
+        ...(assessmentCode && { "X-Lapllace-Assessment": assessmentCode }),
       },
       body: JSON.stringify({ role }),
     });
@@ -200,7 +203,9 @@ export async function admitMarketRole(
         ok: false,
         kind: "expired",
         status: response.status,
-        message: "Desafio expirado ou origem não autorizada. Solicite uma nova entrada para o papel.",
+        message: assessmentCode
+          ? "Confira o código de acesso da banca e tente novamente."
+          : "Desafio expirado ou origem não autorizada. Solicite uma nova entrada para o papel.",
       };
     }
     return {
