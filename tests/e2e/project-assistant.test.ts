@@ -16,8 +16,7 @@ const reference = {
 };
 const analysisId = "11331133-1133-4133-8133-113311331133";
 
-test("Início explica com fontes e continua a mesma candidata até a revisão e a simulação", async ({ page, context, browser, baseURL }) => {
-  test.slow();
+test("Início explica com fontes e continua a mesma candidata até a revisão e a simulação", async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   const operations: string[] = [];
@@ -119,19 +118,22 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
     const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1]);
   }
-  const other = await browser.newContext({ baseURL, reducedMotion: "reduce" });
-  try {
-    const visitor = await other.newPage();
-    await visitor.goto("/?view=home", { waitUntil: "domcontentloaded" });
-    await expect(visitor.getByRole("region", { name: "Mensagens da conversa" })).toHaveCount(0);
-    const knowledge = visitor.getByTestId("project-knowledge");
-    await knowledge.locator("summary").first().click();
-    await knowledge.getByLabel("Tópico").selectOption("desafio");
-    await knowledge.getByText("Enunciado do Desafio 09", { exact: true }).click();
-    await expect(knowledge.getByRole("link", { name: "Abrir documento original" })).toBeVisible();
-  } finally {
-    await other.close();
-  }
+
+});
+
+test("a base abre em um navegador novo sem conversa nem chamada a um provedor", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") requests.push(request.url());
+  });
+  await page.goto("/?view=home", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("region", { name: "Mensagens da conversa" })).toHaveCount(0);
+  const knowledge = page.getByTestId("project-knowledge");
+  await knowledge.locator("summary").first().click();
+  await knowledge.getByLabel("Tópico").selectOption("desafio");
+  await knowledge.locator("summary").filter({ hasText: "Enunciado do Desafio 09" }).click();
+  await expect(knowledge.getByRole("link", { name: "Abrir documento original" })).toBeVisible();
+  expect(requests).toEqual([]);
 });
 
 test("a montagem cede ao foco, IME não envia, e é possível interromper uma resposta pendente", async ({ page }) => {
