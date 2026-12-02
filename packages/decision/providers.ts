@@ -282,8 +282,11 @@ export function createFoundryPolicyChangeProvider({ model, agentEndpoint, access
   const provider = "azure-foundry-agent-policy-draft";
   const config = { model, resourceOrigin: agentEndpoint, access: access && { ...access, key: access.token } };
   const send = createTransport(provider, config);
+  const task = {
+    task: intentInstructions + " Responda somente com o objeto JSON conforme response_schema.",
+    response_schema: intentFormat.json_schema.schema,
+  };
   const options = {
-    text: { format: { type: "json_schema", ...intentFormat.json_schema } },
     tool_choice: "none",
     store: false,
     max_output_tokens: 512,
@@ -292,11 +295,11 @@ export function createFoundryPolicyChangeProvider({ model, agentEndpoint, access
     async extract(request: DecisionRequest, signal: AbortSignal) {
       const then = Date.now();
       const result = (status: DecisionResult["status"], data?: Record<string, unknown>, value: Record<string, unknown> | null = null) => ({
-        status, value, provenance: provenance(provider, config, request, [intentInstructions, options], Date.now() - then, data),
+        status, value, provenance: provenance(provider, config, request, [task, options], Date.now() - then, data),
       });
       if (!isDecisionRequest(request)) return result("invalid_response");
       if (!send) return result("disabled");
-      const content = JSON.stringify({ task: intentInstructions, data: request.input });
+      const content = JSON.stringify({ ...task, data: request.input });
       const response = await send({ ...options, input: [{ role: "user", content }] }, signal);
       if (response.status !== "received") return result(response.status);
       const { data } = response;

@@ -31,12 +31,14 @@ test("Foundry uses the agent Responses endpoint and an Entra token for a structu
       assert.equal(body.store, false);
       assert.equal(body.tool_choice, "none");
       assert.equal(body.max_output_tokens, 512);
-      assert.equal(body.text.format.strict, true);
+      assert.equal(body.text, undefined);
       assert.equal(body.model, undefined);
       assert.equal(body.instructions, undefined);
       assert.equal(body.input[0].role, "user");
       const input = JSON.parse(body.input[0].content);
       assert.match(input.task, /mudanças explícitas/);
+      assert.deepEqual(input.response_schema.required, ["changes"]);
+      assert.equal(input.response_schema.additionalProperties, false);
       assert.deepEqual(input.data, request.input);
       return Response.json({
         status: "completed", model: "gpt-6-luna", usage: { input_tokens: 32 },
