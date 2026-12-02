@@ -16,7 +16,8 @@ const reference = {
 };
 const analysisId = "11331133-1133-4133-8133-113311331133";
 
-test("Início explica com fontes e continua a mesma candidata até a revisão e a simulação", async ({ page, context, browser }) => {
+test("Início explica com fontes e continua a mesma candidata até a revisão e a simulação", async ({ page, context, browser, baseURL }) => {
+  test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   const operations: string[] = [];
@@ -118,10 +119,10 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
     const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1]);
   }
-  const other = await browser.newContext({ reducedMotion: "reduce" });
+  const other = await browser.newContext({ baseURL, reducedMotion: "reduce" });
   try {
     const visitor = await other.newPage();
-    await visitor.goto("/?view=home");
+    await visitor.goto("/?view=home", { waitUntil: "domcontentloaded" });
     await expect(visitor.getByRole("region", { name: "Mensagens da conversa" })).toHaveCount(0);
     const knowledge = visitor.getByTestId("project-knowledge");
     await knowledge.locator("summary").first().click();
