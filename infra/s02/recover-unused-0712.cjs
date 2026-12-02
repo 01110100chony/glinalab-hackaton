@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Executed in the operator's Node CommonJS process over SSH. */
 const { createHash } = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 
