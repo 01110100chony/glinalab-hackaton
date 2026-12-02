@@ -64,7 +64,7 @@ function scenario(t: TestContext) {
     LAPLACE_SQLITE_PATH: files.database, LAPLACE_G2_SIGNERS_PATH: files.signers,
   };
   const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n,
-    prepareFault: false, confirmed: false, sends: 0, calls: 0 };
+    prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn } };
   const chain = { tx: undefined as undefined | { hash: Hex; input: Hex; from: Address; to: Address } };
   const selectors = new Map<string, { abi: Abi }>([
     [addresses.Market, { abi: marketAbi }], [addresses.eligibilityRegistry, { abi: eligibilityRegistryAbi }],
@@ -86,7 +86,11 @@ function scenario(t: TestContext) {
         return switches.code;
       case "eth_getLogs": return [];
       case "eth_getTransactionCount": return "0x0";
-      case "eth_getBalance": return "0xffffff";
+      case "eth_getBalance": {
+        switches.balanceReads++;
+        const role = String(params[0]).toLowerCase() === actors.seller.toLowerCase() ? "seller" : "buyer";
+        return toHex(switches.balances[role]);
+      }
       case "eth_estimateGas": return "0x5208";
       case "eth_call": {
         const { to, data } = params[0] as { to: string; data: Hex };
@@ -104,7 +108,7 @@ function scenario(t: TestContext) {
           walletState: { groupId: wallet === actors.seller.toLowerCase() ? groups.seller : wallet === actors.buyer.toLowerCase() ? groups.buyer : groups.treasury,
             epoch: 1n, suspended: false },
           asset: to.toLowerCase() === addresses.EURf ? 0 : 1, decimals: 6, totalSupply: 1_000_000n, fixedSupply: 1_000_000n,
-          balanceOf: 2_000n, allowance: 100n, approve: true,
+          balanceOf: 2_000n, allowance: 100n, approve: true, createOffer: 1n,
         };
         assert.ok(Object.hasOwn(values, functionName), functionName);
         return encodeFunctionResult({ abi, functionName, result: values[functionName] });
@@ -142,8 +146,8 @@ function scenario(t: TestContext) {
   };
   const hosts: ReturnType<typeof createMarketHost>[] = [];
   t.after(async () => { await Promise.all(hosts.map((host) => host.stop())); });
-  const host = (env: Record<string, string> = environment, signer = provider) => {
-    const app = createMarketHost(env, { transport, provider: signer, volumeRoot: directory });
+  const host = (env: Record<string, string> = environment, signer: G1SignerProvider | null = provider) => {
+    const app = createMarketHost(env, { transport, provider: signer ?? undefined, volumeRoot: directory });
     hosts.push(app);
     return app;
   };
@@ -159,6 +163,82 @@ const marketAdmission = {
   LAPLACE_G2_ACQUISITION_WINDOW_MS: "60000",
 };
 const marketSessions = origin + "/api/market-sessions";
+
+test("I20 stays closed until opened and restarts with each actor's remaining budget", async (t) => {
+  const { host, files, environment, directory, config, switches, chain } = scenario(t);
+  const controlPath = join(directory, "control");
+  const profilePath = join(directory, "profile.json");
+  const expectedPolicy = { configHash, activationEpoch: "2" };
+  const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: "1765935000", expectedPolicy } };
+  const proposal = { action: "CREATE_PROPOSAL", args: { offerId: "1", bidRateMicros: "1078000", requestedExpiresAt: "1765933200", expectedPolicy } };
+  const step = (role: keyof typeof actors, target: Address, nonce: string, maxCostWei: string, input: unknown) => ({
+    role, sender: actors[role], target, nonce, input, limits: { maxGas: "500000", maxFeePerGas: "30", maxPriorityFeePerGas: "5", maxCostWei },
+  });
+  const bytes = JSON.stringify({ schemaVersion: "1", chainId: "11155111", instanceId, manifestHash: "0x" + config.manifestSha256,
+    deadlineUtc: new Date(Date.now() + 300_000).toISOString().replace(/\.\d{3}Z$/, "Z"), controlPath, maxTotalCostWei: "26000000",
+    steps: [step("seller", addresses.Market, "0", "9000000", offer), step("buyer", addresses.Market, "0", "10000000", proposal),
+      step("seller", addresses.EURf, "1", "2000000", { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "30000000" } }),
+      step("buyer", addresses.USDf, "1", "2000000", { action: "APPROVE_SPEND", args: { asset: "USDf", amountAtoms: "32340000" } }),
+      step("seller", addresses.Market, "2", "3000000", { action: "ACCEPT_PROPOSAL", args: { offerId: "1", proposalId: "1",
+        expectedPolicy, expectedTermsHash: "mined-proposal" } })],
+  });
+  writeFileSync(controlPath, "closed\n", { mode: 0o600 });
+  writeFileSync(profilePath, bytes, { mode: 0o600 });
+  writeFileSync(files.configuration, JSON.stringify({ ...config, limits: { ...config.limits, maxActions: 5, maxAmountAtoms: "32340000" } }));
+  const env = { ...environment, ...marketAdmission, LAPLACE_G2_MAX_ACQUISITIONS: "2", LAPLACE_G2_REHEARSAL_PATH: profilePath,
+    LAPLACE_G2_REHEARSAL_SHA256: createHash("sha256").update(bytes).digest("hex") };
+  const start = () => host(env, null);
+  const initial = start();
+  const challenge = () => {
+    const response = initial.sessions.get(new Request(marketSessions));
+    assert.equal(response.status, 204);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  };
+  const sellerChallenge = challenge();
+  const buyerChallenge = challenge();
+  assert.equal(switches.calls, 0);
+  assert.equal(readFileSync(files.database).length, 0);
+  const claim = (instance: typeof initial, role: string, browser: string) => instance.sessions.post(new Request(marketSessions, {
+    method: "POST", headers: { origin, cookie: browser, "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction" },
+    body: JSON.stringify({ role }),
+  }));
+  assert.equal((await claim(initial, "seller", sellerChallenge)).status, 503);
+  assert.equal(await initial.issue(), null);
+  assert.equal(switches.balanceReads, 0);
+  writeFileSync(controlPath, "open\n");
+  switches.balances.buyer = 11_999_999n;
+  assert.equal((await claim(start(), "seller", sellerChallenge)).status, 503, "both actors need their initial budgets");
+  {
+    using db = openDatabase(files.database);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM local_market_instances").get()?.total, 0);
+  }
+  switches.balances.buyer = 12_000_000n;
+  const readsBeforeOpen = switches.balanceReads;
+  const [granted, replay] = await Promise.all([
+    claim(initial, "seller", sellerChallenge), claim(initial, "seller", sellerChallenge),
+  ]);
+  assert.deepEqual([granted.status, replay.status], [201, 201], "opening enables the already started process");
+  assert.equal(granted.headers.get("set-cookie"), replay.headers.get("set-cookie"));
+  assert.equal(switches.balanceReads - readsBeforeOpen, 2, "concurrent admission provisions both actors once per process");
+  const sellerHeaders = headers(granted.headers.get("set-cookie")!.split(";")[0].split("=")[1], "i20-offer");
+  const post = () => new Request(origin + "/api/demo-actions", { method: "POST", headers: sellerHeaders, body: JSON.stringify(offer) });
+  const sent = await initial.http.postAction(post());
+  assert.equal(sent.status, 202);
+  assert.equal((await sent.json()).details.status, "UNKNOWN");
+  assert.ok(chain.tx);
+  switches.balances.seller = 5_000_000n;
+  const pending = start();
+  assert.equal((await claim(pending, "buyer", buyerChallenge)).status, 503, "an unconfirmed debit stays in the conservative budget");
+  writeFileSync(controlPath, "closed\n");
+  switches.confirmed = true;
+  assert.equal((await pending.reconcileOnce()).kind, "recorded", "the cutoff still permits reconciliation");
+  assert.equal((await claim(start(), "buyer", buyerChallenge)).status, 503, "the empty seat stays protected during pause");
+  writeFileSync(controlPath, "open\n");
+  const restarted = start();
+  assert.equal((await claim(restarted, "buyer", buyerChallenge)).status, 201, "same volume allows the funded remaining budget");
+  assert.equal((await restarted.http.postAction(post())).status, 200);
+  assert.equal(switches.sends, 1);
+});
 
 test("anonymous Market grants isolated seats atomically and replays only the original claim", async (t) => {
   const { host, files, environment, switches } = scenario(t);
