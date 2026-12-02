@@ -42,6 +42,11 @@ const pageSize = 20;
 const scanBlocks = 32n;
 const windowsPerBatch = 4;
 const batchesPerPage = 4;
+const bookMemoTtlMs = 60_000;
+const bookMemoSize = 4;
+
+type PinnedBlock = { blockHash: Hex; requireCanonical: true };
+type SnapshotRead = (functionName: string, args?: readonly unknown[]) => Promise<unknown>;
 
 const offerStates = ["OPEN", "SETTLED", "CANCELLED", "EXPIRED"] as const;
 const proposalStates = ["LIVE", "WITHDRAWN", "REJECTED", "SETTLED", "EXPIRED", "STALE_POLICY", "INVALIDATED_BY_OFFER_STATE"] as const;
@@ -100,6 +105,11 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
   const marketEvents = abi.filter((item): item is AbiEvent => item.type === "event" && eventNames.has(item.name));
   if (marketEvents.length !== eventNames.size || new Set(marketEvents.map(({ name }) => name)).size !== eventNames.size) throw unavailable();
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
+  const bookMemo = new Map<Hex, {
+    expiresAt: number;
+    policy: ReturnType<typeof verifySnapshot>;
+    balances?: ReturnType<typeof readBookBalances>;
+  }>();
 
   async function checkBoundSeed() {
     if (!real) return;
@@ -138,14 +148,7 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
     return { ok: true as const, sender, ...call, data: encodeFunctionData(call) };
   }
 
-  async function snapshot(at?: bigint, expectedHash?: Hex) {
-    if (await client.getChainId() !== Number(binding.chainId)) throw unavailable();
-    const block = await client.getBlock(at === undefined ? { blockTag: "latest" } : { blockNumber: at });
-    if (block.number === null || block.number < binding.deploymentBlock || !block.hash ||
-        (at !== undefined && block.number !== at) || (expectedHash && !hexEqual(block.hash, expectedHash))) throw unavailable();
-    const pinned = { blockHash: block.hash, requireCanonical: true } as const;
-    const read = (functionName: string, args?: readonly unknown[]) =>
-      client.readContract({ abi, address: binding.market.address, functionName, args, ...pinned });
+  async function verifySnapshot(pinned: PinnedBlock, read: SnapshotRead) {
     const [base, quote, treasury, policyAddress, active] = await Promise.all([
       read("baseToken"), read("quoteToken"), read("treasury"), read("policyRegistry"),
       client.readContract({ abi: policyRegistryAbi, address: binding.policyRegistry.address, functionName: "activePolicy", ...pinned }),
@@ -186,16 +189,59 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
       if (!hexEqual(eligibility, registry.address) || !hexEqual(administrator, real.controllers.administrator) ||
           !hexEqual(proposer, real.controllers.proposer)) throw unavailable();
     }
+    return { configHash: active.configHash, activationEpoch: String(active.activationEpoch) };
+  }
+
+  async function snapshot(at?: bigint, expectedHash?: Hex, forBook = false) {
+    const position = at === undefined ? { blockTag: "latest" } as const : { blockNumber: at };
+    const checkChain = async () => {
+      if (await client.getChainId() !== Number(binding.chainId)) throw unavailable();
+    };
+    // Book pages can fetch the block and chain ID side by side. Every page still
+    // observes chain and block and checks the canonical block again before returning.
+    const [, block] = forBook ? await Promise.all([checkChain(), client.getBlock(position)]) :
+      [await checkChain(), await client.getBlock(position)] as const;
+    const { number: height, hash: blockHash } = block;
+    if (height === null || height < binding.deploymentBlock || !blockHash ||
+        (at !== undefined && height !== at) || (expectedHash && !hexEqual(blockHash, expectedHash))) throw unavailable();
+    const pinned = { blockHash, requireCanonical: true } as const;
+    const read = (functionName: string, args?: readonly unknown[]) =>
+      client.readContract({ abi, address: binding.market.address, functionName, args, ...pinned });
+    let memo = forBook ? bookMemo.get(pinned.blockHash) : undefined;
+    if (forBook && (!memo || memo.expiresAt <= Date.now())) {
+      const entry = { expiresAt: Date.now() + bookMemoTtlMs, policy: verifySnapshot(pinned, read) };
+      bookMemo.delete(pinned.blockHash);
+      if (bookMemo.size >= bookMemoSize) bookMemo.delete(bookMemo.keys().next().value!);
+      bookMemo.set(pinned.blockHash, entry);
+      void entry.policy.catch(() => {
+        if (bookMemo.get(pinned.blockHash) === entry) bookMemo.delete(pinned.blockHash);
+      });
+      memo = entry;
+    }
+    const policyRef = await (memo?.policy ?? verifySnapshot(pinned, read));
     const canonical = async () => {
-      const current = await client.getBlock({ blockNumber: block.number });
-      if (current.number !== block.number || !hexEqual(current.hash, block.hash)) throw unavailable();
-      if (real && block.number !== real.deploymentBlock) await checkBoundSeed();
+      const current = await client.getBlock({ blockNumber: height });
+      if (current.number !== height || !hexEqual(current.hash, blockHash)) throw unavailable();
+      if (real && height !== real.deploymentBlock) await checkBoundSeed();
     };
     return {
-      read, pinned, canonical, height: block.number,
-      policyRef: { configHash: active.configHash, activationEpoch: String(active.activationEpoch) },
-      ref: { blockNumber: String(block.number), blockHash: block.hash, blockTimestamp: String(block.timestamp), manifestHash: binding.manifestHash },
+      read, pinned, canonical, height,
+      policyRef, memo,
+      ref: { blockNumber: String(height), blockHash, blockTimestamp: String(block.timestamp), manifestHash: binding.manifestHash },
     };
+  }
+
+  async function readBookBalances(pinned: PinnedBlock) {
+    const balances = async (account: Address) => Object.fromEntries(await Promise.all(Object.entries(binding.tokens).map(async ([asset, token]) => {
+      const call = { address: token.address, abi: restrictedCurrencyAbi, ...pinned };
+      const [balance, allowance] = await Promise.all([
+        client.readContract({ ...call, functionName: "balanceOf", args: [account] }),
+        client.readContract({ ...call, functionName: "allowance", args: [account, binding.market.address] }),
+      ]);
+      return [asset, { balanceAtoms: String(balance), allowanceAtoms: String(allowance) }];
+    })));
+    const [seller, buyer] = await Promise.all([balances(binding.actors.seller), balances(binding.actors.buyer)]);
+    return { seller, buyer };
   }
 
   return {
@@ -292,10 +338,17 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
     },
 
     async readBook(cursor?: MarketCursor, at?: { from: bigint; to: bigint }) {
-      const point = await snapshot(cursor?.blockNumber ?? at?.to, cursor?.blockHash);
+      const point = await snapshot(cursor?.blockNumber ?? at?.to, cursor?.blockHash, true);
       const position = cursor?.position ?? { blockNumber: at?.from ?? binding.deploymentBlock, logIndex: 0 };
       const from = position.blockNumber;
       if (from < binding.deploymentBlock || from > point.height || position.logIndex < 0) throw unavailable();
+      // The first page can read these balances while the bounded log windows are scanned.
+      const balances = point.memo?.balances ?? readBookBalances(point.pinned);
+      if (point.memo && !point.memo.balances) {
+        const memo = point.memo;
+        memo.balances = balances;
+        void balances.catch(() => { memo.balances = undefined; });
+      }
       const seenBlocks = new Map<bigint, Hex>();
       const offers = new Set<string>();
       const proposals = new Map<string, string>();
@@ -377,17 +430,9 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
         }
         return { id, offerId, state, data: jsonValue(data) };
       };
-      const balances = async (account: Address) => Object.fromEntries(await Promise.all(Object.entries(binding.tokens).map(async ([asset, token]) => {
-        const call = { address: token.address, abi: restrictedCurrencyAbi, ...point.pinned };
-        const [balance, allowance] = await Promise.all([
-          client.readContract({ ...call, functionName: "balanceOf", args: [account] }),
-          client.readContract({ ...call, functionName: "allowance", args: [account, binding.market.address] }),
-        ]);
-        return [asset, { balanceAtoms: String(balance), allowanceAtoms: String(allowance) }];
-      })));
-      const [observedOffers, observedProposals, seller, buyer] = await Promise.all([
+      const [observedOffers, observedProposals, observedBalances] = await Promise.all([
         Promise.all(Array.from(offers, readOffer)), Promise.all(Array.from(proposals, readProposal)),
-        balances(binding.actors.seller), balances(binding.actors.buyer),
+        balances,
       ]);
       // Validate log provenance and the shared read snapshot before returning anything.
       for (const [blockNumber, hash] of seenBlocks) {
@@ -398,7 +443,7 @@ export function createLocalMarketAdapter(transport: Transport, input: MarketBind
       return {
         origin: "eth_call" as const, chainId: binding.chainId, snapshot: point.ref,
         policyRef: point.policyRef, next,
-        offers: observedOffers, proposals: observedProposals, history, balances: { seller, buyer },
+        offers: observedOffers, proposals: observedProposals, history, balances: observedBalances,
       };
     },
   };

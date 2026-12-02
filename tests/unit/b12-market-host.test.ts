@@ -69,7 +69,7 @@ function scenario(t: TestContext, activeConfig?: PolicyConfigJson) {
     LAPLACE_G2_PUBLIC_ORIGIN: origin, LAPLACE_G2_CURSOR_KEY: Buffer.alloc(32, 1).toString("base64url"),
     LAPLACE_SQLITE_PATH: files.database, LAPLACE_G2_SIGNERS_PATH: files.signers,
   };
-  const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n,
+  const switches = { chain: "0xaa36a7", code: bytecode, base: addresses.EURf, reorg: false, linked: true, epoch: 2n, head: 2,
     prepareFault: false, confirmed: false, sends: 0, calls: 0, balanceReads: 0, balances: { seller: 0xffffffn, buyer: 0xffffffn },
     sellerBalanceFaults: 0, sellerBalanceFaultStatus: 502, changedPolicyConfig: false };
   const chain = { tx: undefined as undefined | { hash: Hex; input: Hex; from: Address; to: Address } };
@@ -83,7 +83,7 @@ function scenario(t: TestContext, activeConfig?: PolicyConfigJson) {
     switch (method) {
       case "eth_chainId": return switches.chain;
       case "eth_getBlockByNumber": {
-        const number = params[0] === "latest" ? 2 : Number(params[0]);
+        const number = params[0] === "latest" ? switches.head : Number(params[0]);
         const actual = switches.reorg && number === 1 ? 99 : number;
         return { number: toHex(number), hash: digest(actual), parentHash: digest(number - 1), timestamp: "0x69420000",
           baseFeePerGas: "0x2", transactions: number === 2 && chain.tx ? [chain.tx.hash] : [] };
@@ -180,6 +180,40 @@ const marketAdmission = {
   LAPLACE_G2_ACQUISITION_WINDOW_MS: "60000",
 };
 const marketSessions = origin + "/api/market-sessions";
+
+test("market pages reuse verified reads for one hash and recheck canonicality and seed", async (t) => {
+  const { host, switches } = scenario(t);
+  const app = host();
+  const lease = await app.issue();
+  assert.ok(lease);
+  switches.head = 1025;
+  const get = (cursor?: string) => app.http.getOffers(new Request(origin + "/api/offers" +
+    (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { headers: { cookie: cookie(lease.tokens.seller) } }));
+  let before = switches.calls;
+  const first = await get();
+  assert.equal(first.status, 200);
+  const pageOne = await first.json();
+  assert.ok(pageOne.nextCursor);
+  assert.equal(switches.calls - before, 56);
+  before = switches.calls;
+  const second = await get(pageOne.nextCursor);
+  assert.equal(second.status, 200);
+  const pageTwo = await second.json();
+  assert.ok(pageTwo.nextCursor);
+  assert.deepEqual(pageTwo.snapshot, pageOne.snapshot);
+  assert.deepEqual(pageTwo.balances, pageOne.balances);
+  assert.equal(switches.calls - before, 20);
+  before = switches.calls;
+  switches.head++;
+  const refreshed = await get();
+  assert.equal(refreshed.status, 200);
+  assert.notEqual((await refreshed.json()).snapshot.blockHash, pageOne.snapshot.blockHash);
+  assert.equal(switches.calls - before, 56);
+  switches.reorg = true;
+  const reorg = await get(pageTwo.nextCursor);
+  assert.equal(reorg.status, 503);
+  assert.equal((await reorg.json()).code, "SNAPSHOT_UNAVAILABLE");
+});
 
 test("Policy Studio reads canonical active configuration under an existing lease without a signer", async (t) => {
   const active = { formatVersion: "1" as const, eur: { capBps: "2000", lockDurationSeconds: "0" },
