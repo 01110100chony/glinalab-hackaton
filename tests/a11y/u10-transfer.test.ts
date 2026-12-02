@@ -141,6 +141,10 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);
 
     await page.getByTestId("opening-enter-btn").click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Entenda o projeto.");
+    await expect(page.locator('canvas[data-assembly-phase="assembling"]')).toHaveCount(0);
+    await page.getByRole("button", { name: "Transferir", exact: true }).click();
+    await expect(page.getByTestId("review-transfer-btn")).toBeVisible();
 
     for (const themeLabel of ["Tema Grafite & Jade", "Tema Obsidian", "Tema Alabaster"]) {
       await page.getByRole("button", { name: /Preferências de aparência/ }).click();
