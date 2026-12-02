@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Hash32, OfferState, ProposalState } from "@lapllace/contracts-api";
 import {
@@ -936,7 +937,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               <code>/api/offers</code>.
             </p>
 
-            <p><a href="/?view=evidence">Consultar recibos pÃºblicos do piloto Sepolia</a></p>
+            <p><Link href="/?view=evidence">Consultar recibos da Sepolia</Link></p>
             <div className={styles.admissionPanel} data-testid="market-admission-panel" data-build-layer="leaf">
               <div className={styles.admissionHeader}>
                 <strong className={styles.subTitle}>Escolha como participar</strong>
@@ -1377,7 +1378,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         />
                       </div>
                       {evaluationExpiry ? (
-                        <p className={styles.field}>Validade da oferta atÃ© {formatBrasiliaTimestamp(evaluationExpiry)}</p>
+                        <p className={styles.field}>Validade da oferta até {formatBrasiliaTimestamp(evaluationExpiry)}</p>
                       ) : rehearsal ? (
                         <p className={styles.field}>
                           {rehearsal.offerExpiresAt
