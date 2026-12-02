@@ -9,7 +9,7 @@ const ADDR_2 = `0x${"22".repeat(20)}`;
 const EVAL_TOKEN = "eval_e2e_secret_token_0123456789abcdefghijk";
 
 test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação Visual e Policy Inteligente", () => {
-  test("executa cursores 1x por aba, permite Rever montagem sem API/cookies, interrompe ao interagir e respeita reduced motion", async ({
+  test("mantém cursores apenas na Apresentação e em Transferir, interrompe ao interagir e respeita reduced motion", async ({
     page,
     context,
   }) => {
@@ -29,7 +29,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     });
 
     await page.goto("/");
-    // Transferir possui ícones de seção na navegação
+    // Navegação possui ícones em todas as seções
     for (const sec of ["transfer", "market", "activity", "policies", "reserve", "economics", "evidence"]) {
       await expect(page.locator(`[data-nav-section="${sec}"] svg`)).toHaveCount(1);
     }
@@ -41,13 +41,11 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);
     await expect(page.getByTestId("asset-USDf")).toHaveAttribute("aria-pressed", "true");
 
-    // Navegar pelas abas e validar Rever montagem na aba ativa sem perder a aba
+    // Outras abas não montam cursores construtores
     await page.getByRole("button", { name: "Atividade" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Atividade.");
-    await page.getByTestId("replay-workspace-assembly-btn").click();
-    await expect(page.locator('canvas[data-assembly-section="activity"][data-assembly-phase="assembling"]')).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Atividade.");
+    await expect(page.locator("canvas[data-assembly-section]")).toHaveCount(0);
+    await expect(page.getByTestId("replay-workspace-assembly-btn")).toHaveCount(0);
 
     // Revisitar Transferir não dispara nova montagem automática (once per session)
     await page.getByRole("button", { name: "Transferir", exact: true }).click();
@@ -63,8 +61,9 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await inspector.getByTestId("close-inspector-btn").click();
     await expect(inspector).toHaveCount(0);
 
-    // Mercado exibe SettlementVisualizer histórico da Sepolia quando livro está indisponível
+    // Mercado exibe SettlementVisualizer histórico da Sepolia sem cursores construtores
     await page.getByRole("button", { name: "Mercado", exact: true }).click();
+    await expect(page.locator("canvas[data-assembly-section]")).toHaveCount(0);
     await expect(page.getByTestId("settlement-visualizer")).toBeVisible();
     await expect(page.getByTestId("settlement-atomic-legs")).toContainText("30,00 EURf");
     await expect(page.getByTestId("settlement-atomic-legs")).toContainText("31,6932 USDf");
@@ -72,10 +71,14 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
 
     expect(await context.cookies()).toHaveLength(0);
 
-    // Reduced motion: nunca entra em estado assembling
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Economia e demais abas sem cursores construtores
     await page.getByRole("button", { name: "Economia", exact: true }).click();
+    await expect(page.locator("canvas[data-assembly-section]")).toHaveCount(0);
     await expect(page.getByTestId("economics-synthesis")).toContainText("Comprador economiza");
+
+    // Reduced motion em Transferir: nunca entra em estado assembling
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("button", { name: "Transferir", exact: true }).click();
     await page.getByTestId("replay-workspace-assembly-btn").click();
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);
   });
@@ -283,3 +286,4 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await expect(page.getByTestId("recipient-detail")).toContainText("G-02");
   });
 });
+

@@ -920,22 +920,17 @@ export function PublicTransfer({
       }
       footerRight={
         <div className={styles.footerGroup}>
-          <button
-            type="button"
-            className={styles.subtleBtn}
-            onClick={() => {
-              if (activeSection === "intro") {
-                setActiveSection("transfer");
-                window.requestAnimationFrame(() => workspaceAssemblyRef.current?.replay());
-              } else {
-                workspaceAssemblyRef.current?.replay();
-              }
-            }}
-            data-testid="replay-workspace-assembly-btn"
-          >
-            <RotateCcwIcon size={13} />
-            <span>Rever montagem</span>
-          </button>
+          {activeSection === "transfer" ? (
+            <button
+              type="button"
+              className={styles.subtleBtn}
+              onClick={() => workspaceAssemblyRef.current?.replay()}
+              data-testid="replay-workspace-assembly-btn"
+            >
+              <RotateCcwIcon size={13} />
+              <span>Rever montagem</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className={styles.subtleBtn}
@@ -1267,39 +1262,24 @@ export function PublicTransfer({
       ) : null}
 
       {activeSection === "market" ? (
-        <SectionAssemblyStage
-          key="market"
-          ref={workspaceAssemblyRef}
-          section="market"
-          active={activeSection === "market"}
-        >
+        <div className="panel-enter">
           <MarketWorkspace onBackToTransfer={() => setActiveSection("transfer")} />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
 
       {activeSection === "activity" ? (
-        <SectionAssemblyStage
-          key="activity"
-          ref={workspaceAssemblyRef}
-          section="activity"
-          active={activeSection === "activity"}
-        >
+        <div className="panel-enter">
           <SessionActivityTable
             rows={activity}
             footnote="Consultas on-chain (eth_call) e recibos desta navegação na Sepolia."
             onSelectEvidence={setSelectedEvidence}
             onStartTransfer={() => setActiveSection("transfer")}
           />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
 
       {activeSection === "policies" ? (
-        <SectionAssemblyStage
-          key="policies"
-          ref={workspaceAssemblyRef}
-          section="policies"
-          active={activeSection === "policies"}
-        >
+        <div className="panel-enter">
           <PolicyStudio
             activePolicy={SEPOLIA_INITIAL_POLICY}
             activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
@@ -1312,40 +1292,25 @@ export function PublicTransfer({
             footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
             deployedLinks={SEPOLIA_DEPLOY_LINKS}
           />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
 
       {activeSection === "reserve" ? (
-        <SectionAssemblyStage
-          key="reserve"
-          ref={workspaceAssemblyRef}
-          section="reserve"
-          active={activeSection === "reserve"}
-        >
+        <div className="panel-enter">
           <ReserveMonitor />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
 
       {activeSection === "economics" ? (
-        <SectionAssemblyStage
-          key="economics"
-          ref={workspaceAssemblyRef}
-          section="economics"
-          active={activeSection === "economics"}
-        >
+        <div className="panel-enter">
           <EconomicsLab />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
 
       {activeSection === "evidence" ? (
-        <SectionAssemblyStage
-          key="evidence"
-          ref={workspaceAssemblyRef}
-          section="evidence"
-          active={activeSection === "evidence"}
-        >
+        <div className="panel-enter">
           <EvidenceCenter sessionRows={activity} onSelectEvidence={setSelectedEvidence} />
-        </SectionAssemblyStage>
+        </div>
       ) : null}
     </AppShell>
   );
