@@ -204,6 +204,17 @@
   text-underline-offset: 4px;
 }
 
+.evidenceDetailList {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: grid;
+  gap: 0.3rem;
+  list-style-position: outside;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
 .sessionBox {
   padding: 1rem 1.15rem;
   border-radius: var(--radius-lg);

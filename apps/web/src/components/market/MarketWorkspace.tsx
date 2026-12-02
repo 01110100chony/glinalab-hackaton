@@ -193,7 +193,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const [admissionState, setAdmissionState] = useState(initialAdmissionState);
 
   const [book, setBook] = useState<MarketBookSnapshot | null>(null);
-  const authorizedRole = book?.session?.role ?? admittedSession?.role;
+  const [readingSession, setReadingSession] = useState<MarketBookSnapshot["session"]>();
+  const authorizedRole = book?.session?.role ?? readingSession?.role ?? admittedSession?.role;
   const role = authorizedRole ?? selectedRole;
   const rehearsal = book?.session?.rehearsal;
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
@@ -227,9 +228,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const loadBook = useCallback(async () => {
     setLoading(true);
     setUnavailable(null);
+    setReadingSession(undefined);
     setAdmissionState((current) => current.kind === "unavailable" ? initialAdmissionState : current);
     try {
-      const result = await fetchFullMarketBook();
+      const result = await fetchFullMarketBook(fetch, { onFirstPage: setReadingSession });
       if (!result.ok) {
         setBook(null);
         setUnavailable({ code: result.code, message: result.message });
@@ -247,15 +249,17 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         message: "Não foi possível consultar o livro de ofertas neste ambiente.",
       });
     } finally {
+      setReadingSession(undefined);
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchFullMarketBook()
+    const controller = new AbortController();
+    const { signal } = controller;
+    void fetchFullMarketBook(fetch, { signal, onFirstPage: setReadingSession })
       .then((result) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         if (!result.ok) {
           setBook(null);
           setUnavailable({ code: result.code, message: result.message });
@@ -268,7 +272,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         }
       })
       .catch(() => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         setBook(null);
         setUnavailable({
           code: "SNAPSHOT_UNAVAILABLE",
@@ -276,11 +280,12 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         });
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!signal.aborted) {
+          setReadingSession(undefined);
+          setLoading(false);
+        }
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, []);
 
   async function handleStartAdmission(targetRole: MarketRole, skipChallenge = false) {

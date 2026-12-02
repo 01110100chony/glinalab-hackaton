@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { formatAtomsParts } from "../integration/atoms";
+import { SEPOLIA_EXPLORER_TX_BASE } from "../integration/publicTransferClient";
 import type { EvidenceViewModel } from "../transfer/EvidenceDrawer";
 import type { ActivityRowItem } from "../transfer/SessionActivityTable";
 import { ArrowUpRightIcon } from "../ui/Icons";
 import {
   EVIDENCE_CATALOG,
   RAILWAY_CANDIDATE_SHORT,
-  REPO_BASE_COMMIT,
   type EvidenceCategory,
 } from "./evidenceCatalog";
 import styles from "./EvidenceCenter.module.css";
@@ -69,7 +69,7 @@ export function EvidenceCenter({
         </div>
 
         <div className={styles.candidateMeta}>
-          Demo Railway: {RAILWAY_CANDIDATE_SHORT} · Base: {REPO_BASE_COMMIT}
+          Runtime Railway verificado · {RAILWAY_CANDIDATE_SHORT}
         </div>
       </div>
 
@@ -172,6 +172,30 @@ export function EvidenceCenter({
                   <dd>{item.simulationBoundary}</dd>
                 </div>
               </dl>
+              {item.execution ? (
+                <>
+                  <h3 className={styles.legendTitle}>Transferências do aceite</h3>
+                  <ul className={styles.evidenceDetailList}>
+                    {item.execution.legs.map((leg) => (
+                      <li key={leg.to}>
+                        <strong>{formatAtomsParts(leg.amountAtoms).compact} {leg.asset}</strong>{" "}
+                        de {leg.from.toLowerCase()} para {leg.to.toLowerCase()}
+                      </li>
+                    ))}
+                  </ul>
+                  <h3 className={styles.legendTitle}>Recibos na ordem da operação</h3>
+                  <ol className={styles.evidenceDetailList}>
+                    {item.execution.receipts.map((receipt) => (
+                      <li key={receipt.hash}>
+                        <a className={styles.proofLink} href={`${SEPOLIA_EXPLORER_TX_BASE}${receipt.hash}`} target="_blank" rel="noreferrer">
+                          {receipt.label}
+                        </a>{" "}
+                        · Bloco {Number(receipt.block).toLocaleString("pt-BR")}
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
               {item.href && item.linkLabel ? (
                 <a
                   href={item.href}

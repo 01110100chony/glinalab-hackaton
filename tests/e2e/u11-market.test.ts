@@ -98,6 +98,61 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
     expect(admissionRequests).toBe(1);
   });
 
+  test("recupera o papel após um 503 transitório na primeira leitura do livro", async ({ page }) => {
+    let bookReads = 0;
+    let admissionRequests = 0;
+    await page.route("**/api/offers", (route) => {
+      bookReads += 1;
+      if (bookReads === 1) {
+        return route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE" } });
+      }
+      return route.fulfill({ json: {
+        ...makeMarketSnapshot(),
+        offers: [], proposals: [], history: [], nextCursor: null,
+        session: { role: "seller", rehearsal: { state: "open", offerExpiresAt: "1796102400" } },
+      } });
+    });
+    await page.route("**/api/market-sessions", (route) => {
+      admissionRequests += 1;
+      return route.abort();
+    });
+
+    await page.goto("/mercado");
+    await expect(page.getByTestId("market-admission-active")).toContainText("Vendedor");
+    await expect(page.getByTestId("market-create-offer-btn")).toBeEnabled();
+    expect(bookReads).toBe(2);
+    expect(admissionRequests).toBe(0);
+  });
+
+  test("mostra o papel durante a leitura paginada e espera o livro completo para habilitar ações", async ({ page }) => {
+    let finishSecondPage!: () => void;
+    const waitForSecondPage = new Promise<void>((resolve) => { finishSecondPage = resolve; });
+    const firstPage = {
+      ...makeMarketSnapshot(),
+      offers: [], proposals: [], history: [],
+      session: { role: "seller", rehearsal: { state: "open", offerExpiresAt: "1796102400" } },
+    };
+    await page.route("**/api/offers*", async (route) => {
+      const { searchParams } = new URL(route.request().url());
+      if (!searchParams.has("cursor")) {
+        await route.fulfill({ json: { ...firstPage, nextCursor: "second-page" } });
+        return;
+      }
+      await waitForSecondPage;
+      await route.fulfill({ json: { ...firstPage, nextCursor: null } });
+    });
+
+    try {
+      await page.goto("/mercado");
+      await expect(page.getByTestId("market-admission-active")).toContainText("Vendedor");
+      await expect(page.getByText("Carregando livro de ofertas…", { exact: true })).toBeVisible();
+      await expect(page.getByTestId("market-create-offer-btn")).toHaveCount(0);
+    } finally {
+      finishSecondPage();
+    }
+    await expect(page.getByTestId("market-create-offer-btn")).toBeEnabled();
+  });
+
   test("pagina /api/offers por cursor, exibe decomposição econômica do servidor e reconcilia UNKNOWN após refresh", async ({
     page,
   }) => {

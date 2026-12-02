@@ -545,6 +545,10 @@ export type FetchMarketBookResult =
 
 export async function fetchFullMarketBook(
   fetcher: typeof fetch = fetch,
+  { signal, onFirstPage }: {
+    signal?: AbortSignal;
+    onFirstPage?: (session: MarketBookSnapshot["session"]) => void;
+  } = {},
 ): Promise<FetchMarketBookResult> {
   const pages: ParsedOffersPage[] = [];
   const seenCursors = new Set<string>();
@@ -553,7 +557,14 @@ export async function fetchFullMarketBook(
 
   for (let step = 0; step < MAX_CURSOR_PAGES; step += 1) {
     const url = cursor ? `/api/offers?cursor=${encodeURIComponent(cursor)}` : "/api/offers";
-    const response = await fetcher(url, { cache: "no-store" });
+    const request: RequestInit = { cache: "no-store", signal };
+    let response = await fetcher(url, request);
+    if (step === 0 && response.status === 503) {
+      await response.body?.cancel().catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      signal?.throwIfAborted();
+      response = await fetcher(url, request);
+    }
     if (!response.ok) {
       let code = response.status === 401 ? "NOT_AUTHORIZED" : "SNAPSHOT_UNAVAILABLE";
       let message =
@@ -584,6 +595,8 @@ export async function fetchFullMarketBook(
     }
 
     pages.push(parsed);
+    signal?.throwIfAborted();
+    if (step === 0) onFirstPage?.(parsed.session);
     if (!parsed.nextCursor) {
       complete = true;
       break;

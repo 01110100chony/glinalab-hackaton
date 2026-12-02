@@ -34,3 +34,9 @@ Em 02/12, o runtime `1a94ade` no Railway emitiu um par privado de sessões na in
 O evento `TradeSettled` vinculou a oferta e a proposta aos termos `0x48200f7f78c861b5a7260a6daf64531eb31123625d54e0523d51b34ff5f52176`. Os três eventos `Transfer` e as leituras dos saldos no bloco pai e no bloco do aceite confirmaram 30 EURf do vendedor ao comprador, 31,6932 USDf do comprador ao vendedor e 0,6468 USDf do comprador à tesouraria. As cinco transações custaram 489.021.875.171.556 wei. A rodada reutilizou os fundings existentes.
 
 A leitura por hash do bloco do aceite confirmou as duas allowances em zero. Com a janela fechada, o SQLite do volume de produção registrava as cinco ações como `MINED_SUCCESS`.
+
+### Diagnóstico do navegador
+
+O Railway registrou `GET /mercado` com 200 em 19 ms às 02h39m41s BRT, seguido pela única leitura inicial de `GET /api/offers`, com 503 em 359 ms. A interface aguardava o papel, que dependia de uma leitura bem-sucedida do livro, e encerrou a espera antes da primeira ação. Na mesma instância, os dois preflights seguintes responderam em 131 ms e 148 ms. O 503 ocorreu antes do polling. A origem interna do 503 segue sem confirmação. Em reprodução separada no Chromium, paginação longa também atrasou a exibição do papel, e a página 40 com cursor foi recusada como livro incompleto. [Deploy Railway](https://railway.com/project/49a82319-688d-487b-82ca-acfe0bd0ceb5/service/5a2f5880-d91f-42da-8410-3cd6d7c26b7b?id=a6df848f-4a98-49ba-9bbd-c7ac2e8454a3)
+
+A rodada gastou parte do lease de cinco minutos na inicialização e na retomada. O aceite já havia sido enviado quando o lease expirou, com o último recibo ainda pendente na interface. Recomenda-se manter a janela de assinatura de cinco minutos e avaliar uma janela separada de leitura dos próprios recibos após a expiração.

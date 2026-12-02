@@ -17,15 +17,49 @@ export interface CatalogEvidenceItem {
   simulationBoundary: string;
   href?: string;
   linkLabel?: string;
+  execution?: typeof I20_SEPOLIA_EVIDENCE;
 }
 
 const REPO_BASE = "https://github.com/01110100chony/glinalab-hackaton/blob/main";
 
 export const RAILWAY_PUBLIC_URL = "https://glinalab-hackaton-production.up.railway.app/";
-export const RAILWAY_CANDIDATE_SHORT = "10816ab";
-export const REPO_BASE_COMMIT = "caa4a3f";
+export const RAILWAY_CANDIDATE_SHORT = "1a94ade";
+
+export const I20_SEPOLIA_EVIDENCE = {
+  chainId: "11155111",
+  candidate: "1a94ade",
+  offerId: "1",
+  proposalId: "1",
+  termsHash: "0x48200f7f78c861b5a7260a6daf64531eb31123625d54e0523d51b34ff5f52176",
+  totalCostWei: "489021875171556",
+  receipts: [
+    { action: "CREATE_OFFER", label: "Oferta #1", block: "12254909", hash: "0xf1f2a142100888e901a258f9837b0078062e8c5417862f58971fc95799884d54" },
+    { action: "CREATE_PROPOSAL", label: "Proposta #1", block: "12254912", hash: "0x29bf4f1300b512395e78ef1c067999b5963ba8f821dd9d879618d0e136c5f4a1" },
+    { action: "APPROVE_SPEND", label: "Autorização EURf", block: "12254914", hash: "0x5f4cb7eed0012828e54156307b2ee89d083932aac4c61631b52ab3da9a6cea86" },
+    { action: "APPROVE_SPEND", label: "Autorização USDf", block: "12254916", hash: "0x0c61db4b9aaaeffb7ce73bd130fd5a354d110bbc813af2928105e5b58951b17e" },
+    { action: "ACCEPT_PROPOSAL", label: "Aceite e liquidação", block: "12254919", hash: "0x6cef8bb258b5bc2abc05a594e9da82634cade56a6378ba6737023b36d04112de" },
+  ],
+  legs: [
+    { from: "Vendedor", to: "Comprador", asset: "EURf", amountAtoms: "30000000" },
+    { from: "Comprador", to: "Vendedor", asset: "USDf", amountAtoms: "31693200" },
+    { from: "Comprador", to: "Tesouraria", asset: "USDf", amountAtoms: "646800" },
+  ],
+} as const;
 
 export const EVIDENCE_CATALOG: ReadonlyArray<CatalogEvidenceItem> = [
+  {
+    id: "sepolia-i20-positive",
+    category: "sepolia",
+    provenanceLabel: "Sepolia confirmada",
+    title: "I20 · Liquidação atômica confirmada",
+    demonstrated: "Oferta, proposta, duas autorizações de gasto e aceite entre dois papéis isolados.",
+    executedWhere: `Sepolia (chain ID ${I20_SEPOLIA_EVIDENCE.chainId}) · Runtime Railway ${I20_SEPOLIA_EVIDENCE.candidate}`,
+    proofSummary: `Cinco recibos canônicos e evento TradeSettled. Custo total de ${BigInt(I20_SEPOLIA_EVIDENCE.totalCostWei).toLocaleString("pt-BR")} wei.`,
+    simulationBoundary: "Ativos fictícios em testnet. O cenário de reversão disponível neste corte foi executado em Anvil.",
+    href: `${REPO_BASE}/docs/evidence/market-sepolia.md#rodada-positiva-i20-na-sepolia`,
+    linkLabel: "Ver saldos e evidência completa",
+    execution: I20_SEPOLIA_EVIDENCE,
+  },
   {
     id: "sepolia-policy-deploy",
     category: "sepolia",

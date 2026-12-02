@@ -190,5 +190,12 @@ test.describe("LapLlace · Policy Studio, Reserve Monitor, Economics Lab e Evide
     await page.getByTestId("evidence-filter-sepolia").click();
     await expect(page.getByTestId("evidence-card-sepolia-policy-deploy")).toBeVisible();
     await expect(page.getByTestId("evidence-card-anvil-market-settlement")).toHaveCount(0);
+    const settlement = page.getByTestId("evidence-card-sepolia-i20-positive");
+    await expect(settlement.locator("ol").getByRole("link")).toHaveCount(5);
+    await expect(settlement.locator("ol").getByRole("link").last()).toHaveAttribute(
+      "href",
+      "https://sepolia.etherscan.io/tx/0x6cef8bb258b5bc2abc05a594e9da82634cade56a6378ba6737023b36d04112de",
+    );
+    await expect(settlement.locator("ul").getByRole("listitem")).toHaveCount(3);
   });
 });

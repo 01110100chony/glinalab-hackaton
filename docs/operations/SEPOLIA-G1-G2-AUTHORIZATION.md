@@ -93,7 +93,15 @@ A entrega `afc9a3d` está integrada em `3708ade`, com os perfis desabilitados po
 
 As provas v2 ficam no workspace ignorado. A1 repete a prova se mudar o responsável ou a carteira. O plano anterior, digest `0x4ca6ecf2c7c7c6045a2ecd5567325e770c4d54bcb4752d13b11f1ac66a8baa32`, permanece como referência de simulação e será substituído na etapa de aprovação.
 
+## I20 negativo após a liquidação positiva
+
+O ponto de partida conferido na Sepolia tem allowances zero, nonces canônico e pendente de 3 para vendedor, 3 para comprador e 29 para administrador. Vincule o operador negativo aos cinco recibos da rodada positiva e ao digest de origem. A rodada positiva foi gravada no SQLite do runtime. O operador CLI existente exige seus próprios intentos predecessores. Use uma entrada validada de prova para o lote negativo e preserve os dois diários como evidência. [Rodada positiva e recibos](../evidence/market-sepolia.md#rodada-positiva-i20-na-sepolia)
+
+O lote em revisão reúne oferta, proposta, dois approvals exatos, suspensão da tesouraria, aceite revertido e restauração. O teto de referência soma **620.365.799.258.512 wei** a no máximo 100.000.016 wei/gas. A primeira oferta estimou 1.385.640 gas no snapshot, abaixo do teto de 2.084.358 gas com a margem aplicada. Reestime as ações seguintes conforme os recibos anteriores. Reserve 10.000.001.600.000 wei dentro do teto para a restauração antes de suspender. Preserve exclusão da instância, nonce, hash e provas de epoch. Após a restauração, confira se a oferta ou as allowances exigem limpeza e estime essa operação em envelope separado. [Preflight de limpeza](../../infra/s02/i20-cleanup-preflight.md)
+
 ## Incremento de capacidade
+
+Para o próximo lote, a fixture do planejador cobre **uma instância pública G1 e duas da banca**, com 72 passos e teto indicativo de **15.379.068.816.837.840 wei**, incluindo os créditos de uso. As três instâncias têm contratos, atores e grupos próprios, independentes de I20. Para o digest de preparo, faltam vínculos de custódia dos três remetentes, endereços públicos, IDs finais e deployer G1, com saldo e nonces verificados. O catálogo só entra em serviço após a verificação dos recibos e manifestos por `pool-readiness.mjs`.
 
 O corte de 02/12 dimensionou um mínimo de cinco instâncias G1 disjuntas com o `pool-planner`. Reserve uma pública, uma de QA, uma de ensaio e duas para a banca. A navegação pública continua disponível sem lease. O custo estimado das cinco instâncias G1 é **25.631.781.361.396.400 wei**. Um Market adicional na instância de ensaio acrescenta **9.891.324.753.004.352 wei**, para um teto de referência combinado de **35.523.106.114.400.752 wei**. As duas reservas da banca nessa configuração cobrem transferência. Para negociar em cada acesso reservado, acrescente um Market e um vendedor disjunto por reserva, com reestimativa. O piloto I20 existente mantém sua reserva e seus fundings.
 
