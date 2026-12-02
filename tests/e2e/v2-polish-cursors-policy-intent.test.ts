@@ -28,7 +28,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
       await route.abort();
     });
 
-    await page.goto("/");
+    await page.goto("/?view=transfer");
     // Navegação possui ícones em todas as seções
     for (const sec of ["transfer", "market", "activity", "policies", "reserve", "economics", "evidence"]) {
       await expect(page.locator(`[data-nav-section="${sec}"] svg`)).toHaveCount(1);
@@ -37,8 +37,12 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     // Replay voluntário em Transferir + interrupção imediata ao interagir com controle real
     await page.getByTestId("replay-workspace-assembly-btn").click();
     await expect(page.getByTestId("assembly-skip")).toBeVisible();
+    await expect(page.getByTestId("rule-verdict")).toHaveAttribute("data-build-layer", "frame");
+    await expect(page.getByTestId("lifecycle-stepper")).toHaveAttribute("data-build-layer", "frame");
     await page.getByTestId("asset-USDf").click();
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);
+    await expect(page.locator("[data-swarm-hide]")).toHaveCount(0);
+    await expect(page.locator("[data-swarm-building]")).toHaveCount(0);
     await expect(page.getByTestId("asset-USDf")).toHaveAttribute("aria-pressed", "true");
 
     // Outras abas não montam cursores construtores
@@ -266,7 +270,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
   test("preserva identidade do destinatário em 320px e zero overflow em 320px, 390px, 1440px e 1680px", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
     for (const vp of [
       { width: 320, height: 568 },
       { width: 390, height: 844 },

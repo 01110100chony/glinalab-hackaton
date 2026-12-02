@@ -15,14 +15,22 @@ export interface LifecycleStepItem {
 interface LifecycleStepperProps {
   steps: ReadonlyArray<LifecycleStepItem>;
   ariaLabel?: string;
+  buildLayers?: boolean;
 }
 
 export function LifecycleStepper({
   steps,
   ariaLabel = "Etapas da operação",
+  buildLayers = false,
 }: LifecycleStepperProps) {
   return (
-    <ol className={styles.stepper} aria-label={ariaLabel} data-testid="lifecycle-stepper">
+    <ol
+      className={styles.stepper}
+      aria-label={ariaLabel}
+      data-testid="lifecycle-stepper"
+      data-build-layer={buildLayers ? "frame" : undefined}
+      data-build-connect={buildLayers ? "3" : undefined}
+    >
       {steps.map((step, index) => {
         const toneClass =
           step.tone === "done"

@@ -32,6 +32,11 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
 
     await page.goto("/?surface=public");
     await page.reload();
+    await expect(page.getByTestId("editorial-opening")).toBeVisible();
+    await page.getByTestId("opening-replay-btn").click();
+    await page.keyboard.press("Escape");
+    await page.getByTestId("opening-enter-btn").click();
+
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
     await expect(page.getByTestId("public-demo-amount")).toContainText("30,00");
     await expect(page.getByRole("link", { name: "Ver implantação da política" })).toBeVisible();
@@ -41,8 +46,6 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
 
     await page.getByTestId("open-editorial-intro-btn").click();
     await expect(page.getByTestId("editorial-opening")).toBeVisible();
-    await page.getByTestId("opening-replay-btn").click();
-    await page.keyboard.press("Escape");
     await page.getByTestId("opening-enter-btn").click();
 
     expect(apiCalls).toEqual([]);
@@ -112,7 +115,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
       await route.abort();
     });
 
-    await page.goto("/?surface=public");
+    await page.goto("/?surface=public&view=transfer");
 
     // 1. Consulta pública permitida
     await page.getByTestId("public-consult-btn").click();
@@ -220,7 +223,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
       await route.abort();
     });
 
-    await page.goto("/?surface=public");
+    await page.goto("/?surface=public&view=transfer");
     await page.getByTestId("start-session-btn").click();
     await expect(page.getByTestId("public-confirm-send-btn")).toBeVisible();
 
@@ -326,7 +329,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
       await route.abort();
     });
 
-    await page.goto("/?surface=public");
+    await page.goto("/?surface=public&view=transfer");
     await page.getByTestId("start-session-btn").click();
     await page.getByTestId("public-confirm-send-btn").click();
 

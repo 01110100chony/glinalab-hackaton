@@ -255,19 +255,15 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Transient client-only wireframe emphasis during LapLaceAssembly — keeps essential content readable and operable */
-  [data-swarm-hide="frame"] {
-    opacity: 0.82;
-    transition: opacity var(--motion-state) var(--motion-ease-out);
-  }
-
-  [data-swarm-hide="leaf"] {
-    opacity: 0.8;
-    transition: opacity var(--motion-state) var(--motion-ease-out);
-  }
-
+  /* Constructive cursor assembly states — hides unbuilt layers without layout shift (CLS = 0) and reveals progressively via clip-path */
+  [data-swarm-hide="frame"],
+  [data-swarm-hide="leaf"],
   [data-swarm-hide="text"] {
-    opacity: 0.9;
-    transition: opacity var(--motion-fast) var(--motion-ease-out);
+    opacity: 0 !important;
+  }
+
+  [data-swarm-building] {
+    opacity: 1 !important;
+    will-change: clip-path;
   }
 }

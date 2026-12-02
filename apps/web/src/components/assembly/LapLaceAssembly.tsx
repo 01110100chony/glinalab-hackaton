@@ -49,7 +49,9 @@ interface BuildLayer {
 
 interface SelectionBox {
   layer: BuildLayer;
+  color: string;
   p: number;
+  textP: number;
   doneAt: number;
 }
 
@@ -199,6 +201,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
 
       for (const layer of layersRef.current) {
         layer.el.removeAttribute("data-swarm-hide");
+        layer.el.removeAttribute("data-swarm-building");
         layer.el.style.removeProperty("clip-path");
       }
       layersRef.current = [];
@@ -283,8 +286,8 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
           allLayers.push(layer);
         }
 
-        // Cap visible choreography layers so auto-assembly reliably finishes within 900-1500ms
-        const maxLayers = rootBox.width < MOBILE_BREAKPOINT ? 6 : 10;
+        // Include all curated structural boxes across both columns and stepper
+        const maxLayers = rootBox.width < MOBILE_BREAKPOINT ? 14 : 24;
         const layers = allLayers.slice(0, maxLayers);
 
         if (layers.length === 0) {
@@ -307,8 +310,10 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
           }
         }
 
-        // Apply legible transient wireframe emphasis (never hides text or blocks clicks)
+        // Hide unbuilt layers cleanly (opacity: 0, zero CLS) until each cursor generates them
         for (const layer of layers) {
+          layer.el.removeAttribute("data-swarm-building");
+          layer.el.style.removeProperty("clip-path");
           layer.el.setAttribute("data-swarm-hide", layer.kind);
         }
 
@@ -376,6 +381,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
           const job = agent.job;
           if (job) {
             job.el.removeAttribute("data-swarm-hide");
+            job.el.removeAttribute("data-swarm-building");
             job.el.style.removeProperty("clip-path");
             job.state = 2;
             pulses.push({
@@ -386,6 +392,8 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
             });
           }
           if (agent.box) {
+            agent.box.p = 1;
+            agent.box.textP = 1;
             agent.box.doneAt = now;
           }
           agent.job = null;
@@ -451,7 +459,13 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
                 });
 
                 const chosen = idleAgents.splice(bestIdx, 1)[0];
-                const box: SelectionBox = { layer, p: 0, doneAt: 0 };
+                const box: SelectionBox = {
+                  layer,
+                  color: chosen.color,
+                  p: 0,
+                  textP: 0,
+                  doneAt: 0,
+                };
                 activeBoxes.push(box);
                 layer.state = 1;
                 chosen.job = layer;
@@ -478,13 +492,20 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
               if (agent.phase === "travel") {
                 agent.tx = rect.left;
                 agent.ty = rect.top;
-                agent.k = 520;
+                agent.k = 580;
                 if (
                   Math.hypot(agent.x - rect.left, agent.y - rect.top) < 18 ||
-                  now - agent.t0 > 160
+                  now - agent.t0 > 110
                 ) {
                   agent.phase = "draw";
                   agent.t0 = now;
+                  job.el.removeAttribute("data-swarm-hide");
+                  job.el.setAttribute("data-swarm-building", job.kind);
+                  if (job.kind === "text") {
+                    job.el.style.clipPath = "inset(0 100% 0 0)";
+                  } else {
+                    job.el.style.clipPath = "inset(0 100% 100% 0 round 10px)";
+                  }
                 }
               } else if (agent.phase === "draw") {
                 const rawP = Math.min(1, (now - agent.t0) / preset.drawMs);
@@ -494,8 +515,13 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
                 agent.ty = rect.top + rect.height * eased;
                 agent.k = 1350;
 
+                if (job.kind !== "text") {
+                  const rem = Math.max(0, (1 - eased) * 100).toFixed(2);
+                  job.el.style.clipPath = `inset(0 ${rem}% ${rem}% 0 round 10px)`;
+                }
+
                 if (rawP >= 1) {
-                  if (job.kind === "frame") {
+                  if (job.kind === "frame" || job.kind === "leaf") {
                     completeLayer(agent, now);
                   } else {
                     agent.phase = "pulse";
@@ -505,6 +531,9 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
               } else if (agent.phase === "pulse") {
                 const rawP = Math.min(1, (now - agent.t0) / preset.fillMs);
                 const eased = easeInOutCubic(rawP);
+                box.textP = eased;
+                const remX = Math.max(0, (1 - eased) * 100).toFixed(2);
+                job.el.style.clipPath = `inset(0 ${remX}% 0 0)`;
                 agent.tx = rect.left + rect.width * eased;
                 agent.ty = rect.top + rect.height * 0.5;
                 agent.k = 1100;
@@ -639,10 +668,24 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
             }
 
             ctx.save();
-            ctx.globalAlpha = boxAlpha * 0.9;
-            ctx.strokeStyle = accentHex;
-            ctx.lineWidth = 1;
+            if (!box.doneAt) {
+              ctx.globalAlpha = boxAlpha * 0.09;
+              ctx.fillStyle = box.color;
+              ctx.fillRect(bx, by, rw, rh);
+            }
+            ctx.globalAlpha = boxAlpha * 0.92;
+            ctx.strokeStyle = box.color || accentHex;
+            ctx.lineWidth = 1.25;
             ctx.strokeRect(bx, by, rw, rh);
+
+            if (!box.doneAt && box.layer.kind === "text" && box.p >= 0.99 && box.textP > 0 && box.textP < 1) {
+              const caretX = Math.round(rect.left + rect.width * box.textP) + 0.5;
+              const caretTop = by + Math.max(2, rh * 0.1);
+              const caretH = Math.max(10, rh * 0.8);
+              ctx.globalAlpha = boxAlpha;
+              ctx.fillStyle = box.color || accentHex;
+              ctx.fillRect(caretX - 1, caretTop, 2, caretH);
+            }
 
             const corners: ReadonlyArray<[number, number]> = [
               [bx, by],
@@ -652,8 +695,8 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
             ];
             for (const [hx, hy] of corners) {
               ctx.fillStyle = handleFill;
-              ctx.fillRect(hx - 2, hy - 2, 4, 4);
-              ctx.strokeRect(hx - 2, hy - 2, 4, 4);
+              ctx.fillRect(hx - 2.5, hy - 2.5, 5, 5);
+              ctx.strokeRect(hx - 2.5, hy - 2.5, 5, 5);
             }
 
             if (!isNarrow) {

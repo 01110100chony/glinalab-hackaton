@@ -25,7 +25,7 @@
 /* Top-center floating Strata pill */
 .topBar {
   position: relative;
-  z-index: 20;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -116,6 +116,37 @@
   gap: 0.4rem;
   padding-inline-start: 0.35rem;
   border-inline-start: 1px solid var(--border-subtle);
+}
+
+.pillActionBtn,
+.githubBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-block-size: 2.15rem;
+  padding: 0 0.65rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pillActionBtn:hover,
+.githubBtn:hover {
+  border-color: var(--accent-border);
+  background-color: var(--bg-hover);
+}
+
+.pillActionBtnActive {
+  border-color: var(--accent-border);
+  background-color: var(--accent-subtle);
+  color: var(--accent-text);
 }
 
 .menuBtn {
@@ -296,6 +327,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   min-block-size: 2.85rem;
   padding: 0.65rem 1.25rem;
   border-radius: var(--radius-pill);
@@ -364,6 +396,19 @@
   .bottomRightHint {
     align-items: flex-start;
     text-align: start;
+  }
+}
+
+@media (max-width: 36rem) {
+  .pillActionLabel,
+  .githubLabel {
+    display: none;
+  }
+
+  .pillActionBtn,
+  .githubBtn {
+    min-inline-size: 2.15rem;
+    padding: 0;
   }
 }
 

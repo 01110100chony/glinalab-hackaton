@@ -128,18 +128,15 @@ export function RuleVerdict({
       data-testid="rule-verdict"
       data-verdict-kind={kind}
       data-build-layer={layerAttr("frame")}
+      data-build-connect={buildLayers ? "2" : undefined}
     >
-      <div className={styles.topRow} data-build-layer={layerAttr("text")}>
+      <div className={styles.topRow}>
         <span>{headingLeft}</span>
         <span>{headingRight}</span>
       </div>
 
       <div className={styles.statusBlock}>
-        <div
-          className={`${styles.iconCircle} ${iconClass}`}
-          aria-hidden="true"
-          data-build-layer={layerAttr("leaf")}
-        >
+        <div className={`${styles.iconCircle} ${iconClass}`} aria-hidden="true">
           {renderIcon()}
         </div>
 
@@ -217,7 +214,11 @@ export function RuleVerdict({
         ) : null}
       </div>
 
-      {concentration ? <ConcentrationIndicator {...concentration} /> : null}
+      {concentration ? (
+        <div data-build-layer={layerAttr("leaf")}>
+          <ConcentrationIndicator {...concentration} />
+        </div>
+      ) : null}
 
       {rules && rules.length > 0 ? (
         <details

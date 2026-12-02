@@ -37,7 +37,7 @@ test.describe("LapLlace · Acessibilidade e responsividade do Mercado U11", () =
     // Sem overflow horizontal em Políticas, Lastro, Economia e Evidências no viewport 320px
     for (const sectionName of ["Políticas", "Lastro", "Economia", "Evidências"]) {
       await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE" } }));
-      await page.goto("/");
+      await page.goto("/?view=transfer");
       await page.setViewportSize({ width: 320, height: 568 });
       await page.getByRole("button", { name: sectionName, exact: true }).click();
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(1);

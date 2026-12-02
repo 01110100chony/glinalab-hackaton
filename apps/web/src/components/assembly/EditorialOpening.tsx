@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceSection } from "../shell/AppShell";
 import { ThemeSwitcher } from "../shell/ThemeSwitcher";
-import { ArrowUpRightIcon, CloseIcon, RotateCcwIcon } from "../ui/Icons";
+import { ArrowUpRightIcon, CloseIcon, GitHubIcon, ListChecksIcon, RotateCcwIcon } from "../ui/Icons";
 import { SECTION_ICON_MAP } from "../ui/sectionIcons";
+import { D09ChecklistPanel } from "./D09ChecklistPanel";
 import {
   LapLaceAssembly,
   type AssemblyPhase,
@@ -12,6 +13,8 @@ import {
 } from "./LapLaceAssembly";
 import { StrataVoxelField, type StrataVoxelFieldHandle } from "./StrataVoxelField";
 import styles from "./EditorialOpening.module.css";
+
+const LAPLLACE_GITHUB_URL = "https://github.com/01110100chony/glinalab-hackaton";
 
 interface EditorialOpeningProps {
   active: boolean;
@@ -43,17 +46,22 @@ export function EditorialOpening({
   const voxelRef = useRef<StrataVoxelFieldHandle | null>(null);
   const [phase, setPhase] = useState<AssemblyPhase>("idle");
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [checklistOpen, setChecklistOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !checklistOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        setChecklistOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+  }, [checklistOpen, menuOpen]);
 
   function handleReplay() {
+    setChecklistOpen(false);
     voxelRef.current?.triggerWave();
     assemblyRef.current?.replay();
   }
@@ -89,13 +97,42 @@ export function EditorialOpening({
           </span>
 
           <div className={styles.pillControls}>
+            <button
+              type="button"
+              className={`${styles.pillActionBtn} ${checklistOpen ? styles.pillActionBtnActive : ""}`}
+              aria-pressed={checklistOpen}
+              onClick={() => {
+                setMenuOpen(false);
+                setChecklistOpen((prev) => !prev);
+              }}
+              data-testid="landing-checklist-btn"
+            >
+              <ListChecksIcon size={14} />
+              <span className={styles.pillActionLabel}>Checklist D09</span>
+            </button>
+
+            <a
+              href={LAPLLACE_GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.githubBtn}
+              aria-label="Código do LapLlace no GitHub"
+              data-testid="landing-github-link"
+            >
+              <GitHubIcon size={15} />
+              <span className={styles.githubLabel}>GitHub</span>
+            </a>
+
             <ThemeSwitcher />
             <button
               type="button"
               className={styles.menuBtn}
               aria-label={menuOpen ? "Fechar menu de seções" : "Abrir menu de seções"}
               aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setChecklistOpen(false);
+                setMenuOpen((prev) => !prev);
+              }}
               data-testid="landing-menu-btn"
             >
               {menuOpen ? (
@@ -187,6 +224,19 @@ export function EditorialOpening({
 
             <button
               type="button"
+              className={styles.secondaryBtn}
+              onClick={() => {
+                setMenuOpen(false);
+                setChecklistOpen(true);
+              }}
+              data-testid="opening-checklist-btn"
+            >
+              <ListChecksIcon size={15} />
+              <span>Competências D09</span>
+            </button>
+
+            <button
+              type="button"
               className={styles.replayBtn}
               onClick={handleReplay}
               data-testid="opening-replay-btn"
@@ -202,6 +252,14 @@ export function EditorialOpening({
           <span className={styles.envHint}>{environmentFootNote}</span>
         </div>
       </div>
+
+      <D09ChecklistPanel
+        open={checklistOpen}
+        onClose={() => setChecklistOpen(false)}
+        onEnterWorkspace={onEnterWorkspace}
+        onNavigateSection={onNavigateSection}
+        githubUrl={LAPLLACE_GITHUB_URL}
+      />
 
       <LapLaceAssembly
         ref={assemblyRef}

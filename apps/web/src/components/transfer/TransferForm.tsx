@@ -95,11 +95,7 @@ export function TransferForm({
       data-build-connect={buildLayers ? "1" : undefined}
     >
       <div className={styles.topRow}>
-        <label
-          htmlFor="transfer-amount-input"
-          className={styles.fieldLabel}
-          data-build-layer={layerAttr("text")}
-        >
+        <label htmlFor="transfer-amount-input" className={styles.fieldLabel}>
           Quanto deseja enviar?
         </label>
 
@@ -125,7 +121,7 @@ export function TransferForm({
         </div>
       </div>
 
-      <div className={styles.amountWrap} data-build-layer={layerAttr("frame")}>
+      <div className={styles.amountWrap} data-build-layer={layerAttr("leaf")}>
         <input
           ref={amountInputRef}
           id="transfer-amount-input"
@@ -142,11 +138,7 @@ export function TransferForm({
           aria-describedby={amountError ? "transfer-amount-error" : "transfer-amount-help"}
           data-testid="amount-input"
         />
-        <span
-          className={styles.amountSuffix}
-          aria-hidden="true"
-          data-build-layer={layerAttr("text")}
-        >
+        <span className={styles.amountSuffix} aria-hidden="true">
           {asset}
         </span>
       </div>
@@ -156,29 +148,20 @@ export function TransferForm({
           {amountError}
         </p>
       ) : (
-        <p
-          id="transfer-amount-help"
-          className={`${styles.helperLine} tabular-nums`}
-          data-build-layer={layerAttr("text")}
-        >
+        <p id="transfer-amount-help" className={`${styles.helperLine} tabular-nums`}>
           Disponível nesta simulação: {balanceParts.compact} {asset}
         </p>
       )}
 
       <div className={styles.recipientBlock}>
-        <label
-          htmlFor="recipient-select"
-          className={styles.fieldLabel}
-          data-build-layer={layerAttr("text")}
-        >
+        <label htmlFor="recipient-select" className={styles.fieldLabel}>
           Destinatário
         </label>
 
-        <div className={styles.recipientRow} data-build-layer={layerAttr("frame")}>
+        <div className={styles.recipientRow} data-build-layer={layerAttr("leaf")}>
           <span
             className={`${styles.avatar} ${recipientWarning ? styles.avatarWarn : ""}`}
             aria-hidden="true"
-            data-build-layer={layerAttr("leaf")}
           >
             {initials}
           </span>
@@ -199,17 +182,13 @@ export function TransferForm({
           </select>
         </div>
 
-        <p
-          className={styles.recipientDetail}
-          data-testid="recipient-detail"
-          data-build-layer={layerAttr("text")}
-        >
+        <p className={styles.recipientDetail} data-testid="recipient-detail">
           <strong>{selectedRecipient.displayName}</strong> · Grupo {selectedRecipient.groupId} ·{" "}
           {selectedRecipient.jurisdictionLabel}
         </p>
       </div>
 
-      <div className={styles.actionsBlock}>
+      <div className={styles.actionsBlock} data-build-layer={layerAttr("leaf")}>
         <button
           type="submit"
           className={styles.primaryBtn}
@@ -221,7 +200,7 @@ export function TransferForm({
         </button>
 
         <div className={styles.secondaryRow}>
-          <p className={styles.stepNote} data-build-layer={layerAttr("text")}>
+          <p className={styles.stepNote}>
             <LockIcon size={13} />
             <span>O envio exige uma confirmação separada.</span>
           </p>

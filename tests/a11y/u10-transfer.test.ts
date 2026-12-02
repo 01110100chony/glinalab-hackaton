@@ -26,7 +26,7 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
   test("mantém landmarks semânticos, hierarquia de headings e skip link funcional", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     await expect(page.getByRole("main")).toHaveCount(1);
@@ -52,7 +52,7 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
   test("sincroniza aria-invalid e aria-describedby após entrada inválida no valor", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
 
     const amountInput = page.getByTestId("amount-input");
     await expect(amountInput).toHaveAttribute("aria-invalid", "false");
@@ -75,7 +75,7 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
   test("suporta teclado, Escape e retorno de foco em diálogos, evidência e aparência", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
 
     const themeTrigger = page.getByRole("button", { name: /Preferências de aparência/ });
     await themeTrigger.focus();
@@ -109,7 +109,7 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
   });
 
   test("preserva o novo destino de foco depois de fechar a confirmação", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
     await page.getByTestId("review-transfer-btn").press("Enter");
 
     const confirmDialog = page.getByTestId("confirm-transfer-dialog");
@@ -133,7 +133,7 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/?view=intro");
+    await page.goto("/");
 
     // Com reduced-motion, o swarm fica imediatamente settled sem exibir skip nem iniciar animação
     await expect(page.getByTestId("assembly-skip")).toHaveCount(0);

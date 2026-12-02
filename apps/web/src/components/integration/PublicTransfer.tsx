@@ -993,7 +993,7 @@ export function PublicTransfer({
         >
           <div className={styles.pageHeader}>
             <div>
-              <p className={styles.kicker} data-build-layer="text">
+              <p className={styles.kicker}>
                 {lease ? "Sessão Sepolia / " : "Sepolia / "}
                 {asset}
               </p>
@@ -1004,7 +1004,7 @@ export function PublicTransfer({
 
             {senderBalanceText ? (
               <div className={styles.contextBalances} data-build-layer="frame">
-                <div className={styles.balanceItem} data-build-layer="leaf">
+                <div className={styles.balanceItem}>
                   <span className={styles.balanceLabel}>Saldo na consulta</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
                     {senderBalanceText}
@@ -1023,7 +1023,7 @@ export function PublicTransfer({
                 className={styles.formBlock}
                 aria-label={lease ? "Consultar minha sessão" : "Consultar a instância de referência"}
               >
-                <div className={styles.topRow} data-build-layer="text">
+                <div className={styles.topRow}>
                   <span className={styles.fieldLabel}>Quantidade da demonstração</span>
                   <label className={styles.assetSelectWrap}>
                     <span className="visually-hidden">Moeda</span>
@@ -1044,32 +1044,23 @@ export function PublicTransfer({
                   </label>
                 </div>
 
-                <div className={styles.amountDisplayBlock}>
-                  <div
-                    className={`${styles.amountHero} tabular-nums`}
-                    data-testid="public-demo-amount"
-                    data-build-layer="text"
-                  >
+                <div className={styles.amountDisplayBlock} data-build-layer="leaf">
+                  <div className={`${styles.amountHero} tabular-nums`} data-testid="public-demo-amount">
                     30,00<span className={styles.amountUnit}>{asset}</span>
                   </div>
-                  <p className={styles.helperLine} data-build-layer="text">
+                  <p className={styles.helperLine}>
                     Quantidade fixa da demonstração: 30 {asset}. A consulta em leitura não consome vaga.
                   </p>
                 </div>
 
                 <div className={styles.recipientBlock}>
-                  <label
-                    htmlFor="public-recipient-select"
-                    className={styles.fieldLabel}
-                    data-build-layer="text"
-                  >
+                  <label htmlFor="public-recipient-select" className={styles.fieldLabel}>
                     Destinatário
                   </label>
-                  <div className={styles.recipientRow} data-build-layer="frame">
+                  <div className={styles.recipientRow} data-build-layer="leaf">
                     <span
                       className={`${styles.avatar} ${recipientInfo.warning ? styles.avatarWarn : ""}`}
                       aria-hidden="true"
-                      data-build-layer="leaf"
                     >
                       {recipientInfo.initials}
                     </span>
@@ -1092,12 +1083,12 @@ export function PublicTransfer({
                       ))}
                     </select>
                   </div>
-                  <p className={styles.recipientDetail} data-build-layer="text">
+                  <p className={styles.recipientDetail}>
                     <strong>{recipientInfo.label}</strong> · {recipientInfo.detail}
                   </p>
                 </div>
 
-                <div className={styles.queryActionRow}>
+                <div className={styles.queryActionRow} data-build-layer="leaf">
                   <button
                     type="submit"
                     className={styles.secondaryBtn}

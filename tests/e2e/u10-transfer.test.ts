@@ -16,6 +16,10 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     expect(res?.status()).toBe(200);
     expect(await context.cookies()).toHaveLength(0);
 
+    // Página inicial abre diretamente na landing 3D interativa
+    await expect(page.getByTestId("editorial-opening")).toBeVisible();
+    await page.getByTestId("opening-enter-btn").click();
+
     await expect(page.getByTestId("env-indicator")).toContainText("Simulação local · Ativos fictícios");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
     await expect(page.getByTestId("balance-eur")).toContainText("150,00");
@@ -62,7 +66,7 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
   test("bloqueia concentração, corrige somente o campo sem enviar e preserva 6 casas decimais exatas", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
 
     await page.getByTestId("recipient-select").selectOption("concentration-target");
     await expect(page.getByTestId("verdict-title")).toHaveText("Verifique novamente.");
@@ -94,7 +98,7 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
   test("cobre carência, indisponibilidade RPC distinta de regra, UNKNOWN com reconciliação e revert", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=transfer");
 
     await page.getByTestId("edge-simulator-disclosure").locator("summary").click();
     const conditionSelect = page.getByTestId("condition-select");
@@ -131,11 +135,26 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     page,
     context,
   }) => {
-    await page.goto("/?view=intro");
+    await page.goto("/");
 
     const opening = page.getByTestId("editorial-opening");
     await expect(opening).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Regras à vista.");
+
+    // Link do GitHub e aba infográfica de competências do Desafio 09
+    await expect(page.getByTestId("landing-github-link")).toHaveAttribute(
+      "href",
+      "https://github.com/01110100chony/glinalab-hackaton",
+    );
+    await page.getByTestId("landing-checklist-btn").click();
+    const checklistPanel = page.getByTestId("d09-checklist-panel");
+    await expect(checklistPanel).toBeVisible();
+    const checklistText = await checklistPanel.innerText();
+    for (const token of ["U10", "U11", "S01", "P11", "G3", "I10", "MINED_SUCCESS"]) {
+      expect(checklistText).not.toContain(token);
+    }
+    await page.keyboard.press("Escape");
+    await expect(checklistPanel).toHaveCount(0);
 
     // Replay explícito + pular animação por Escape sem afetar cookies nem deixar clip-path residual
     await page.getByTestId("opening-replay-btn").click();

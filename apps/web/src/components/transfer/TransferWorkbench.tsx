@@ -850,9 +850,7 @@ export function TransferWorkbench({
         >
           <div className={styles.pageHeader}>
             <div>
-              <p className={styles.kicker} data-build-layer="text">
-                Operações / {asset}
-              </p>
+              <p className={styles.kicker}>Operações / {asset}</p>
               <h1 className={styles.pageTitle} data-build-layer="text">
                 Transferir.
               </h1>
@@ -864,14 +862,14 @@ export function TransferWorkbench({
               data-build-layer="frame"
               data-testid="header-balances"
             >
-              <div className={styles.balanceItem} data-build-layer="leaf">
+              <div className={styles.balanceItem}>
                 <span className={styles.balanceLabel}>Disponível</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-eur">
                   {eurParts.compact}
                   <span className={styles.balanceUnit}>EURf</span>
                 </strong>
               </div>
-              <div className={styles.balanceItem} data-build-layer="leaf">
+              <div className={styles.balanceItem}>
                 <span className={styles.balanceLabel}>Disponível</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-usd">
                   {usdParts.compact}
@@ -946,7 +944,11 @@ export function TransferWorkbench({
             </div>
           </div>
 
-          <LifecycleStepper steps={localLifecycleSteps} ariaLabel="Etapas da transferência simulada" />
+          <LifecycleStepper
+            steps={localLifecycleSteps}
+            ariaLabel="Etapas da transferência simulada"
+            buildLayers={true}
+          />
         </SectionAssemblyStage>
       ) : null}
 

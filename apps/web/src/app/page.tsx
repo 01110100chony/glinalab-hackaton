@@ -23,7 +23,7 @@ function parseInitialSection(value: string | string[] | undefined): WorkspaceSec
   if (value === "rules") {
     return "policies";
   }
-  return "transfer";
+  return "intro";
 }
 
 export default async function Home({ searchParams }: HomeProps) {
