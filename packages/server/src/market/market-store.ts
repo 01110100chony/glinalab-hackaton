@@ -359,6 +359,8 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         const partition = evaluation?.reservedInstanceIds.includes(instanceId) ? "reserved" : "public";
         if (evaluation && (now >= evaluation.deadline || acquisition.evaluationDeadline !== evaluation.deadline ||
             acquisition.partition !== partition)) return { kind: "forbidden" };
+        if (binding.chainId === "11155111" && db.prepare("SELECT 1 FROM demo_recovered_market_visitors WHERE visitor_hash = ?")
+          .get(visitorHash)) return { kind: "consumed" };
         if (!journal?.open()) return { kind: "unavailable" };
         const instance = db.prepare("SELECT revision, expires_at FROM local_market_instances WHERE instance_id = ?").get(instanceId);
         if (instance) {
@@ -398,9 +400,13 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
           return { kind: "consumed" };
         }
         let expiresAt = evaluation ? Math.min(now + evaluationLeaseMs, evaluation.deadline) : Math.min(now + 300_000, acquisition.expiresAt);
+        let recovery = false;
         if (instance) {
           const hasPublicSeat = db.prepare("SELECT 1 FROM local_market_public_claims WHERE instance_id = ?").get(instanceId);
-          if (!hasPublicSeat || instance.revision !== revision ||
+          recovery = Boolean(!hasPublicSeat && evaluation && partition === "public" && db.prepare(`
+            SELECT 1 FROM demo_public_recoveries WHERE scope = 'g2' AND instance_id = ? AND used_at IS NULL
+          `).get(instanceId));
+          if ((!hasPublicSeat && !recovery) || instance.revision !== revision ||
               typeof instance.expires_at !== "number" || instance.expires_at <= now) return { kind: "unavailable" };
           if (occupied) return { kind: marketPoolReceipt ? "occupied" : "consumed" };
           if (marketPoolReceipt && db.prepare(`
@@ -417,6 +423,8 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
           if (evaluation) expectChange(db.prepare("INSERT INTO local_market_evaluation_bindings VALUES (?, ?, ?)")
             .run(instanceId, partition, evaluation.deadline).changes);
         }
+        if (recovery) expectChange(db.prepare("UPDATE demo_public_recoveries SET used_at = ? WHERE scope = 'g2' AND instance_id = ? AND used_at IS NULL")
+          .run(now, instanceId).changes);
         insertActor(role, tokenHash);
         if (evaluation) expectChange(db.prepare("INSERT INTO local_market_evaluation_leases VALUES (?, ?)")
           .run(tokenHash, expiresAt).changes);

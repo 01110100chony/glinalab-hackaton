@@ -1,4 +1,4 @@
-import { BaseError, HttpRequestError, TimeoutError } from "viem";
+import { BaseError, ExecutionRevertedError, HttpRequestError, LimitExceededRpcError, RpcRequestError, TimeoutError } from "viem";
 
 const readMethods = new Set([
   "eth_chainId", "eth_blockNumber", "eth_getBlockByNumber", "eth_getBlockByHash",
@@ -10,13 +10,16 @@ type Request = (args: { method: string; params?: readonly unknown[] | object }) 
 
 function canFailOver(error: unknown) {
   if (!(error instanceof BaseError)) return false;
+  if (error.walk((cause) => cause instanceof ExecutionRevertedError ||
+    cause instanceof RpcRequestError && cause.code === 3 ||
+    cause instanceof BaseError && cause.name === "ExecutionRevertedRpcError")) return false;
   return Boolean(error.walk((cause) => {
-    if (cause instanceof TimeoutError) return true;
+    if (cause instanceof TimeoutError || cause instanceof LimitExceededRpcError) return true;
     if (cause instanceof HttpRequestError) {
       return cause.status === undefined || [403, 408, 429, 500, 502, 503, 504].includes(cause.status);
     }
     return cause instanceof BaseError &&
-      /header not found|unknown block|block not found|missing trie node|historical state|state (?:is )?not available/i
+      /header not found|unknown block|block not found|missing trie node|historical state|state (?:is )?not available|rate limit|compute units per second|too many requests|temporarily unavailable/i
         .test(cause.shortMessage + " " + (cause.details ?? ""));
   }));
 }

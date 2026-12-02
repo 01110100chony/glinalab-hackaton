@@ -31,9 +31,16 @@ test("writes, deterministic reverts and fallbacks on a different chain fail clos
   await assert.rejects(read({ method: "eth_call" }), /fora da Sepolia/);
   assert.equal(reads, 1);
 
-  const revert = new RpcRequestError({ url, body: {}, error: { code: 3, message: "execution reverted" } });
+  const revert = new RpcRequestError({ url, body: {}, error: { code: 3, message: "execution reverted: rate limit" } });
   const preflight = withSepoliaReadFallback(async () => { throw revert; }, async () => { throw new Error("retried revert"); });
   await assert.rejects(preflight({ method: "eth_estimateGas" }), (error) => error === revert);
+});
+
+test("JSON-RPC rate limits use the read-only contingency", async () => {
+  const error = new RpcRequestError({ url, body: {}, error: { code: -32005, message: "compute units per second exceeded" } });
+  const read = withSepoliaReadFallback(async () => { throw error; }, async ({ method }) =>
+    method === "eth_chainId" ? "0xaa36a7" : "0x0");
+  assert.equal(await read({ method: "eth_getTransactionCount" }), "0x0");
 });
 
 test("Alchemy Free range rejection moves subsequent book logs to the read-only contingency", async () => {

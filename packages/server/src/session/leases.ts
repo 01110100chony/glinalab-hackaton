@@ -106,6 +106,19 @@ export function ensureLeaseSchema(database: DatabaseSync) {
       partition TEXT NOT NULL CHECK(partition IN ('public', 'reserved')),
       deadline INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS demo_public_recoveries (
+      instance_id TEXT PRIMARY KEY,
+      scope TEXT NOT NULL CHECK(scope IN ('g1', 'g2')),
+      prior_lease_hash TEXT UNIQUE,
+      proof_hash TEXT NOT NULL,
+      archived TEXT NOT NULL,
+      recovered_at INTEGER NOT NULL,
+      used_at INTEGER
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS demo_recovered_market_visitors (
+      visitor_hash TEXT PRIMARY KEY,
+      instance_id TEXT NOT NULL REFERENCES demo_public_recoveries(instance_id)
+    ) STRICT;
   `);
   ensureRehearsalSchema(database);
 }
@@ -119,7 +132,8 @@ export function openLeaseStore(path: string) {
     throw error;
   }
 
-  function reserveReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now: number, token: string, rehearsal?: Rehearsal) {
+  function reserveReal({ chainId, instance }: VerifiedRealInstance, ttlMs: number, now: number, token: string, rehearsal?: Rehearsal,
+    recoverPublic = false) {
     const expiresAt = now + ttlMs;
     if (chainId !== SEPOLIA_CHAIN_ID || instance.status !== "ready" ||
         !Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(ttlMs) || ttlMs <= 0 ||
@@ -150,13 +164,25 @@ export function openLeaseStore(path: string) {
     const findMarket = hasMarkets && database.prepare("SELECT is_controller FROM demo_market_real_addresses WHERE chain_id = ? AND address = ?");
     const usedByMarket = findMarket && (exclusive.some((address) => findMarket.get(chainId, address)) ||
       [...controllers].some((address) => findMarket.get(chainId, address)?.is_controller === 0));
-    if (usedInstance || usedAddress || usedController || usedByMarket) {
+    const recovery = usedInstance && recoverPublic && database.prepare(`
+      SELECT 1 FROM demo_public_recoveries r JOIN demo_leases l ON l.token_hash = r.prior_lease_hash
+      WHERE r.instance_id = ? AND r.scope = 'g1' AND r.used_at IS NULL AND l.expires_at <= ? AND l.pending = 0
+    `).get(instanceId, now);
+    const reusable = Boolean(recovery && exclusive.every(address => database.prepare(`
+      SELECT 1 FROM demo_real_addresses WHERE chain_id = ? AND address = ? AND instance_id = ? AND is_controller = 0
+    `).get(chainId, address, instanceId)));
+    if ((!reusable && (usedInstance || usedAddress)) || usedController || usedByMarket) {
       return null;
     }
 
-    requireInsert(insertInstance.run(chainId, instanceId).changes);
-    for (const address of exclusive) {
-      requireInsert(insertAddress.run(chainId, address, instanceId, 0).changes);
+    if (reusable) {
+      requireInsert(database.prepare("UPDATE demo_public_recoveries SET used_at = ? WHERE scope = 'g1' AND instance_id = ? AND used_at IS NULL")
+        .run(now, instanceId).changes);
+    } else {
+      requireInsert(insertInstance.run(chainId, instanceId).changes);
+      for (const address of exclusive) {
+        requireInsert(insertAddress.run(chainId, address, instanceId, 0).changes);
+      }
     }
     for (const address of controllers) {
       if (!findAddress.get(chainId, address)) {
@@ -242,12 +268,15 @@ export function openLeaseStore(path: string) {
 
         const { total } = (deadline === undefined ?
           database.prepare("SELECT count(*) AS total FROM demo_public_admissions WHERE acquired_at > ?").get(now - windowMs) :
-          database.prepare("SELECT count(*) AS total FROM demo_evaluation_admissions WHERE partition = ?").get(partition!)) ?? {};
+          database.prepare(`
+            SELECT count(*) AS total FROM demo_evaluation_admissions d WHERE partition = ?
+            AND NOT EXISTS (SELECT 1 FROM demo_public_recoveries r WHERE r.scope = 'g1' AND r.prior_lease_hash = d.lease_token_hash)
+          `).get(partition!)) ?? {};
         if (typeof total !== "number") throw new Error("Admission quota unavailable");
         if (total >= maxAcquisitions) return { kind: "limited" as const };
 
         for (const candidate of pool) {
-          const lease = reserveReal(candidate, ttl, now, token);
+          const lease = reserveReal(candidate, ttl, now, token, undefined, deadline !== undefined && partition === "public");
           if (!lease) continue;
           requireInsert(database.prepare(`
             INSERT INTO demo_public_admissions (visitor_hash, lease_token_hash, acquired_at) VALUES (?, ?, ?)
