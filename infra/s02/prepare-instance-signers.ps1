@@ -28,6 +28,7 @@ foreach ($id in $InstanceId) {
         $path = Join-Path $parent $name
         if (-not (Test-Path -LiteralPath $path)) {
             if (-not $PSCmdlet.ShouldProcess($name, 'Gerar EOA em keystore criptografado local')) { continue }
+            Write-Host "Nova carteira $name. Em 'Enter secret', escolha a senha desta carteira."
             & $cast wallet new --eoa $parent $name | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Foundry interrompeu a preparação de $name." }
         }
@@ -41,10 +42,11 @@ foreach ($id in $InstanceId) {
         $address = [string]$meta.address
         if (!$meta.PSObject.Properties['address']) {
             if ($WhatIfPreference) { continue }
-            Write-Host "Desbloqueie $name no prompt mascarado para identificar o endereço público."
-            $derived = & $cast wallet address --keystore $path
-            if ($LASTEXITCODE -ne 0 -or "$derived".Trim() -notmatch '^0x[a-f0-9]{40}$') {
-                throw "Foundry não confirmou o endereço de $name."
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                Write-Host "Carteira $name. Em 'Enter keystore password', digite a senha escolhida para esta carteira ($attempt/3)."
+                $derived = & $cast wallet address --keystore $path
+                if ($LASTEXITCODE -eq 0 -and "$derived".Trim() -match '^0x[a-f0-9]{40}$') { break }
+                if ($attempt -eq 3) { throw "Foundry não confirmou o endereço de $name. O arquivo foi preservado." }
             }
             $address = "$derived".Trim().Substring(2)
         }
