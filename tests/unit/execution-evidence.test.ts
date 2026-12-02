@@ -79,7 +79,13 @@ test("attaches a receipt only to the matching attempt and keeps unconfirmed stat
     assert.equal(projection.status, "UNKNOWN");
     assert.equal(projection.receipt, null);
   }
-  assert.equal(projectTransactionEvidence(attempt, { ...lookup, status: "MINED_REVERT" }).receipt, null);
+  const contradiction = projectTransactionEvidence(attempt, { ...lookup, status: "MINED_REVERT" });
+  assert.equal(contradiction.status, "UNKNOWN");
+  assert.equal(contradiction.receipt, null);
+  const terminal: ScopedAttempt = { ...attempt, status: "MINED_SUCCESS" };
+  assert.equal(projectTransactionEvidence(terminal, { ...lookup, status: "SIGNED", receipt: null }).status, "MINED_SUCCESS");
+  const reversed: ScopedReceiptLookup = { ...lookup, status: "MINED_REVERT", receipt: { ...lookup.receipt!, status: "reverted" } };
+  assert.equal(projectTransactionEvidence(terminal, reversed).receipt, null);
   assert.equal(projectTransactionEvidence({ requestId: attempt.requestId, status: "CREATED" }, lookup).txHash, null);
 });
 
@@ -88,7 +94,7 @@ test("binds the observed market event to the successful receipt and the displaye
     ...source, offerId: "3", proposalId: "4", termsHash, baseAmountAtoms: "30000000", preflight: null,
     price: {
       grossQuoteAtoms: "32340000", spreadAtoms: "323400", penaltyAtoms: "323400",
-      sellerNetAtoms: "31693200", treasuryAtoms: "646800", buyerTotalAtoms: "32340000",
+      sellerNetAtoms: "31693200", totalBuyerAtoms: "32340000",
     },
   };
   const event: MarketHistoryItem = {
@@ -98,6 +104,8 @@ test("binds the observed market event to the successful receipt and the displaye
   };
   const execution = projectTransactionEvidence(attempt, lookup, "fixture");
   const projection = projectSettlementEvidence(input, execution, [event]);
+  assert.equal(projection.price.buyerTotalAtoms, "32340000");
+  assert.equal(projection.price.treasuryAtoms, "646800");
   assert.equal(projection.plan.kind, "conceptual");
   assert.deepEqual(projection.plan.legs.map(({ amountAtoms }) => amountAtoms), ["30000000", "31693200", "646800"]);
   assert.equal(projection.event?.name, "TradeSettled");
@@ -110,4 +118,8 @@ test("binds the observed market event to the successful receipt and the displaye
   const preflight = { ...source, offerId: "3", proposalId: "4", termsHash, allowed: true, code: null, snapshot: { ...source.snapshot, blockNumber: "25" } };
   assert.equal(projectSettlementEvidence({ ...input, preflight }).preflight?.source.snapshot.blockNumber, "25");
   assert.equal(projectSettlementEvidence({ ...input, preflight: { ...preflight, proposalId: "5" } }).preflight, null);
+  assert.equal(projectSettlementEvidence({ ...input, preflight: { ...preflight, origin: "eth_call" } }).preflight, null);
+  assert.equal(projectSettlementEvidence({
+    ...input, preflight: { ...preflight, snapshot: { ...preflight.snapshot, manifestHash: txHash } },
+  }).preflight, null);
 });

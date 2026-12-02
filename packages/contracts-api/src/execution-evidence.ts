@@ -106,25 +106,35 @@ export type ScopedReceiptLookup = ScopedAttempt & {
 const sameHash = (left?: Hash32, right?: Hash32) =>
   left !== undefined && right !== undefined && left.toLowerCase() === right.toLowerCase();
 
+const statusProgress: Record<TransactionState, number> = {
+  CREATED: 0, SIGNED: 1, BROADCAST: 2, UNKNOWN: 3, MINED_SUCCESS: 4, MINED_REVERT: 4,
+};
+const receiptStatus = {
+  MINED_SUCCESS: "success",
+  MINED_REVERT: "reverted",
+} as const;
+
 export function projectTransactionEvidence(
   attempt: ScopedAttempt,
   lookup?: ScopedReceiptLookup,
   mode: "observed" | "fixture" | "replay" = "observed",
 ) {
-  const matching = lookup?.requestId === attempt.requestId && sameHash(lookup?.txHash, attempt.txHash) ? lookup : undefined;
-  const status = matching?.status ?? attempt.status;
-  const receipt = matching?.receipt;
-  const confirmed = receipt?.origin === "receipt" && (
-    (status === "MINED_SUCCESS" && receipt.status === "success") ||
-    (status === "MINED_REVERT" && receipt.status === "reverted")
-  );
+  const lookupStatus = lookup?.status;
+  const expected = lookupStatus === "MINED_SUCCESS" || lookupStatus === "MINED_REVERT" ? receiptStatus[lookupStatus] : null;
+  const consistentReceipt = expected === null ? lookup?.receipt === null :
+    lookup?.receipt?.origin === "receipt" && lookup.receipt.status === expected;
+  const current = statusProgress[attempt.status];
+  const matches = lookup && lookupStatus && lookup.requestId === attempt.requestId &&
+    sameHash(lookup.txHash, attempt.txHash) && consistentReceipt &&
+    (lookupStatus === attempt.status || statusProgress[lookupStatus] > current);
+  const receipt = matches ? lookup.receipt : null;
   return {
     version: "1" as const,
     mode,
     requestId: attempt.requestId,
-    status,
+    status: matches ? lookup.status : attempt.status,
     txHash: attempt.txHash ?? null,
-    receipt: confirmed ? {
+    receipt: receipt ? {
       origin: receipt.origin,
       status: receipt.status,
       blockNumber: receipt.blockNumber,
@@ -138,7 +148,7 @@ export type SettlementEvidenceInput = ReadEvidence & {
   proposalId: UIntDec;
   termsHash: Hash32;
   baseAmountAtoms: UIntDec;
-  price: PriceBreakdown;
+  price: Omit<PriceBreakdown, "treasuryAtoms" | "buyerTotalAtoms"> & { totalBuyerAtoms: UIntDec };
   preflight: (ReadEvidence & {
     requestId: string;
     offerId: UIntDec;
@@ -164,7 +174,8 @@ export function projectSettlementEvidence(
   history: readonly MarketHistoryItem[] = [],
 ) {
   const { offerId, proposalId, termsHash, baseAmountAtoms, price, preflight } = input;
-  const { grossQuoteAtoms, spreadAtoms, penaltyAtoms, sellerNetAtoms, treasuryAtoms, buyerTotalAtoms } = price;
+  const { grossQuoteAtoms, spreadAtoms, penaltyAtoms, sellerNetAtoms, totalBuyerAtoms } = price;
+  const treasuryAtoms = String(BigInt(spreadAtoms) + BigInt(penaltyAtoms));
   const receipt = execution?.receipt;
   const txHash = execution?.txHash;
   const mode = input.origin === "eth_call" ? "observed" : input.origin;
@@ -177,7 +188,8 @@ export function projectSettlementEvidence(
     log.details.baseAmountAtoms === baseAmountAtoms && log.details.sellerNetAtoms === sellerNetAtoms &&
     log.details.treasuryAtoms === treasuryAtoms,
   ) : undefined;
-  const matchedPreflight = preflight && preflight.chainId === input.chainId &&
+  const matchedPreflight = preflight && preflight.chainId === input.chainId && preflight.origin === input.origin &&
+    sameHash(preflight.snapshot.manifestHash, input.snapshot.manifestHash) &&
     preflight.offerId === offerId && preflight.proposalId === proposalId && sameHash(preflight.termsHash, termsHash);
   return {
     version: "1" as const,
@@ -185,7 +197,7 @@ export function projectSettlementEvidence(
     functionName: "acceptProposal" as const,
     source: sourceOf(input),
     offerId, proposalId, termsHash,
-    price: { grossQuoteAtoms, spreadAtoms, penaltyAtoms, sellerNetAtoms, treasuryAtoms, buyerTotalAtoms },
+    price: { grossQuoteAtoms, spreadAtoms, penaltyAtoms, sellerNetAtoms, treasuryAtoms, buyerTotalAtoms: totalBuyerAtoms },
     preflight: matchedPreflight ? { source: sourceOf(preflight), allowed: preflight.allowed, code: preflight.code } : null,
     plan: {
       kind: "conceptual" as const,
