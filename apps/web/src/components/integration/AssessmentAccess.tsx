@@ -1,3 +1,4 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import { useId } from "react";
 import styles from "./AssessmentAccess.module.css";
 
@@ -10,13 +11,14 @@ export function AssessmentAccess({
   onChange: (code: string) => void;
   disabled: boolean;
 }) {
+  const { t } = useLocale();
   const fieldId = useId();
   return (
     <details className={styles.access} onToggle={(event) => {
       if (!event.currentTarget.open) onChange("");
     }}>
-      <summary>Acesso reservado da banca</summary>
-      <label htmlFor={fieldId}>Código de acesso</label>
+      <summary>{t("Acesso reservado da banca")}</summary>
+      <label htmlFor={fieldId}>{t("Código de acesso")}</label>
       <input
         id={fieldId}
         type="password"

@@ -1,7 +1,9 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceSection } from "../shell/AppShell";
+import { LanguageSwitcher } from "../shell/LanguageSwitcher";
 import { ThemeSwitcher } from "../shell/ThemeSwitcher";
 import { ArrowUpRightIcon, CloseIcon, GitHubIcon, ListChecksIcon, RotateCcwIcon } from "../ui/Icons";
 import { SECTION_ICON_MAP } from "../ui/sectionIcons";
@@ -42,6 +44,7 @@ export function EditorialOpening({
   primaryCtaLabel = "Explorar demonstração",
   environmentFootNote = "Ativos fictícios",
 }: EditorialOpeningProps) {
+  const { t } = useLocale();
   const sectionRef = useRef<HTMLElement | null>(null);
   const assemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
   const voxelRef = useRef<StrataVoxelFieldHandle | null>(null);
@@ -71,7 +74,7 @@ export function EditorialOpening({
     <section
       ref={sectionRef}
       className={styles.opening}
-      aria-label="Apresentação LapLlace"
+      aria-label={t("Apresentação LapLlace")}
       data-testid="editorial-opening"
       data-assembly-state={phase}
     >
@@ -92,9 +95,7 @@ export function EditorialOpening({
             →
           </span>
 
-          <span className={`${styles.pillTag} mono-tech`}>
-            ATIVOS PERMISSIONADOS
-            <span className={styles.pillCursor} aria-hidden="true" />
+          <span className={`${styles.pillTag} mono-tech`}>{t("ATIVOS PERMISSIONADOS")}<span className={styles.pillCursor} aria-hidden="true" />
           </span>
 
           <div className={styles.pillControls}>
@@ -109,7 +110,7 @@ export function EditorialOpening({
               data-testid="landing-checklist-btn"
             >
               <ListChecksIcon size={14} />
-              <span className={styles.pillActionLabel}>Checklist D09</span>
+              <span className={styles.pillActionLabel}>{t("Checklist D09")}</span>
             </button>
 
             <a
@@ -117,7 +118,7 @@ export function EditorialOpening({
               target="_blank"
               rel="noopener noreferrer"
               className={styles.githubBtn}
-              aria-label="Código do LapLlace no GitHub"
+              aria-label={t("Código do LapLlace no GitHub")}
               data-testid="landing-github-link"
             >
               <GitHubIcon size={15} />
@@ -125,10 +126,11 @@ export function EditorialOpening({
             </a>
 
             <ThemeSwitcher />
+            <LanguageSwitcher />
             <button
               type="button"
               className={styles.menuBtn}
-              aria-label={menuOpen ? "Fechar menu de seções" : "Abrir menu de seções"}
+              aria-label={menuOpen ? t("Fechar menu de seções") : t("Abrir menu de seções")}
               aria-expanded={menuOpen}
               onClick={() => {
                 setChecklistOpen(false);
@@ -151,7 +153,7 @@ export function EditorialOpening({
         {menuOpen ? (
           <nav
             className={`${styles.floatingMenu} panel-enter`}
-            aria-label="Navegação rápida do produto"
+            aria-label={t("Navegação rápida do produto")}
             data-testid="landing-nav-menu"
           >
             {MENU_SECTIONS.map((item) => {
@@ -171,7 +173,7 @@ export function EditorialOpening({
                   }}
                 >
                   <Icon size={15} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span>{t(item.label)}</span>
                 </button>
               );
             })}
@@ -180,27 +182,20 @@ export function EditorialOpening({
       </div>
 
       {/* Top-right editorial statement & live status */}
-      <aside className={styles.topRightCopy} aria-label="Resumo da proposta" data-build-layer="text">
-        <p className={styles.statement}>
-          Transferências permissionadas, liquidação atômica e políticas verificáveis diretamente no
-          ativo.
-        </p>
+      <aside className={styles.topRightCopy} aria-label={t("Resumo da proposta")} data-build-layer="text">
+        <p className={styles.statement}>{t("Transferências permissionadas, liquidação atômica e políticas verificáveis diretamente no ativo.")}</p>
         <p className={`${styles.statusLine} mono-tech`}>
           <span className={styles.statusDot} aria-hidden="true" />
-          <span>EURf / USDf · COMPLIANCE DETERMINÍSTICO</span>
+          <span>{t("EURf / USDf · COMPLIANCE DETERMINÍSTICO")}</span>
         </p>
       </aside>
 
       {/* Bottom-left monumental Strata headline + pill actions */}
       <div className={styles.bottomRow}>
         <div className={styles.heroCopy}>
-          <p className={`${styles.kicker} mono-tech`} data-build-layer="text">
-            INFRAESTRUTURA PERMISSIONADA — HACKLAB GLINA
-          </p>
-          <h1 className={styles.headline} data-build-layer="text" data-build-connect="1">
-            Ativos sob rigor.
-            <br />
-            <em>Regras à vista.</em>
+          <p className={`${styles.kicker} mono-tech`} data-build-layer="text">{t("INFRAESTRUTURA PERMISSIONADA — HACKLAB GLINA")}</p>
+          <h1 className={styles.headline} data-build-layer="text" data-build-connect="1">{t("Ativos sob rigor.")}<br />
+            <em>{t("Regras à vista.")}</em>
           </h1>
 
           <div className={styles.actions} data-build-connect="2">
@@ -210,7 +205,7 @@ export function EditorialOpening({
               onClick={onEnterWorkspace}
               data-testid="opening-enter-btn"
             >
-              <span>{primaryCtaLabel}</span>
+              <span>{t(primaryCtaLabel)}</span>
               <ArrowUpRightIcon size={16} />
             </button>
 
@@ -220,7 +215,7 @@ export function EditorialOpening({
               onClick={() => (onNavigateSection ? onNavigateSection("market") : onEnterWorkspace())}
               data-testid="opening-market-btn"
             >
-              <span>Explorar mercado</span>
+              <span>{t("Explorar mercado")}</span>
             </button>
 
             <button
@@ -233,7 +228,7 @@ export function EditorialOpening({
               data-testid="opening-checklist-btn"
             >
               <ListChecksIcon size={15} />
-              <span>Competências D09</span>
+              <span>{t("Competências D09")}</span>
             </button>
 
             <button
@@ -243,14 +238,14 @@ export function EditorialOpening({
               data-testid="opening-replay-btn"
             >
               <RotateCcwIcon size={14} />
-              <span>Rever montagem</span>
+              <span>{t("Rever montagem")}</span>
             </button>
           </div>
         </div>
 
         <div className={`${styles.bottomRightHint} mono-tech`} data-build-layer="text">
-          <span>MOVA O CURSOR · CLIQUE NOS BLOCOS</span>
-          <span className={styles.envHint}>{environmentFootNote}</span>
+          <span>{t("MOVA O CURSOR · CLIQUE NOS BLOCOS")}</span>
+          <span className={styles.envHint}>{t(environmentFootNote)}</span>
         </div>
       </div>
 

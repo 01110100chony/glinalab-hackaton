@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircleIcon, SlidersIcon } from "../ui/Icons";
 import styles from "./ThemeSwitcher.module.css";
@@ -93,6 +94,7 @@ function getServerTheme(): LapLlaceTheme {
 }
 
 export function ThemeSwitcher() {
+  const { t } = useLocale();
   const theme = useSyncExternalStore(subscribeTheme, readClientTheme, getServerTheme);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -149,11 +151,11 @@ export function ThemeSwitcher() {
         className={styles.trigger}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`Preferências de aparência (tema atual: ${activeOption.label})`}
+        aria-label={t(`Preferências de aparência (tema atual: ${activeOption.label})`)}
         onClick={() => setOpen((prev) => !prev)}
       >
         <SlidersIcon size={14} />
-        <span className={styles.triggerLabel}>Aparência</span>
+        <span className={styles.triggerLabel}>{t("Aparência")}</span>
       </button>
 
       {open ? (
@@ -161,9 +163,9 @@ export function ThemeSwitcher() {
           id={panelId}
           className={styles.popover}
           role="group"
-          aria-label="Selecionar tema da interface"
+          aria-label={t("Selecionar tema da interface")}
         >
-          <p className={styles.popoverTitle}>Tema</p>
+          <p className={styles.popoverTitle}>{t("Tema")}</p>
           <div className={styles.optionList}>
             {THEME_OPTIONS.map((option) => {
               const pressed = theme === option.id;
@@ -173,7 +175,7 @@ export function ThemeSwitcher() {
                   type="button"
                   className={`${styles.optionButton} ${pressed ? styles.optionActive : ""}`}
                   aria-pressed={pressed}
-                  aria-label={`Tema ${option.label}: ${option.description}`}
+                  aria-label={t(`Tema ${option.label}: ${option.description}`)}
                   onClick={() => handleSelect(option.id)}
                 >
                   <span
@@ -187,8 +189,8 @@ export function ThemeSwitcher() {
                     <span className={styles.swatchDot} style={{ backgroundColor: option.swatchAccent }} />
                   </span>
                   <span className={styles.optionCopy}>
-                    <span className={styles.optionName}>{option.label}</span>
-                    <span className={styles.optionDesc}>{option.description}</span>
+                    <span className={styles.optionName}>{t(option.label)}</span>
+                    <span className={styles.optionDesc}>{t(option.description)}</span>
                   </span>
                   {pressed ? (
                     <span className={styles.activeIcon}>

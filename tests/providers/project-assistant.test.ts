@@ -130,3 +130,45 @@ test("o chat usa orçamento independente durável e responde sem consulta paga f
     db.close();
   }
 });
+
+test("English questions and policy intents reuse verified sources and the structured workflow", async () => {
+  const questions = [
+    ["What is LapLlace and who would use it?", "projeto"],
+    ["What problem does Challenge 09 solve?", "d09-missao"],
+    ["What are the four transfer rules?", "regras-transferencia"],
+    ["Can I bypass compliance by calling the contract directly?", "contrato-direto"],
+    ["What happens when the buyer loses eligibility before acceptance?", "revalidacao"],
+    ["How do price, spread and penalty affect settlement?", "economia"],
+    ["What does the AI do and what needs human review?", "copiloto"],
+    ["How do I change a rule and check the impact?", "revisao-politica"],
+    ["What evidence is confirmed on Sepolia?", "sepolia-0712"],
+    ["Which assets does the reserve pilot cover?", "lastro"],
+    ["What limitations remain?", "limites"],
+  ];
+  for (const [question, expected] of questions) {
+    const source = retrieveProjectSources(question, [], "en").slice(0, 2).find(({ id }) => id === expected);
+    assert.ok(source, question);
+    assert.equal(source.source.url, projectKnowledge.sources.find(({ id }) => id === expected)?.source.url);
+  }
+  assert.deepEqual(retrieveProjectSources("How do I make sourdough bread?", [], "en"), []);
+  assert.equal(resolveAssistantTurn("How do I change the concentration?", null).kind, "question");
+  assert.equal(resolveAssistantTurn("Lower the concentration cap", null).kind, "clarify");
+  assert.equal(resolveAssistantTurn("EURf to 10%", "Lower the concentration cap").kind, "policy");
+  assert.equal(resolveAssistantTurn("Allow transfers from jurisdiction A to jurisdiction C", null).kind, "policy");
+  assert.equal(resolveAssistantTurn("Increase the EURf holding period to 14 days", null).kind, "policy");
+  assert.equal(resolveAssistantTurn("Allow A and C", null).kind, "clarify");
+
+  const route = createProjectAssistantRoute({ LAPLACE_G2_PUBLIC_ORIGIN: site }, undefined);
+  const send = async (question: string, language: string) => route(new Request(site + "/api/project-assistant", {
+    method: "POST", headers: { origin: site, "content-type": "application/json", "x-lapllace-intent": "project-assistant" },
+    body: JSON.stringify({ question, history: [], language }),
+  }));
+  const fallback = await (await send(questions[0][0], "en")).json() as ProjectChatEvent;
+  assert.equal(fallback.type, "complete");
+  assert.equal(fallback.answer.mode, "knowledge");
+  assert.match(fallback.answer.text, /^LapLlace is a permissioned market/);
+  const live = await (await send("What is the current policy?", "en")).json() as ProjectChatEvent;
+  assert.equal(live.type, "complete");
+  assert.match(live.answer.text, /live policy read is unavailable/);
+  assert.equal((await send("What is LapLlace?", "other")).status, 400);
+});

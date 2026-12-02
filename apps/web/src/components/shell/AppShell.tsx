@@ -1,7 +1,9 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import type { ReactNode } from "react";
 import { SECTION_ICON_MAP } from "../ui/sectionIcons";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import styles from "./AppShell.module.css";
 
@@ -59,6 +61,7 @@ export function AppShell({
   children,
   dialogs,
 }: AppShellProps) {
+  const { t } = useLocale();
   const isIntro = activeSection === "intro";
 
   const navGroups: NavGroup[] = [
@@ -101,9 +104,7 @@ export function AppShell({
     <div
       className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail} ${activeSection === "home" ? styles.shellHome : ""}`}
     >
-      <a href="#conteudo-principal" className="skip-link">
-        Ir para o conteúdo principal
-      </a>
+      <a href="#conteudo-principal" className="skip-link">{t("Ir para o conteúdo principal")}</a>
 
       {!isIntro ? (
         <header className={styles.topHeader}>
@@ -112,7 +113,7 @@ export function AppShell({
               <button
                 type="button"
                 className={styles.brandButton}
-                aria-label="LapLlace, abertura editorial"
+                aria-label={t("LapLlace, abertura editorial")}
                 onClick={() => onSelectSection("intro")}
               >
                 <span className={styles.brandMark} aria-hidden="true">
@@ -120,26 +121,27 @@ export function AppShell({
                 </span>
                 <span className={styles.brandName}>LapLlace</span>
               </button>
-              <span className={styles.brandTagline}>Negociar · Governar · Verificar</span>
+              <span className={styles.brandTagline}>{t("Negociar · Governar · Verificar")}</span>
             </div>
 
             <div className={styles.topRight}>
               <span className={styles.envIndicator} data-testid="env-indicator">
                 <span className={`${styles.envDot} ${dotClass}`} aria-hidden="true" />
-                <span>{environmentLabel}</span>
+                <span>{t(environmentLabel)}</span>
               </span>
               <ThemeSwitcher />
+              <LanguageSwitcher />
             </div>
           </div>
         </header>
       ) : null}
 
       {!isIntro ? (
-        <nav className={styles.railNav} aria-label="Navegação principal do produto">
+        <nav className={styles.railNav} aria-label={t("Navegação principal do produto")}>
           <div className={styles.railNavInner}>
             {navGroups.map((group) => (
               <div key={group.id} className={styles.navGroup}>
-                {group.label && <span className={styles.navGroupLabel}>{group.label}</span>}
+                {group.label && <span className={styles.navGroupLabel}>{t(group.label)}</span>}
                 <ul className={styles.navList}>
                   {group.items.map((item) => {
                     const isActive = activeSection === item.id;
@@ -155,7 +157,7 @@ export function AppShell({
                         >
                           <span className={styles.navLinkStart}>
                             <Icon size={15} className={styles.navIcon} aria-hidden="true" />
-                            <span>{item.label}</span>
+                            <span>{t(item.label)}</span>
                           </span>
                           {item.badge !== undefined ? (
                             <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
@@ -193,10 +195,10 @@ export function AppShell({
       {!suppressLiveRegion ? (
         <>
           <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
-            {politeAnnouncement ?? ""}
+            {t(politeAnnouncement) ?? ""}
           </div>
           <div role="alert" aria-live="assertive" aria-atomic="true" className="visually-hidden">
-            {assertiveAnnouncement ?? ""}
+            {t(assertiveAnnouncement) ?? ""}
           </div>
         </>
       ) : null}

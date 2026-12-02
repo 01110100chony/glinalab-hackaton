@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Asset, Hash32, RecipientRole } from "@lapllace/contracts-api";
 import {
@@ -121,6 +122,7 @@ export function TransferWorkbench({
   initialSection = "transfer",
   initialSnapshot,
 }: TransferWorkbenchProps) {
+  const { locale, t } = useLocale();
   const gatewayRef = useRef<TransferGateway>(providedGateway ?? createFixtureTransferGateway());
   const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
@@ -288,7 +290,7 @@ export function TransferWorkbench({
 
         if (result.allowed) {
           setPoliteAnnouncement(
-            `Dentro das regras. ${formatAtomsParts(parsedAmount.atoms).compact} ${asset} para ${rec.displayName}.`,
+            `Dentro das regras. ${formatAtomsParts(parsedAmount.atoms, locale).compact} ${asset} para ${rec.displayName}.`,
           );
           if (openReviewIfAllowed) {
             setConfirmOpen(true);
@@ -302,7 +304,7 @@ export function TransferWorkbench({
         setIsBusy(false);
       }
     },
-    [asset, condition, hasActiveUnknown, parsedAmount, recipientRole, session],
+    [asset, condition, hasActiveUnknown, locale, parsedAmount, recipientRole, session],
   );
 
   function handlePrimarySubmit() {
@@ -323,7 +325,7 @@ export function TransferWorkbench({
     const { patch } = preflight.correctiveSuggestion;
     if (patch.asset) setAsset(patch.asset);
     if (patch.recipientRole) setRecipientRole(patch.recipientRole);
-    if (patch.amountAtoms) setAmountText(formatAtomsInput(patch.amountAtoms));
+    if (patch.amountAtoms) setAmountText(formatAtomsInput(patch.amountAtoms, locale));
     if (patch.condition) setCondition(patch.condition);
     invalidateForEdit();
     setPoliteAnnouncement(
@@ -382,7 +384,7 @@ export function TransferWorkbench({
 
       if (response.txState === "MINED_SUCCESS") {
         setPoliteAnnouncement(
-          `Simulação concluída: ${formatAtomsParts(parsedAmount.atoms).compact} ${asset} para ${rec.displayName}.`,
+          `Simulação concluída: ${formatAtomsParts(parsedAmount.atoms, locale).compact} ${asset} para ${rec.displayName}.`,
         );
       } else if (response.txState === "UNKNOWN") {
         setAssertiveAnnouncement(
@@ -544,7 +546,7 @@ export function TransferWorkbench({
       : null;
 
     setInspectorData({
-      title: `Fluxo de transferência · ${formatAtomsParts(preflight.actionPayload.args.amountAtoms).compact} ${asset}`,
+      title: `Fluxo de transferência · ${formatAtomsParts(preflight.actionPayload.args.amountAtoms, locale).compact} ${asset}`,
       subtitle: `${session.participant.displayName} → ${selectedRecipient.displayName}`,
       transfer,
       transaction,
@@ -562,9 +564,7 @@ export function TransferWorkbench({
 
   if (!session || !selectedRecipient) {
     return (
-      <div className="visually-hidden" role="status">
-        Carregando simulação local do LapLlace…
-      </div>
+      <div className="visually-hidden" role="status">{t("Carregando simulação local do LapLlace…")}</div>
     );
   }
 
@@ -666,8 +666,8 @@ export function TransferWorkbench({
     verdictKind = "blocked";
     verdictTitle = entry.title;
     if (code === "CONCENTRATION_LIMIT") {
-      const maxParts = formatAtomsParts(preflight.maxIncomingAtoms);
-      verdictDesc = `O grupo ${preflight.concentration.recipientGroupId} pode receber até ${maxParts.compact} ${asset} dentro do limite de ${formatBpsPercent(preflight.concentration.capBps)}.`;
+      const maxParts = formatAtomsParts(preflight.maxIncomingAtoms, locale);
+      verdictDesc = `O grupo ${preflight.concentration.recipientGroupId} pode receber até ${maxParts.compact} ${asset} dentro do limite de ${formatBpsPercent(preflight.concentration.capBps, locale)}.`;
       if (BigInt(preflight.maxIncomingAtoms) > 0n) {
         verdictCorrection = {
           label: `Usar ${maxParts.compact} ${asset}`,
@@ -701,8 +701,8 @@ export function TransferWorkbench({
     }));
   }
 
-  const eurParts = formatAtomsParts(session.participant.eurBalanceAtoms);
-  const usdParts = formatAtomsParts(session.participant.usdBalanceAtoms);
+  const eurParts = formatAtomsParts(session.participant.eurBalanceAtoms, locale);
+  const usdParts = formatAtomsParts(session.participant.usdBalanceAtoms, locale);
 
   const localLifecycleSteps: LifecycleStepItem[] = [
     {
@@ -764,21 +764,21 @@ export function TransferWorkbench({
       showMarket={true}
       activityCount={activity.length}
       environmentKind="local-simulation"
-      environmentLabel="Simulação local · Ativos fictícios"
+      environmentLabel={t("Simulação local · Ativos fictícios")}
       politeAnnouncement={politeAnnouncement}
       assertiveAnnouncement={assertiveAnnouncement}
       footerLeft={
         <span className={styles.participantTag}>
           <span className={styles.jadeDot} aria-hidden="true" />
           <span>
-            {session.participant.displayName.split("·")[0]?.trim()} · grupo{" "}
-            {session.participant.groupId}
+            {t(session.participant.displayName.split("·")[0]?.trim())}{" " + t("· grupo")}{" "}
+            {t(session.participant.groupId)}
           </span>
         </span>
       }
       footerRight={
         <div className={styles.bottomActions}>
-          <span>Simulação local · sem envio em rede</span>
+          <span>{t("Simulação local · sem envio em rede")}</span>
           {activeSection === "transfer" ? (
             <button
               type="button"
@@ -787,7 +787,7 @@ export function TransferWorkbench({
               data-testid="replay-workspace-assembly-btn"
             >
               <RotateCcwIcon size={13} />
-              <span>Rever montagem</span>
+              <span>{t("Rever montagem")}</span>
             </button>
           ) : null}
           <button
@@ -795,17 +795,13 @@ export function TransferWorkbench({
             className={styles.subtleBtn}
             onClick={() => setActiveSection("intro")}
             data-testid="open-editorial-intro-btn"
-          >
-            Apresentação
-          </button>
+          >{t("Apresentação")}</button>
           <button
             type="button"
             className={styles.subtleBtn}
             onClick={() => void bootstrapSession(true)}
             data-testid="reset-session-btn"
-          >
-            Reiniciar
-          </button>
+          >{t("Reiniciar")}</button>
         </div>
       }
       dialogs={
@@ -817,9 +813,9 @@ export function TransferWorkbench({
             senderDisplay={`${session.participant.displayName} · ${session.participant.groupId}`}
             recipientDisplay={`${selectedRecipient.displayName} · ${selectedRecipient.groupId}`}
             policyContext={`Política v1 · época ${preflight?.activationEpoch ?? session.policy.activationEpoch}`}
-            sourceLabel="Simulação local (somente leitura)"
+            sourceLabel={t("Simulação local (somente leitura)")}
             networkLabel="Não conectada (simulação local)"
-            confirmLabel="Confirmar envio"
+            confirmLabel={t("Confirmar envio")}
             submitting={isBusy}
             onCancel={() => setConfirmOpen(false)}
             onConfirm={() => void handleConfirmExecution()}
@@ -861,29 +857,27 @@ export function TransferWorkbench({
         >
           <div className={styles.pageHeader}>
             <div>
-              <p className={styles.kicker}>Operações / {asset}</p>
-              <h1 className={styles.pageTitle} data-build-layer="text">
-                Transferir.
-              </h1>
+              <p className={styles.kicker}>{t("Operações /") + " "}{t(asset)}</p>
+              <h1 className={styles.pageTitle} data-build-layer="text">{t("Transferir.")}</h1>
             </div>
 
             <div
               className={styles.balances}
-              aria-label="Saldos disponíveis"
+              aria-label={t("Saldos disponíveis")}
               data-build-layer="frame"
               data-testid="header-balances"
             >
               <div className={styles.balanceItem}>
-                <span className={styles.balanceLabel}>Disponível</span>
+                <span className={styles.balanceLabel}>{t("Disponível")}</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-eur">
-                  {eurParts.compact}
+                  {t(eurParts.compact)}
                   <span className={styles.balanceUnit}>EURf</span>
                 </strong>
               </div>
               <div className={styles.balanceItem}>
-                <span className={styles.balanceLabel}>Disponível</span>
+                <span className={styles.balanceLabel}>{t("Disponível")}</span>
                 <strong className={`${styles.balanceValue} tabular-nums`} data-testid="balance-usd">
-                  {usdParts.compact}
+                  {t(usdParts.compact)}
                   <span className={styles.balanceUnit}>USDf</span>
                 </strong>
               </div>
@@ -916,7 +910,7 @@ export function TransferWorkbench({
               <RuleVerdict
                 kind={verdictKind}
                 headingRight="Simulação local"
-                title={verdictTitle}
+                title={t(verdictTitle)}
                 description={verdictDesc}
                 statusMeta={verdictMeta}
                 correction={verdictCorrection}
@@ -946,7 +940,7 @@ export function TransferWorkbench({
                       data-testid="open-inspector-btn"
                     >
                       <ActivityIcon size={14} />
-                      <span>Inspecionar fluxo</span>
+                      <span>{t("Inspecionar fluxo")}</span>
                     </button>
                   ) : null
                 }
@@ -973,7 +967,7 @@ export function TransferWorkbench({
         <div className="panel-enter">
           <SessionActivityTable
             rows={activityRows}
-            footnote="Registros da simulação local. Nenhum envio ou recibo de rede é gerado neste modo."
+            footnote={t("Registros da simulação local. Nenhum envio ou recibo de rede é gerado neste modo.")}
             onSelectEvidence={setSelectedEvidence}
             onStartTransfer={() => setActiveSection("transfer")}
           />
@@ -985,8 +979,8 @@ export function TransferWorkbench({
           <PolicyStudio
             activationEpoch={session.policy.activationEpoch}
             configHash={session.policy.configHash}
-            sourceLabel="Política v1 · Simulação local"
-            footnote="Os parâmetros acima refletem a política vigente na simulação local."
+            sourceLabel={t("Política v1 · Simulação local")}
+            footnote={t("Os parâmetros acima refletem a política vigente na simulação local.")}
           />
         </SectionAssemblyStage>
       ) : null}

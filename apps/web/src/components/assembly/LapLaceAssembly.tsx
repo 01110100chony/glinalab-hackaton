@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import {
   forwardRef,
   useCallback,
@@ -161,6 +162,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
     { rootRef, section = "transfer", active = true, onceKey, showRulers = true, quiet = false, onPhaseChange },
     ref,
   ) {
+    const { t } = useLocale();
     const preset = ASSEMBLY_PRESETS[section];
     const resolvedOnceKey = onceKey ?? preset.onceKey;
 
@@ -974,7 +976,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
               ))}
             </span>
             <span className={`${styles.hudCounter} tabular-nums`}>
-              Montando · {hudStats.built}/{hudStats.total}
+              {t("Montando ·")} {hudStats.built}/{hudStats.total}
             </span>
             <span className={styles.progressTrack} aria-hidden="true">
               <span className={styles.progressFill} style={{ width: `${progressPct}%` }} />
@@ -985,7 +987,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
               onClick={settle}
               data-testid="assembly-skip"
             >
-              Pular · Esc
+              {t("Pular · Esc")}
             </button>
           </div>
         ) : null}

@@ -1,0 +1,87 @@
+{
+  "projeto": {
+    "title": "Project guide",
+    "summary": "LapLlace is a permissioned market for simulated EURf and USDf on the Sepolia testnet. Eligible wallets can check rules and trade. A policy manager can study changes, and the interface explains denials and links to settlement receipts.",
+    "keywords": ["what is lapllace", "project", "pitch", "30 seconds", "who would use", "value proposition", "permissioned market", "purpose", "why"]
+  },
+  "d09-missao": {
+    "title": "Challenge 09 brief",
+    "summary": "Challenge 09 called for rules enforced by the token, explanations in Portuguese for blocked transactions, and a simulated secondary market between verified wallets. It also required testnet evidence and automated tests, with personal data kept off-chain.",
+    "keywords": ["challenge 09", "challenge", "problem", "brief", "requirements", "hackathon", "hacklab", "d09"]
+  },
+  "d09-nivel-dificil": {
+    "title": "Advanced challenge requirements",
+    "summary": "The advanced level asks for no-code configuration, safe policy updates, property and invariant tests, gas analysis, an economic simulation, and proof of reserves with attestations and an issuance guard. The D09 matrix records which items were tested locally or on Sepolia and which remain pending.",
+    "keywords": ["advanced", "hard level", "no code", "requirements", "matrix", "gas analysis"]
+  },
+  "regras-transferencia": {
+    "title": "Transfer rules",
+    "summary": "The evaluator checks wallet eligibility, the holding period for the group and asset, the group’s aggregate concentration as a share of fixed supply, and the directional jurisdiction route. Preflight calls the contract evaluator to explain a denial and suggest a corrective action without sending a transaction.",
+    "keywords": ["four rules", "transfer rules", "rules protect", "eligibility", "jurisdiction", "concentration", "holding period", "allowed transfer", "blocked transfer", "transfer", "preflight"]
+  },
+  "contrato-direto": {
+    "title": "ERC-20 transfer paths",
+    "summary": "The asset contract enforces the rules. ERC-20 transfer and transferFrom use the same evaluator as preflight. An allowance grants spending permission and the eligibility checks still apply. TransferRoutes, Rules and GroupAccounting tests cover these paths.",
+    "keywords": ["bypass", "call the contract directly", "directly", "contract directly", "erc20", "erc 20", "transferfrom", "allowance", "token contract"]
+  },
+  "mercado": {
+    "title": "From offer to settlement",
+    "summary": "The seller posts an offer, the buyer makes a proposal, both grant spending approvals, and the seller accepts. Acceptance checks eligibility, rules, deadlines, balances and allowances again. Atomic settlement sends EURf to the buyer and splits USDf between seller and treasury in the same transaction.",
+    "keywords": ["secondary market", "order book", "market", "trade", "offer", "proposal", "acceptance", "atomic settlement", "settlement", "buyer", "seller", "treasury"]
+  },
+  "revalidacao": {
+    "title": "Revalidation and rollback on Anvil",
+    "summary": "If the buyer loses eligibility before acceptance, revalidation blocks the trade. Failure prevents every settlement leg and preserves state and allowances. In the local Anvil rollback case, revoking the treasury produced zero logs and preserved balances, allowances and state.",
+    "keywords": ["loses eligibility", "lose eligibility", "before acceptance", "revoked", "revoke", "rollback", "revert", "revalidation", "anvil"]
+  },
+  "copiloto": {
+    "title": "Copilot in a private browsing session",
+    "summary": "The advisory Copilot extracts a draft configuration with GPT-6 Luna and uses Microsoft Decision 1.1 for semantic assessment. The documented hosted interface completed generation and review in a private browser session. A person reviews the draft and the contracts enforce the rules. Analysis and review leave the current policy unchanged.",
+    "keywords": ["copilot", "ai", "luna", "decision 1.1", "human review", "language model", "provider", "credential", "privacy"]
+  },
+  "revisao-politica": {
+    "title": "Draft, review and impact",
+    "summary": "A draft can change the concentration cap or holding period for an asset, or a directional jurisdiction route. Specify the asset, unit and value, or the origin and destination. Review the draft before checking impact. Subsequent edits require a new review. On-chain comparison needs market session evidence, and local simulation has its own scope.",
+    "keywords": ["change a rule", "policy change", "change a policy", "policy", "review", "impact", "compare", "draft", "consent", "policy studio"]
+  },
+  "economia": {
+    "title": "Price, spread and penalty",
+    "summary": "The discount affects the proposed price. At 1.078 USDf per EURf, the buyer pays 32.34 USDf for 30 EURf. Before commercial maturity, spread and penalty are each 0.3234 USDf, leaving 31.6932 USDf for the seller. A new proposal at maturity omits the penalty. The holding period follows the token rule.",
+    "keywords": ["price", "discount", "spread", "penalty", "maturity", "redemption", "proceeds", "quote", "economics"]
+  },
+  "lastro": {
+    "title": "Separate reserve pilot",
+    "summary": "The issuable reserve pilot uses the PILOT asset. EURf and USDf keep fixed supply. Anvil demonstrated that the guard rejected issuance after coverage fell, preserved supply, and allowed issuance after a fresh valid observation. Reserves offers labeled examples. This local test establishes no active reserve pilot on Sepolia.",
+    "keywords": ["reserve", "reserves", "backing", "pilot asset", "attestation", "coverage", "mint", "issuance", "fixed supply", "pilot"]
+  },
+  "sepolia-0712": {
+    "title": "Browser settlement on Sepolia",
+    "summary": "Two anonymous browser sessions completed five G2 transactions in the 0712 batch. The acceptance at block 12,258,734 recorded TradeSettled and three transfers: 30 EURf to the buyer, 31.6932 USDf to the seller and 0.6468 USDf to the treasury. Balances matched the events.",
+    "keywords": ["sepolia evidence", "demonstrated", "sepolia", "confirmed", "receipt", "receipts", "transaction", "0712", "g2", "tradesettled"]
+  },
+  "g1-consulta": {
+    "title": "G1 check on Sepolia",
+    "summary": "Preflight and revalidation for a G1 transfer of 30 EURf passed in the interface. At the last documented checkpoint the submission was UNKNOWN with no receipt, and the slot remained reserved for reconciliation. A read-only check is evidence of eligibility at that block.",
+    "keywords": ["g1", "transfer evidence", "transfer receipt", "read only", "unknown", "reconciliation", "preflight"]
+  },
+  "sepolia-piloto": {
+    "title": "Historical I20 pilot receipts",
+    "summary": "The earlier I20 pilot confirmed five receipts, with three transfers in the acceptance and zero remaining allowances. The evidence distinguishes this pilot from the later 0712 round completed through the public browser interface.",
+    "keywords": ["i20", "historical", "sepolia", "receipt", "pilot market", "funding", "trade history"]
+  },
+  "limites": {
+    "title": "Demo limitations",
+    "summary": "Live P11 comparison lacked a MarketLens for the pool. Each estimated deployment exceeded Sepolia’s per-transaction limit. The labeled local scenario demonstrates comparison. G1 receipt acceptance, Q21 feedback and holdout results were pending in this evidence. Check each module for current session availability.",
+    "keywords": ["limitations", "remaining", "only in tests", "local test", "available now", "p11", "marketlens", "lens", "q21", "holdout", "pending"]
+  },
+  "arquitetura": {
+    "title": "Architecture and reproduction",
+    "summary": "The frontend uses Next.js and TypeScript. SQLite records reservations, idempotency and reconciliation. Viem connects the backend to Solidity contracts on Sepolia. Foundry tests rules, ERC-20 paths and invariants. The evidence separates local runs from confirmed transactions.",
+    "keywords": ["architecture", "stack", "reproduce", "repository", "sqlite", "nextjs", "next js", "foundry", "solidity", "invariants", "tests", "deployment"]
+  },
+  "acesso": {
+    "title": "Evaluator quick start",
+    "summary": "Anyone can access the documentation, evidence and labeled simulations without reserving a transaction slot. Market sessions use a separate browser context for each role. Reserved evaluator slots have their own access code. The public policy demo uses the team’s provider account.",
+    "keywords": ["evaluator", "evaluation", "demo access", "how to use", "get started", "demo", "session", "access code", "browser", "capacity", "slot"]
+  }
+}

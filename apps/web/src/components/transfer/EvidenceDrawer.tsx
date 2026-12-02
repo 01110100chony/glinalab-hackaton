@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useCallback, useEffect, useId, useState } from "react";
 import type { Asset, UIntDec } from "@lapllace/contracts-api";
 import { formatAtomsParts, formatBrasiliaTimestamp } from "../integration/atoms";
@@ -144,6 +145,7 @@ export function evidenceFromActivityRecord(
 }
 
 export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps) {
+  const { locale, t } = useLocale();
   const titleId = useId();
   const [copied, setCopied] = useState(false);
 
@@ -172,7 +174,7 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
     }
   }
 
-  const parts = evidence ? formatAtomsParts(evidence.amountAtoms) : null;
+  const parts = evidence ? formatAtomsParts(evidence.amountAtoms, locale) : null;
   const outcomeClass =
     evidence?.outcomeTone === "ok"
       ? styles.outcomeOk
@@ -193,16 +195,16 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
         <>
           <div className={styles.header}>
             <div>
-              <p className={styles.kicker}>{evidence.kicker}</p>
+              <p className={styles.kicker}>{t(evidence.kicker)}</p>
               <h2 id={titleId} className={styles.title}>
-                {evidence.title}
+                {t(evidence.title)}
               </h2>
             </div>
             <button
               type="button"
               className={styles.closeBtn}
               onClick={() => dialogRef.current?.close("close")}
-              aria-label="Fechar painel de evidência"
+              aria-label={t("Fechar painel de evidência")}
               data-testid="close-evidence-btn"
             >
               <CloseIcon size={16} />
@@ -212,42 +214,41 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
           <div className={styles.body}>
             <div className={styles.amountHero}>
               <div className={`${styles.amountDisplay} tabular-nums`}>
-                {parts.compact}
-                <span className={styles.amountUnit}>{evidence.asset}</span>
+                {t(parts.compact)}
+                <span className={styles.amountUnit}>{t(evidence.asset)}</span>
               </div>
-              <p className={`${styles.exactLine} tabular-nums`}>
-                Valor exato: {parts.full} {evidence.asset}
+              <p className={`${styles.exactLine} tabular-nums`}>{t("Valor exato:") + " "}{t(parts.full)} {t(evidence.asset)}
               </p>
             </div>
 
             <dl className={styles.definitionList}>
               <div className={styles.defRow}>
-                <dt>De</dt>
-                <dd>{evidence.senderDisplay}</dd>
+                <dt>{t("De")}</dt>
+                <dd>{t(evidence.senderDisplay)}</dd>
               </div>
               <div className={styles.defRow}>
-                <dt>Para</dt>
-                <dd>{evidence.recipientDisplay}</dd>
+                <dt>{t("Para")}</dt>
+                <dd>{t(evidence.recipientDisplay)}</dd>
               </div>
               <div className={styles.defRow}>
-                <dt>Resultado</dt>
-                <dd className={outcomeClass}>{evidence.outcomeLabel}</dd>
+                <dt>{t("Resultado")}</dt>
+                <dd className={outcomeClass}>{t(evidence.outcomeLabel)}</dd>
               </div>
               <div className={styles.defRow}>
-                <dt>Horário</dt>
-                <dd className="tabular-nums">{evidence.timestampDisplay}</dd>
+                <dt>{t("Horário")}</dt>
+                <dd className="tabular-nums">{t(evidence.timestampDisplay)}</dd>
               </div>
               <div className={styles.defRow}>
-                <dt>Fonte</dt>
-                <dd>{evidence.sourceLabel}</dd>
+                <dt>{t("Fonte")}</dt>
+                <dd>{t(evidence.sourceLabel)}</dd>
               </div>
               <div className={styles.defRow}>
-                <dt>Rede</dt>
-                <dd>{evidence.networkLabel}</dd>
+                <dt>{t("Rede")}</dt>
+                <dd>{t(evidence.networkLabel)}</dd>
               </div>
               {evidence.explorerUrl ? (
                 <div className={styles.defRow}>
-                  <dt>Explorador</dt>
+                  <dt>{t("Explorador")}</dt>
                   <dd>
                     <a
                       href={evidence.explorerUrl}
@@ -255,7 +256,7 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
                       rel="noreferrer"
                       className={styles.explorerLink}
                     >
-                      <span>{evidence.explorerLabel ?? "Ver na Sepolia"}</span>
+                      <span>{t(evidence.explorerLabel) ?? t("Ver na Sepolia")}</span>
                       <ArrowUpRightIcon size={13} />
                     </a>
                   </dd>
@@ -266,16 +267,16 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
             {evidence.rules && evidence.rules.length > 0 ? (
               <details className={styles.disclosure}>
                 <summary className={styles.disclosureSummary}>
-                  <span>Regras avaliadas</span>
+                  <span>{t("Regras avaliadas")}</span>
                   <ChevronDownIcon size={15} className={styles.chevron} />
                 </summary>
                 <div className={styles.disclosureBody}>
                   <ul className={styles.ruleList}>
                     {evidence.rules.map((rule) => (
                       <li key={rule.id} className={styles.ruleItem}>
-                        <span className={styles.ruleItemLabel}>{rule.label}</span>
+                        <span className={styles.ruleItemLabel}>{t(rule.label)}</span>
                         <span className={rule.passed ? styles.outcomeOk : styles.outcomeDanger}>
-                          {rule.status}
+                          {t(rule.status)}
                         </span>
                       </li>
                     ))}
@@ -286,15 +287,15 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
 
             <details className={styles.disclosure} open>
               <summary className={styles.disclosureSummary}>
-                <span>Detalhes técnicos</span>
+                <span>{t("Detalhes técnicos")}</span>
                 <ChevronDownIcon size={15} className={styles.chevron} />
               </summary>
               <div className={styles.disclosureBody}>
                 <dl className={styles.techGrid}>
                   {evidence.technicalFields.map((field) => (
                     <div key={field.label} className={styles.techItem}>
-                      <dt>{field.label}</dt>
-                      <dd>{field.value}</dd>
+                      <dt>{t(field.label)}</dt>
+                      <dd>{t(field.value)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -306,16 +307,16 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
                   data-testid="copy-evidence-json-btn"
                 >
                   <CopyIcon size={14} />
-                  <span>{copied ? "JSON copiado" : "Copiar JSON técnico"}</span>
+                  <span>{copied ? t("JSON copiado") : t("Copiar JSON técnico")}</span>
                 </button>
 
                 <pre className={styles.jsonBlock}>
-                  <code>{jsonPayload}</code>
+                  <code>{t(jsonPayload)}</code>
                 </pre>
               </div>
             </details>
 
-            <p className={styles.note}>{evidence.note}</p>
+            <p className={styles.note}>{t(evidence.note)}</p>
           </div>
 
           <div className={styles.footer}>
@@ -323,9 +324,7 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
               type="button"
               className={styles.doneBtn}
               onClick={() => dialogRef.current?.close("done")}
-            >
-              Fechar
-            </button>
+            >{t("Fechar")}</button>
           </div>
         </>
       ) : null}

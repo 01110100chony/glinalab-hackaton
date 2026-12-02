@@ -94,6 +94,12 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
   await expect(page.getByTestId("policy-intent-study-meta")).toContainText(analysisId);
   await expect(page.getByTestId("policy-study-revision")).toHaveText("1");
   await expect(page.getByTestId("policy-intent-study-meta")).toContainText("gpt-6-luna (solicitado)");
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Policies");
+  await expect(page.getByTestId("policy-intent-study-meta")).toContainText(analysisId);
+  await expect(page.getByTestId("policy-study-revision")).toHaveText("1");
+  await expect(page.getByTestId("policy-intent-compare-btn")).toBeEnabled();
+  await page.getByRole("button", { name: "Mudar para português do Brasil" }).click();
   await page.getByTestId("policy-mode-manual").click();
   await page.getByTestId("policy-eur-cap-slider").fill("11");
   await page.getByTestId("policy-mode-intelligent").click();
@@ -109,7 +115,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
   await expect(thread).toContainText(question);
   await expect(thread.getByTestId("policy-impact-panel")).toBeVisible();
   expect(operations).toEqual(["analyze", "review", "review", "compare"]);
-  expect(await context.cookies()).toHaveLength(0);
+  expect((await context.cookies()).map(({ name }) => name)).toEqual(["lapllace-language"]);
 
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -158,4 +164,50 @@ test("a montagem cede ao foco, IME não envia, e é possível interromper uma re
   await expect(input).toHaveValue("Quem usaria o LapLlace?");
   await expect.poll(() => requests).toBe(1);
   await expect(page.getByText("resposta tardia", { exact: true })).toHaveCount(0);
+});
+
+test("English and Portuguese switch in place and persist across direct links", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByTestId("opening-enter-btn")).toHaveText("Explore the demo");
+  await page.getByTestId("opening-enter-btn").click();
+  await expect(page.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: /Appearance preferences/ })).toBeVisible();
+
+  const question = "Explain the project in 30 seconds";
+  const input = page.getByRole("textbox", { name: "Message to the assistant" });
+  await page.getByRole("button", { name: question }).click();
+  await expect(input).toHaveValue(question);
+  await input.press("Enter");
+  const thread = page.getByRole("region", { name: "Conversation messages" });
+  await expect(thread).toContainText("LapLlace is a permissioned market");
+  const citation = thread.locator("summary").filter({ hasText: "Project guide" });
+  await citation.click();
+  await expect(thread.locator("blockquote[lang='pt-BR']")).toBeVisible();
+
+  await page.getByRole("button", { name: "Mudar para português do Brasil" }).click();
+  await expect(page.getByRole("region", { name: "Mensagens da conversa" })).toContainText(question);
+  await expect(thread).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await page.getByRole("button", { name: "Switch to English" }).click();
+
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(input).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  for (const section of ["Transfer", "Policies", "Reserves", "Economics", "Evidence", "Market"]) {
+    const button = page.getByRole("navigation", { name: "Main product navigation" }).getByRole("button", { name: section, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("main h1").first()).toBeVisible();
+  }
+
+  await page.goto("/mercado");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Market.", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/Permissioned Transfer Infrastructure/);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { CheckIcon, XCircleIcon } from "../ui/Icons";
 import styles from "./LifecycleStepper.module.css";
 
@@ -23,10 +24,11 @@ export function LifecycleStepper({
   ariaLabel = "Etapas da operação",
   buildLayers = false,
 }: LifecycleStepperProps) {
+  const { t } = useLocale();
   return (
     <ol
       className={styles.stepper}
-      aria-label={ariaLabel}
+      aria-label={t(ariaLabel)}
       data-testid="lifecycle-stepper"
       data-build-layer={buildLayers ? "frame" : undefined}
       data-build-connect={buildLayers ? "3" : undefined}
@@ -59,8 +61,8 @@ export function LifecycleStepper({
               )}
             </span>
             <span className={styles.text}>
-              <span className={styles.label}>{step.label}</span>
-              <span className={styles.state}>{step.stateLabel}</span>
+              <span className={styles.label}>{t(step.label)}</span>
+              <span className={styles.state}>{t(step.stateLabel)}</span>
             </span>
           </li>
         );

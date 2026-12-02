@@ -1,7 +1,8 @@
-import type { ChatTurn, ProjectAnswer, ProjectChatEvent } from "../../../../../packages/decision/project-assistant-contract.ts";
+import type { ChatTurn, ProjectAnswer, ProjectChatEvent, ProjectChatLanguage } from "../../../../../packages/decision/project-assistant-contract.ts";
 
 export async function askProject(
   question: string,
+  language: ProjectChatLanguage,
   history: readonly ChatTurn[],
   signal: AbortSignal,
   onEvent: (event: Extract<ProjectChatEvent, { type: "delta" | "generating" }>) => void,
@@ -12,8 +13,8 @@ export async function askProject(
     cache: "no-store",
     redirect: "error",
     signal,
-    headers: { "Content-Type": "application/json", "X-Lapllace-Intent": "project-assistant" },
-    body: JSON.stringify({ question, history }),
+    headers: { "Content-Type": "application/json", "Accept-Language": language, "X-Lapllace-Intent": "project-assistant" },
+    body: JSON.stringify({ question, history, language }),
   });
   if (!response.headers.get("content-type")?.includes("application/x-ndjson")) {
     const event = await response.json() as ProjectChatEvent;

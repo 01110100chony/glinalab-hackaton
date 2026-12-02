@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useMemo, useState } from "react";
 import type { Asset, UIntDec } from "@lapllace/contracts-api";
 import { formatAtomsParts, formatBrasiliaTimestamp } from "../integration/atoms";
@@ -62,6 +63,7 @@ export function SessionActivityTable({
   onSelectEvidence,
   onStartTransfer,
 }: SessionActivityTableProps) {
+  const { locale, t } = useLocale();
   const [filter, setFilter] = useState<ActivityFilter>("ALL");
 
   const filtered = useMemo(() => {
@@ -73,42 +75,35 @@ export function SessionActivityTable({
   const queryCount = rows.filter((row) => row.kind === "QUERY").length;
 
   return (
-    <section className={styles.section} aria-label="Registro de atividade" data-testid="activity-section">
+    <section className={styles.section} aria-label={t("Registro de atividade")} data-testid="activity-section">
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker} data-build-layer="text">
-            Registro de operações
-          </p>
-          <h1 className={styles.title} data-build-layer="text">
-            Atividade.
-          </h1>
+          <p className={styles.kicker} data-build-layer="text">{t("Registro de operações")}</p>
+          <h1 className={styles.title} data-build-layer="text">{t("Atividade.")}</h1>
         </div>
 
         {rows.length > 0 ? (
-          <div className={styles.filters} role="group" aria-label="Filtrar registros">
+          <div className={styles.filters} role="group" aria-label={t("Filtrar registros")}>
             <button
               type="button"
               className={`${styles.filterBtn} ${filter === "ALL" ? styles.filterBtnActive : ""}`}
               aria-pressed={filter === "ALL"}
               onClick={() => setFilter("ALL")}
-            >
-              Todos ({rows.length})
+            >{t("Todos (")}{rows.length})
             </button>
             <button
               type="button"
               className={`${styles.filterBtn} ${filter === "TRANSFER" ? styles.filterBtnActive : ""}`}
               aria-pressed={filter === "TRANSFER"}
               onClick={() => setFilter("TRANSFER")}
-            >
-              Envios ({transferCount})
+            >{t("Envios (")}{transferCount})
             </button>
             <button
               type="button"
               className={`${styles.filterBtn} ${filter === "QUERY" ? styles.filterBtnActive : ""}`}
               aria-pressed={filter === "QUERY"}
               onClick={() => setFilter("QUERY")}
-            >
-              Consultas ({queryCount})
+            >{t("Consultas (")}{queryCount})
             </button>
           </div>
         ) : null}
@@ -116,13 +111,8 @@ export function SessionActivityTable({
 
       {rows.length === 0 ? (
         <div className={styles.emptyState} data-testid="activity-empty" data-build-layer="frame">
-          <h2 className={styles.emptyTitle} data-build-layer="text">
-            Nenhuma transferência ainda.
-          </h2>
-          <p className={styles.emptyDesc} data-build-layer="text">
-            Sua primeira operação aparecerá aqui. Consultas e envios ficam registrados separadamente,
-            cada um com acesso à sua evidência.
-          </p>
+          <h2 className={styles.emptyTitle} data-build-layer="text">{t("Nenhuma transferência ainda.")}</h2>
+          <p className={styles.emptyDesc} data-build-layer="text">{t("Sua primeira operação aparecerá aqui. Consultas e envios ficam registrados separadamente, cada um com acesso à sua evidência.")}</p>
           <button
             type="button"
             className={styles.primaryBtn}
@@ -130,37 +120,31 @@ export function SessionActivityTable({
             data-testid="empty-new-transfer-btn"
             data-build-layer="leaf"
           >
-            <span>Nova transferência</span>
+            <span>{t("Nova transferência")}</span>
             <ArrowUpRightIcon size={15} />
           </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className={styles.emptyState} data-build-layer="frame">
-          <h2 className={styles.emptyTitle}>Nenhum registro neste filtro.</h2>
-          <p className={styles.emptyDesc}>
-            Altere o filtro acima para visualizar as demais consultas ou envios da sessão.
-          </p>
+          <h2 className={styles.emptyTitle}>{t("Nenhum registro neste filtro.")}</h2>
+          <p className={styles.emptyDesc}>{t("Altere o filtro acima para visualizar as demais consultas ou envios da sessão.")}</p>
         </div>
       ) : (
         <div className={styles.tableContainer} data-build-layer="frame">
           <table className={styles.table} data-testid="activity-table">
             <thead>
               <tr>
-                <th scope="col">Tipo</th>
-                <th scope="col">Contraparte</th>
-                <th scope="col" className={styles.numCol}>
-                  Quantidade
-                </th>
+                <th scope="col">{t("Tipo")}</th>
+                <th scope="col">{t("Contraparte")}</th>
+                <th scope="col" className={styles.numCol}>{t("Quantidade")}</th>
                 <th scope="col">Status</th>
-                <th scope="col">Horário</th>
-                <th scope="col" className={styles.numCol}>
-                  Evidência
-                </th>
+                <th scope="col">{t("Horário")}</th>
+                <th scope="col" className={styles.numCol}>{t("Evidência")}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((row) => {
-                const parts = formatAtomsParts(row.amountAtoms);
+                const parts = formatAtomsParts(row.amountAtoms, locale);
                 const dotClass =
                   row.tone === "ok"
                     ? styles.dotOk
@@ -183,23 +167,23 @@ export function SessionActivityTable({
                     <td data-label="Tipo">
                       <div className={styles.kindCell}>
                         <span className={row.kind === "TRANSFER" ? styles.kindTransfer : styles.kindQuery}>
-                          {row.kind === "TRANSFER" ? "Envio" : "Consulta"}
+                          {row.kind === "TRANSFER" ? t("Envio") : t("Consulta")}
                         </span>
-                        <span className={styles.metaSub}>{row.sourceTag}</span>
+                        <span className={styles.metaSub}>{t(row.sourceTag)}</span>
                       </div>
                     </td>
-                    <td data-label="Contraparte">{row.counterparty}</td>
+                    <td data-label="Contraparte">{t(row.counterparty)}</td>
                     <td data-label="Quantidade" className={`${styles.amountCell} tabular-nums`}>
-                      {parts.compact} {row.asset}
+                      {t(parts.compact)} {t(row.asset)}
                     </td>
                     <td data-label="Status">
                       <span className={`${styles.statusCell} ${textClass}`}>
                         <span className={`${styles.dot} ${dotClass}`} aria-hidden="true" />
-                        <span>{row.outcomeLabel}</span>
+                        <span>{t(row.outcomeLabel)}</span>
                       </span>
                     </td>
                     <td data-label="Horário" className={`${styles.metaSub} tabular-nums`}>
-                      {row.timestampDisplay}
+                      {t(row.timestampDisplay)}
                     </td>
                     <td data-label="Evidência" className={styles.actionCell}>
                       <button
@@ -208,7 +192,7 @@ export function SessionActivityTable({
                         onClick={() => onSelectEvidence(row.evidence)}
                         data-testid={`inspect-activity-${row.id}`}
                       >
-                        <span>Evidência</span>
+                        <span>{t("Evidência")}</span>
                         <ArrowUpRightIcon size={13} />
                       </button>
                     </td>
@@ -220,7 +204,7 @@ export function SessionActivityTable({
         </div>
       )}
 
-      <p className={styles.footnote}>{footnote}</p>
+      <p className={styles.footnote}>{t(footnote)}</p>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { formatAtomsParts } from "../integration/atoms";
 import { SEPOLIA_EXPLORER_TX_BASE } from "../integration/publicTransferClient";
@@ -49,6 +50,7 @@ export function EvidenceCenter({
   sessionRows = [],
   onSelectEvidence,
 }: EvidenceCenterProps) {
+  const { locale, t } = useLocale();
   const [filter, setFilter] = useState<EvidenceCategory>("all");
 
   const visibleItems =
@@ -59,61 +61,50 @@ export function EvidenceCenter({
   return (
     <section
       className={styles.section}
-      aria-label="Evidence Center — Proveniência e comprovações"
+      aria-label={t("Evidence Center — Proveniência e comprovações")}
       data-testid="evidence-center-section"
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker} data-build-layer="text">
-            Análise e evidências · Evidence Center
-          </p>
-          <h1 className={styles.title} data-build-layer="text">
-            Evidências.
-          </h1>
-          <p className={styles.lead} data-build-layer="text">
-            Cada prova começa pelo que foi demonstrado e distingue claramente cenário ilustrativo,
-            reprodução, execução local, consulta ao contrato e transação confirmada ou revertida.
-          </p>
+          <p className={styles.kicker} data-build-layer="text">{t("Análise e evidências · Evidence Center")}</p>
+          <h1 className={styles.title} data-build-layer="text">{t("Evidências.")}</h1>
+          <p className={styles.lead} data-build-layer="text">{t("Cada prova começa pelo que foi demonstrado e distingue claramente cenário ilustrativo, reprodução, execução local, consulta ao contrato e transação confirmada ou revertida.")}</p>
         </div>
 
-        <div className={styles.candidateMeta} data-build-layer="leaf">
-          Runtime Railway verificado · {RAILWAY_CANDIDATE_SHORT}
+        <div className={styles.candidateMeta} data-build-layer="leaf">{t("Runtime Railway verificado ·") + " "}{t(RAILWAY_CANDIDATE_SHORT)}
         </div>
       </div>
 
-      <div className={styles.legendGrid} aria-label="Níveis de proveniência dos dados" data-build-layer="frame">
+      <div className={styles.legendGrid} aria-label={t("Níveis de proveniência dos dados")} data-build-layer="frame">
         {PROVENANCE_LEVELS.map((level) => (
           <div key={level.title} className={styles.legendCard}>
-            <strong className={styles.legendTitle}>{level.title}</strong>
-            <span className={styles.legendDesc}>{level.desc}</span>
+            <strong className={styles.legendTitle}>{t(level.title)}</strong>
+            <span className={styles.legendDesc}>{t(level.desc)}</span>
           </div>
         ))}
       </div>
 
       {sessionRows.length > 0 ? (
         <div className={styles.sessionBox} data-testid="evidence-session-log">
-          <h2 className={styles.cardTitle}>
-            Registros desta sessão ({sessionRows.length})
+          <h2 className={styles.cardTitle}>{t("Registros desta sessão (")}{sessionRows.length})
           </h2>
           <ul className={styles.sessionList}>
             {sessionRows.slice(0, 6).map((row) => (
               <li key={row.id} className={styles.sessionItem}>
                 <span>
                   <strong>
-                    {formatAtomsParts(row.amountAtoms).compact} {row.asset}
+                    {t(formatAtomsParts(row.amountAtoms, locale).compact)} {t(row.asset)}
                   </strong>{" "}
-                  → {row.counterparty} · {row.outcomeLabel}
+                  → {t(row.counterparty)} · {t(row.outcomeLabel)}
                 </span>
                 <div className={styles.filterRow}>
-                  <span className="mono-tech">{row.sourceTag}</span>
+                  <span className="mono-tech">{t(row.sourceTag)}</span>
                   {onSelectEvidence ? (
                     <button
                       type="button"
                       className={styles.filterBtn}
                       onClick={() => onSelectEvidence(row.evidence)}
-                    >
-                      Inspecionar
-                    </button>
+                    >{t("Inspecionar")}</button>
                   ) : null}
                 </div>
               </li>
@@ -122,7 +113,7 @@ export function EvidenceCenter({
         </div>
       ) : null}
 
-      <div className={styles.filterRow} role="group" aria-label="Filtrar comprovantes">
+      <div className={styles.filterRow} role="group" aria-label={t("Filtrar comprovantes")}>
         {(
           [
             { id: "all", label: "Todas as origens" },
@@ -140,7 +131,7 @@ export function EvidenceCenter({
             onClick={() => setFilter(tab.id)}
             data-testid={`evidence-filter-${tab.id}`}
           >
-            {tab.label}
+            {t(tab.label)}
           </button>
         ))}
       </div>
@@ -159,46 +150,44 @@ export function EvidenceCenter({
           return (
             <article key={item.id} className={styles.evidenceCard} data-testid={`evidence-card-${item.id}`}>
               <div className={styles.cardHeader}>
-                <span className={badgeClass}>{item.provenanceLabel}</span>
+                <span className={badgeClass}>{t(item.provenanceLabel)}</span>
               </div>
-              <h2 className={styles.cardTitle}>{item.title}</h2>
+              <h2 className={styles.cardTitle}>{t(item.title)}</h2>
               <dl className={styles.qaList}>
                 <div className={styles.qaRow}>
-                  <dt>O que foi demonstrado</dt>
-                  <dd>{item.demonstrated}</dd>
+                  <dt>{t("O que foi demonstrado")}</dt>
+                  <dd>{t(item.demonstrated)}</dd>
                 </div>
                 <div className={styles.qaRow}>
-                  <dt>Onde foi executado</dt>
-                  <dd>{item.executedWhere}</dd>
+                  <dt>{t("Onde foi executado")}</dt>
+                  <dd>{t(item.executedWhere)}</dd>
                 </div>
                 <div className={styles.qaRow}>
-                  <dt>Qual é a prova</dt>
-                  <dd>{item.proofSummary}</dd>
+                  <dt>{t("Qual é a prova")}</dt>
+                  <dd>{t(item.proofSummary)}</dd>
                 </div>
                 <div className={styles.qaRow}>
-                  <dt>O que ainda é simulação</dt>
-                  <dd>{item.simulationBoundary}</dd>
+                  <dt>{t("O que ainda é simulação")}</dt>
+                  <dd>{t(item.simulationBoundary)}</dd>
                 </div>
               </dl>
               {item.execution ? (
                 <>
-                  <h3 className={styles.legendTitle}>Transferências do aceite</h3>
+                  <h3 className={styles.legendTitle}>{t("Transferências do aceite")}</h3>
                   <ul className={styles.evidenceDetailList}>
                     {item.execution.legs.map((leg) => (
                       <li key={leg.to}>
-                        <strong>{formatAtomsParts(leg.amountAtoms).compact} {leg.asset}</strong>{" "}
-                        de {leg.from.toLowerCase()} para {leg.to.toLowerCase()}
+                        <strong>{t(formatAtomsParts(leg.amountAtoms, locale).compact)} {t(leg.asset)}</strong>{" "}{t("de") + " "}{t(leg.from.toLowerCase())}{" " + t("para") + " "}{t(leg.to.toLowerCase())}
                       </li>
                     ))}
                   </ul>
-                  <h3 className={styles.legendTitle}>Recibos na ordem da operação</h3>
+                  <h3 className={styles.legendTitle}>{t("Recibos na ordem da operação")}</h3>
                   <ol className={styles.evidenceDetailList}>
                     {item.execution.receipts.map((receipt) => (
                       <li key={receipt.hash}>
                         <a className={styles.proofLink} href={`${SEPOLIA_EXPLORER_TX_BASE}${receipt.hash}`} target="_blank" rel="noreferrer">
-                          {receipt.label}
-                        </a>{" "}
-                        · Bloco {Number(receipt.block).toLocaleString("pt-BR")}
+                          {t(receipt.label)}
+                        </a>{" "}{t("· Bloco") + " "}{t(Number(receipt.block).toLocaleString(locale))}
                       </li>
                     ))}
                   </ol>
@@ -211,7 +200,7 @@ export function EvidenceCenter({
                   rel="noreferrer"
                   className={styles.proofLink}
                 >
-                  <span>{item.linkLabel}</span>
+                  <span>{t(item.linkLabel)}</span>
                   <ArrowUpRightIcon size={14} />
                 </a>
               ) : null}

@@ -1,8 +1,10 @@
 "use client";
 
+import type { SiteLocale } from "../i18n/messages";
+import { useLocale } from "../i18n/LocaleProvider";
 import { useMemo, useState } from "react";
 import { simulateEconomics } from "@lapllace/contracts-api/economics";
-import { formatAtomsParts, parseDecimalToAtoms } from "../integration/atoms";
+import { decimalSeparator, formatAtomsParts, parseDecimalToAtoms } from "../integration/atoms";
 import styles from "./EconomicsLab.module.css";
 
 interface EconomicsPreset {
@@ -65,26 +67,27 @@ const PRESETS: ReadonlyArray<EconomicsPreset> = [
   },
 ];
 
-function formatEconomicUsd(atoms: string): string {
-  const parts = formatAtomsParts(atoms);
+function formatEconomicUsd(atoms: string, locale: SiteLocale): string {
+  const parts = formatAtomsParts(atoms, locale);
   if (parts.microFraction.endsWith("00")) {
-    return `${parts.whole},${parts.mainFraction}${parts.microFraction.slice(0, 2)} USDf`;
+    return `${parts.whole}${decimalSeparator(locale)}${parts.mainFraction}${parts.microFraction.slice(0, 2)} USDf`;
   }
   return `${parts.full} USDf`;
 }
 
-function formatSignedAtoms(diff: bigint): string {
+function formatSignedAtoms(diff: bigint, locale: SiteLocale): string {
   if (diff === 0n) return "0,0000 USDf";
   const sign = diff > 0n ? "+" : "−";
   const abs = diff > 0n ? diff : -diff;
-  return `${sign}${formatEconomicUsd(abs.toString())}`;
+  return `${sign}${formatEconomicUsd(abs.toString(), locale)}`;
 }
 
-function formatPct(bps: number): string {
-  return `${(bps / 100).toFixed(2).replace(".", ",")}%`;
+function formatPct(bps: number, locale: SiteLocale): string {
+  return `${(bps / 100).toFixed(2).replace(".", decimalSeparator(locale))}%`;
 }
 
 export function EconomicsLab() {
+  const { locale, t } = useLocale();
   const [activePresetId, setActivePresetId] = useState<string>("favorable");
   const [amountEur, setAmountEur] = useState<string>("30,00");
   const [referenceRate, setReferenceRate] = useState<string>("1,100000");
@@ -169,25 +172,18 @@ export function EconomicsLab() {
   return (
     <section
       className={styles.section}
-      aria-label="Economics Lab — Simulador econômico"
+      aria-label={t("Economics Lab — Simulador econômico")}
       data-testid="economics-section"
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker} data-build-layer="text">
-            Análise econômica · Veja como o preço é formado
-          </p>
-          <h1 className={styles.title} data-build-layer="text">
-            Economia.
-          </h1>
-          <p className={styles.lead} data-build-layer="text">
-            Veja quanto o comprador paga, quanto o vendedor recebe e quando o deságio deixa de ser
-            vantajoso frente às alternativas hipotéticas de entrada primária e resgate.
-          </p>
+          <p className={styles.kicker} data-build-layer="text">{t("Análise econômica · Veja como o preço é formado")}</p>
+          <h1 className={styles.title} data-build-layer="text">{t("Economia.")}</h1>
+          <p className={styles.lead} data-build-layer="text">{t("Veja quanto o comprador paga, quanto o vendedor recebe e quando o deságio deixa de ser vantajoso frente às alternativas hipotéticas de entrada primária e resgate.")}</p>
         </div>
       </div>
 
-      <div className={styles.presetBar} role="group" aria-label="Cenários econômicos de referência">
+      <div className={styles.presetBar} role="group" aria-label={t("Cenários econômicos de referência")}>
         {PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -199,18 +195,18 @@ export function EconomicsLab() {
             onClick={() => applyPreset(preset)}
             data-testid={`economics-preset-${preset.id}`}
           >
-            {preset.label}
+            {t(preset.label)}
           </button>
         ))}
       </div>
 
       <div className={styles.workbench}>
         <div className={styles.controlsCol} data-build-layer="frame" data-build-connect="1">
-          <h2 className={styles.subTitle}>Parâmetros da negociação</h2>
+          <h2 className={styles.subTitle}>{t("Parâmetros da negociação")}</h2>
 
           <div className={styles.fieldGrid}>
             <div className={styles.field}>
-              <label htmlFor="econ-amount">Quantidade (EURf)</label>
+              <label htmlFor="econ-amount">{t("Quantidade (EURf)")}</label>
               <input
                 id="econ-amount"
                 type="text"
@@ -225,7 +221,7 @@ export function EconomicsLab() {
             </div>
 
             <div className={styles.field}>
-              <label htmlFor="econ-ref-rate">Cotação de referência (USDf/EURf)</label>
+              <label htmlFor="econ-ref-rate">{t("Cotação de referência (USDf/EURf)")}</label>
               <input
                 id="econ-ref-rate"
                 type="text"
@@ -241,8 +237,8 @@ export function EconomicsLab() {
 
           <div className={styles.sliderBlock}>
             <div className={styles.sliderLabelRow}>
-              <label htmlFor="econ-discount">Deságio sobre referência</label>
-              <span className="mono-tech">{formatPct(discountBps)}</span>
+              <label htmlFor="econ-discount">{t("Deságio sobre referência")}</label>
+              <span className="mono-tech">{t(formatPct(discountBps, locale))}</span>
             </div>
             <input
               id="econ-discount"
@@ -262,8 +258,8 @@ export function EconomicsLab() {
 
           <div className={styles.sliderBlock}>
             <div className={styles.sliderLabelRow}>
-              <label htmlFor="econ-spread">Spread do mercado</label>
-              <span className="mono-tech">{formatPct(spreadBps)}</span>
+              <label htmlFor="econ-spread">{t("Spread do mercado")}</label>
+              <span className="mono-tech">{t(formatPct(spreadBps, locale))}</span>
             </div>
             <input
               id="econ-spread"
@@ -282,8 +278,8 @@ export function EconomicsLab() {
 
           <div className={styles.sliderBlock}>
             <div className={styles.sliderLabelRow}>
-              <label htmlFor="econ-penalty">Penalidade comercial (pré-maturidade)</label>
-              <span className="mono-tech">{formatPct(earlyPenaltyBps)}</span>
+              <label htmlFor="econ-penalty">{t("Penalidade comercial (pré-maturidade)")}</label>
+              <span className="mono-tech">{t(formatPct(earlyPenaltyBps, locale))}</span>
             </div>
             <input
               id="econ-penalty"
@@ -301,8 +297,8 @@ export function EconomicsLab() {
           </div>
 
           <div className={styles.sliderBlock}>
-            <span className={styles.sliderLabelRow}>Janela de maturidade comercial</span>
-            <div className={styles.segmented} role="group" aria-label="Janela de maturidade">
+            <span className={styles.sliderLabelRow}>{t("Janela de maturidade comercial")}</span>
+            <div className={styles.segmented} role="group" aria-label={t("Janela de maturidade")}>
               <button
                 type="button"
                 className={`${styles.segBtn} ${beforeMaturity ? styles.segBtnActive : ""}`}
@@ -311,9 +307,7 @@ export function EconomicsLab() {
                   setActivePresetId("");
                   setBeforeMaturity(true);
                 }}
-              >
-                Antes da maturidade (com penalidade)
-              </button>
+              >{t("Antes da maturidade (com penalidade)")}</button>
               <button
                 type="button"
                 className={`${styles.segBtn} ${!beforeMaturity ? styles.segBtnActive : ""}`}
@@ -322,17 +316,15 @@ export function EconomicsLab() {
                   setActivePresetId("");
                   setBeforeMaturity(false);
                 }}
-              >
-                Após maturidade (0% penalidade)
-              </button>
+              >{t("Após maturidade (0% penalidade)")}</button>
             </div>
           </div>
 
           <div className={styles.hypothesisBox}>
-            <strong className={styles.kicker}>Hipóteses econômicas fictícias de comparação</strong>
+            <strong className={styles.kicker}>{t("Hipóteses econômicas fictícias de comparação")}</strong>
             <div className={styles.fieldGrid}>
               <div className={styles.field}>
-                <label htmlFor="econ-primary-spread">Taxa entrada primária (%)</label>
+                <label htmlFor="econ-primary-spread">{t("Taxa entrada primária (%)")}</label>
                 <input
                   id="econ-primary-spread"
                   type="number"
@@ -348,7 +340,7 @@ export function EconomicsLab() {
               </div>
 
               <div className={styles.field}>
-                <label htmlFor="econ-redemption-penalty">Penalidade resgate antecipado (%)</label>
+                <label htmlFor="econ-redemption-penalty">{t("Penalidade resgate antecipado (%)")}</label>
                 <input
                   id="econ-redemption-penalty"
                   type="number"
@@ -365,10 +357,7 @@ export function EconomicsLab() {
                 />
               </div>
             </div>
-            <p className={styles.kicker}>
-              Entrada primária e resgate são referências hipotéticas do simulador; nunca promessa de
-              rentabilidade.
-            </p>
+            <p className={styles.kicker}>{t("Entrada primária e resgate são referências hipotéticas do simulador; nunca promessa de rentabilidade.")}</p>
           </div>
         </div>
 
@@ -380,7 +369,7 @@ export function EconomicsLab() {
         >
           {evaluation.error || !evaluation.output ? (
             <p role="alert" className={styles.deltaBad}>
-              {evaluation.error}
+              {t(evaluation.error)}
             </p>
           ) : (
             (() => {
@@ -409,53 +398,51 @@ export function EconomicsLab() {
                   <div className={styles.synthesisBox} data-testid="economics-synthesis" data-build-layer="leaf">
                     <p className={buyerBetter ? styles.deltaOk : styles.deltaBad}>
                       {buyerBetter
-                        ? `Comprador economiza ${formatEconomicUsd(buyerAbsDiff.toString())} neste cenário frente à entrada primária hipotética.`
-                        : `Comprador paga ${formatEconomicUsd(buyerAbsDiff.toString())} a mais neste cenário frente à entrada primária hipotética.`}
+                        ? t(`Comprador economiza ${formatEconomicUsd(buyerAbsDiff.toString(), locale)} neste cenário frente à entrada primária hipotética.`)
+                        : t(`Comprador paga ${formatEconomicUsd(buyerAbsDiff.toString(), locale)} a mais neste cenário frente à entrada primária hipotética.`)}
                     </p>
                     <p className={sellerBetter ? styles.deltaOk : styles.deltaBad}>
                       {sellerBetter
-                        ? `Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString())} a mais frente ao resgate hipotético.`
-                        : `Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString())} a menos frente ao resgate hipotético.`}
+                        ? t(`Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString(), locale)} a mais frente ao resgate hipotético.`)
+                        : t(`Vendedor recebe ${formatEconomicUsd(sellerAbsDiff.toString(), locale)} a menos frente ao resgate hipotético.`)}
                     </p>
                   </div>
 
                   <div className={styles.kpiGrid}>
                     <div className={styles.kpiCard}>
-                      <span className={styles.kicker}>Comprador paga</span>
+                      <span className={styles.kicker}>{t("Comprador paga")}</span>
                       <strong className={`${styles.kpiValue} tabular-nums`} data-testid="economics-buyer-total">
-                        {formatEconomicUsd(res.buyerTotalAtoms.toString())}
+                        {t(formatEconomicUsd(res.buyerTotalAtoms.toString(), locale))}
                       </strong>
                       <span className={buyerBetter ? styles.deltaOk : styles.deltaBad}>
-                        {formatSignedAtoms(res.buyerSavingsAgainstPrimaryAtoms)} vs primária
-                      </span>
+                        {t(formatSignedAtoms(res.buyerSavingsAgainstPrimaryAtoms, locale))}{" " + t("vs primária")}</span>
                     </div>
 
                     <div className={styles.kpiCard}>
-                      <span className={styles.kicker}>Vendedor recebe líquido</span>
+                      <span className={styles.kicker}>{t("Vendedor recebe líquido")}</span>
                       <strong className={`${styles.kpiValue} tabular-nums`} data-testid="economics-seller-net">
-                        {formatEconomicUsd(res.sellerNetAtoms.toString())}
+                        {t(formatEconomicUsd(res.sellerNetAtoms.toString(), locale))}
                       </strong>
                       <span className={sellerBetter ? styles.deltaOk : styles.deltaBad}>
-                        {formatSignedAtoms(res.sellerGainAgainstRedemptionAtoms)} vs resgate
-                      </span>
+                        {t(formatSignedAtoms(res.sellerGainAgainstRedemptionAtoms, locale))}{" " + t("vs resgate")}</span>
                     </div>
 
                     <div className={styles.kpiCard}>
-                      <span className={styles.kicker}>Receita fictícia da estrutura</span>
+                      <span className={styles.kicker}>{t("Receita fictícia da estrutura")}</span>
                       <strong className={`${styles.kpiValue} tabular-nums`} data-testid="economics-treasury">
-                        {formatEconomicUsd(res.treasuryAtoms.toString())}
+                        {t(formatEconomicUsd(res.treasuryAtoms.toString(), locale))}
                       </strong>
-                      <span className={styles.kicker}>Spread + penalidade</span>
+                      <span className={styles.kicker}>{t("Spread + penalidade")}</span>
                     </div>
                   </div>
 
-                  <div className={styles.barsCard} aria-label="Comparação visual entre rotas">
+                  <div className={styles.barsCard} aria-label={t("Comparação visual entre rotas")}>
                     <div className={styles.barGroup}>
                       <div className={styles.barLabelRow}>
-                        <span>Custo do comprador · Secundário vs Entrada primária (hipótese)</span>
+                        <span>{t("Custo do comprador · Secundário vs Entrada primária (hipótese)")}</span>
                         <span className="tabular-nums">
-                          {formatEconomicUsd(res.buyerTotalAtoms.toString())} vs{" "}
-                          {formatEconomicUsd(res.primaryQuoteAtoms.toString())}
+                          {t(formatEconomicUsd(res.buyerTotalAtoms.toString(), locale))} vs{" "}
+                          {t(formatEconomicUsd(res.primaryQuoteAtoms.toString(), locale))}
                         </span>
                       </div>
                       <div className={styles.barTrack}>
@@ -468,10 +455,10 @@ export function EconomicsLab() {
 
                     <div className={styles.barGroup}>
                       <div className={styles.barLabelRow}>
-                        <span>Retorno do vendedor · Líquido vs Resgate direto (hipótese)</span>
+                        <span>{t("Retorno do vendedor · Líquido vs Resgate direto (hipótese)")}</span>
                         <span className="tabular-nums">
-                          {formatEconomicUsd(res.sellerNetAtoms.toString())} vs{" "}
-                          {formatEconomicUsd(res.redemptionQuoteAtoms.toString())}
+                          {t(formatEconomicUsd(res.sellerNetAtoms.toString(), locale))} vs{" "}
+                          {t(formatEconomicUsd(res.redemptionQuoteAtoms.toString(), locale))}
                         </span>
                       </div>
                       <div className={styles.barTrack}>
@@ -483,74 +470,64 @@ export function EconomicsLab() {
                     </div>
                   </div>
 
-                  <table className={styles.breakdownTable} aria-label="Decomposição da operação">
+                  <table className={styles.breakdownTable} aria-label={t("Decomposição da operação")}>
                     <tbody>
                       <tr>
-                        <th scope="row">Cotação proposta</th>
+                        <th scope="row">{t("Cotação proposta")}</th>
                         <td className="tabular-nums">
-                          {formatAtomsParts(res.bidRateMicros.toString()).full} USDf/EURf
+                          {t(formatAtomsParts(res.bidRateMicros.toString(), locale).full)} USDf/EURf
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Valor bruto (pagamento do comprador)</th>
+                        <th scope="row">{t("Valor bruto (pagamento do comprador)")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.grossQuoteAtoms.toString())}
+                          {t(formatEconomicUsd(res.grossQuoteAtoms.toString(), locale))}
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Spread da estrutura</th>
+                        <th scope="row">{t("Spread da estrutura")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.spreadAtoms.toString())}
+                          {t(formatEconomicUsd(res.spreadAtoms.toString(), locale))}
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Penalidade comercial aplicada</th>
+                        <th scope="row">{t("Penalidade comercial aplicada")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.penaltyAtoms.toString())} (
-                          {formatPct(Number(res.appliedPenaltyBps))})
+                          {t(formatEconomicUsd(res.penaltyAtoms.toString(), locale))} (
+                          {t(formatPct(Number(res.appliedPenaltyBps), locale))})
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Recebimento líquido do vendedor</th>
+                        <th scope="row">{t("Recebimento líquido do vendedor")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.sellerNetAtoms.toString())}
+                          {t(formatEconomicUsd(res.sellerNetAtoms.toString(), locale))}
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Hipótese de entrada primária</th>
+                        <th scope="row">{t("Hipótese de entrada primária")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.primaryQuoteAtoms.toString())}
+                          {t(formatEconomicUsd(res.primaryQuoteAtoms.toString(), locale))}
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">Hipótese de resgate</th>
+                        <th scope="row">{t("Hipótese de resgate")}</th>
                         <td className="tabular-nums">
-                          {formatEconomicUsd(res.redemptionQuoteAtoms.toString())}
+                          {t(formatEconomicUsd(res.redemptionQuoteAtoms.toString(), locale))}
                         </td>
                       </tr>
                     </tbody>
                   </table>
 
                   <div className={styles.breakEvenBanner} data-testid="economics-breakeven">
-                    <strong>Ponto de equilíbrio para o vendedor:</strong>{" "}
+                    <strong>{t("Ponto de equilíbrio para o vendedor:")}</strong>{" "}
                     {evaluation.maxBreakEvenDiscountBps >= 0 ? (
-                      <>
-                        o mercado secundário supera ou iguala o resgate hipotético com deságio de até{" "}
-                        <strong>{formatPct(evaluation.maxBreakEvenDiscountBps)}</strong>. Acima desse
-                        ponto, o vendedor perde margem em relação ao resgate.
-                      </>
+                      <>{t("o mercado secundário supera ou iguala o resgate hipotético com deságio de até")}{" "}
+                        <strong>{t(formatPct(evaluation.maxBreakEvenDiscountBps, locale))}</strong>{t(". Acima desse ponto, o vendedor perde margem em relação ao resgate.")}</>
                     ) : (
-                      <>
-                        nas condições atuais (especialmente após a maturidade sem penalidade de
-                        resgate), qualquer deságio positivo deixa o líquido inferior ao resgate
-                        direto.
-                      </>
+                      <>{t("nas condições atuais (especialmente após a maturidade sem penalidade de resgate), qualquer deságio positivo deixa o líquido inferior ao resgate direto.")}</>
                     )}
                     <div style={{ marginTop: "0.45rem", opacity: 0.9 }}>
-                      <strong>Separação obrigatória:</strong> a penalidade comercial depende da
-                      maturidade econômica e nunca libera a carência regulatória obrigatória de 7
-                      dias do ativo.
-                    </div>
+                      <strong>{t("Separação obrigatória:")}</strong>{" " + t("a penalidade comercial depende da maturidade econômica e nunca libera a carência regulatória obrigatória de 7 dias do ativo.")}</div>
                   </div>
                 </>
               );

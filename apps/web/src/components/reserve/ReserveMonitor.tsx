@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useCallback, useEffect, useState } from "react";
 import { abbreviateHex, formatAtomsParts, formatBrasiliaTimestamp } from "../integration/atoms";
 import { RotateCcwIcon } from "../ui/Icons";
@@ -71,6 +72,7 @@ function describeReserveStatus(data: ReservePilotSnapshot): {
 }
 
 export function ReserveMonitor() {
+  const { locale, t } = useLocale();
   const [liveData, setLiveData] = useState<ReservePilotSnapshot | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -160,27 +162,18 @@ export function ReserveMonitor() {
   return (
     <section
       className={styles.section}
-      aria-label="Reserve Monitor — Supervisão de lastro"
+      aria-label={t("Reserve Monitor — Supervisão de lastro")}
       data-testid="reserve-section"
     >
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker} data-build-layer="text">
-            Governança · Reserve Monitor
-          </p>
-          <h1 className={styles.title} data-build-layer="text">
-            Lastro.
-          </h1>
-          <p className={styles.lead} data-build-layer="text">
-            Supervisão somente leitura do ativo piloto com lastro simulado. Separa recusa automática
-            por insuficiência ou expiração de pausa administrativa.
-          </p>
+          <p className={styles.kicker} data-build-layer="text">{t("Governança · Reserve Monitor")}</p>
+          <h1 className={styles.title} data-build-layer="text">{t("Lastro.")}</h1>
+          <p className={styles.lead} data-build-layer="text">{t("Supervisão somente leitura do ativo piloto com lastro simulado. Separa recusa automática por insuficiência ou expiração de pausa administrativa.")}</p>
         </div>
 
         <div className={styles.headerActions}>
-          <span className={styles.pilotBadge} data-testid="reserve-pilot-badge">
-            Ativo piloto isolado (PILOT) · distinto de EURf/USDf fixos
-          </span>
+          <span className={styles.pilotBadge} data-testid="reserve-pilot-badge">{t("Ativo piloto isolado (PILOT) · distinto de EURf/USDf fixos")}</span>
           <button
             type="button"
             className={styles.refreshBtn}
@@ -189,28 +182,24 @@ export function ReserveMonitor() {
             data-testid="reserve-refresh-btn"
           >
             <RotateCcwIcon size={14} />
-            <span>Atualizar leitura</span>
+            <span>{t("Atualizar leitura")}</span>
           </button>
         </div>
       </div>
 
       {loading && !displayData ? (
         <div className={styles.unavailableBox} role="status">
-          <strong>Lendo estado do piloto de lastro…</strong>
-          <p className={styles.footnote}>Consultando o leitor canônico em uma única altura.</p>
+          <strong>{t("Lendo estado do piloto de lastro…")}</strong>
+          <p className={styles.footnote}>{t("Consultando o leitor canônico em uma única altura.")}</p>
         </div>
       ) : null}
 
       {!loading && liveError && !selectedLocalId ? (
         <div className={styles.unavailableBox} role="status" data-testid="reserve-unavailable" data-build-layer="frame">
-          <strong>Piloto de lastro indisponível neste ambiente.</strong>
-          <p className={styles.footnote}>{liveError}</p>
-          <p className={styles.footnote}>
-            EURf e USDf têm oferta fixa após implantação inicial; o piloto com lastro opera em
-            contrato separado. Explore um exemplo de simulação local abaixo para inspecionar os seis
-            estados da guarda de emissão:
-          </p>
-          <div className={styles.scenarioBar} role="group" aria-label="Cenários locais do piloto">
+          <strong>{t("Piloto de lastro indisponível neste ambiente.")}</strong>
+          <p className={styles.footnote}>{t(liveError)}</p>
+          <p className={styles.footnote}>{t("EURf e USDf têm oferta fixa após implantação inicial; o piloto com lastro opera em contrato separado. Explore um exemplo de simulação local abaixo para inspecionar os seis estados da guarda de emissão:")}</p>
+          <div className={styles.scenarioBar} role="group" aria-label={t("Cenários locais do piloto")}>
             {LOCAL_RESERVE_SCENARIOS.map((preset) => (
               <button
                 key={preset.id}
@@ -219,7 +208,7 @@ export function ReserveMonitor() {
                 onClick={() => setSelectedLocalId(preset.id)}
                 data-testid={`reserve-preset-${preset.id}`}
               >
-                {preset.label}
+                {t(preset.label)}
               </button>
             ))}
           </div>
@@ -231,16 +220,14 @@ export function ReserveMonitor() {
           {selectedLocalId ? (
             <div className={styles.unavailableBox}>
               <div className={styles.headerRow}>
-                <strong>{displayData.originLabel}</strong>
+                <strong>{t(displayData.originLabel)}</strong>
                 <button
                   type="button"
                   className={styles.refreshBtn}
                   onClick={() => void loadLive()}
-                >
-                  Tentar leitor ao vivo
-                </button>
+                >{t("Tentar leitor ao vivo")}</button>
               </div>
-              <div className={styles.scenarioBar} role="group" aria-label="Cenários locais do piloto">
+              <div className={styles.scenarioBar} role="group" aria-label={t("Cenários locais do piloto")}>
                 {LOCAL_RESERVE_SCENARIOS.map((preset) => (
                   <button
                     key={preset.id}
@@ -252,7 +239,7 @@ export function ReserveMonitor() {
                     onClick={() => setSelectedLocalId(preset.id)}
                     data-testid={`reserve-preset-${preset.id}`}
                   >
-                    {preset.label}
+                    {t(preset.label)}
                   </button>
                 ))}
               </div>
@@ -261,11 +248,8 @@ export function ReserveMonitor() {
 
           <div className={styles.dashboardGrid}>
             <div className={styles.gaugePanel} data-build-layer="frame" data-build-connect="1">
-              <span className={styles.kicker}>Índice de cobertura atestada</span>
-              <p className={styles.footnote}>
-                Origem do cenário: <strong>{displayData.originLabel}</strong> · Razão = Custódia
-                atestada (PILOT) ÷ Quantidade emitida (PILOT)
-              </p>
+              <span className={styles.kicker}>{t("Índice de cobertura atestada")}</span>
+              <p className={styles.footnote}>{t("Origem do cenário:") + " "}<strong>{t(displayData.originLabel)}</strong>{" " + t("· Razão = Custódia atestada (PILOT) ÷ Quantidade emitida (PILOT)")}</p>
               <div className={styles.ringWrap}>
                 <svg viewBox="0 0 124 124" className={styles.ringSvg} aria-hidden="true">
                   <circle cx="62" cy="62" r="52" className={styles.ringTrack} />
@@ -279,9 +263,9 @@ export function ReserveMonitor() {
                   />
                 </svg>
                 <div className={styles.ringCenter}>
-                  <span className={styles.ringState}>{displayData.automaticGuard}</span>
+                  <span className={styles.ringState}>{t(displayData.automaticGuard)}</span>
                   <strong className={`${styles.ringValue} tabular-nums`} data-testid="reserve-ratio">
-                    {displayData.coverageAtoms === null ? "—" : `${ratioPercent.toFixed(1).replace(".", ",")}%`}
+                    {displayData.coverageAtoms === null ? "—" : t(`${ratioPercent.toFixed(1).replace(".", ",")}%`)}
                   </strong>
                 </div>
               </div>
@@ -291,51 +275,51 @@ export function ReserveMonitor() {
                 role="status"
                 data-testid="reserve-guard-banner"
               >
-                <strong>{status.title}</strong>
-                <span>{status.description}</span>
+                <strong>{t(status.title)}</strong>
+                <span>{t(status.description)}</span>
               </div>
             </div>
 
             <div className={styles.metricsPanel} data-build-layer="frame" data-build-connect="2">
               <div className={styles.kpiRow}>
                 <div className={styles.kpiCard} data-build-layer="leaf">
-                  <span className={styles.kicker}>Quantidade emitida</span>
+                  <span className={styles.kicker}>{t("Quantidade emitida")}</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-supply">
-                    {formatAtomsParts(displayData.totalSupplyAtoms).compact} PILOT
+                    {t(formatAtomsParts(displayData.totalSupplyAtoms, locale).compact)} PILOT
                   </strong>
                 </div>
 
                 <div className={styles.kpiCard} data-build-layer="leaf">
-                  <span className={styles.kicker}>Custódia atestada</span>
+                  <span className={styles.kicker}>{t("Custódia atestada")}</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-coverage">
                     {displayData.coverageAtoms !== null
-                      ? `${formatAtomsParts(displayData.coverageAtoms).compact} PILOT`
-                      : "Sem declaração"}
+                      ? t(`${formatAtomsParts(displayData.coverageAtoms, locale).compact} PILOT`)
+                      : t("Sem declaração")}
                   </strong>
                 </div>
 
                 <div className={styles.kpiCard} data-build-layer="leaf">
-                  <span className={styles.kicker}>Margem disponível</span>
+                  <span className={styles.kicker}>{t("Margem disponível")}</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-headroom">
-                    {formatAtomsParts(displayData.headroomAtoms).compact} PILOT
+                    {t(formatAtomsParts(displayData.headroomAtoms, locale).compact)} PILOT
                   </strong>
                 </div>
 
                 <div className={styles.kpiCard}>
-                  <span className={styles.kicker}>Teto da guarda de emissão</span>
+                  <span className={styles.kicker}>{t("Teto da guarda de emissão")}</span>
                   <strong className={`${styles.kpiVal} tabular-nums`} data-testid="reserve-mint-capacity">
-                    {formatAtomsParts(mintCapNum.toString()).compact} PILOT
+                    {t(formatAtomsParts(mintCapNum.toString(), locale).compact)} PILOT
                   </strong>
-                  <span className={styles.footnote}>{status.mintPermissionLabel}</span>
+                  <span className={styles.footnote}>{t(status.mintPermissionLabel)}</span>
                 </div>
               </div>
 
-              <div className={styles.barsBlock} aria-label="Proporção entre supply, lastro e margem">
+              <div className={styles.barsBlock} aria-label={t("Proporção entre supply, lastro e margem")}>
                 <div className={styles.barRow}>
                   <div className={styles.barLabelRow}>
-                    <span>Supply emitida</span>
+                    <span>{t("Supply emitida")}</span>
                     <span className="tabular-nums">
-                      {formatAtomsParts(displayData.totalSupplyAtoms).compact} PILOT
+                      {t(formatAtomsParts(displayData.totalSupplyAtoms, locale).compact)} PILOT
                     </span>
                   </div>
                   <div className={styles.barTrack}>
@@ -348,10 +332,10 @@ export function ReserveMonitor() {
 
                 <div className={styles.barRow}>
                   <div className={styles.barLabelRow}>
-                    <span>Quantidade custodiada atestada</span>
+                    <span>{t("Quantidade custodiada atestada")}</span>
                     <span className="tabular-nums">
                       {displayData.coverageAtoms !== null
-                        ? `${formatAtomsParts(displayData.coverageAtoms).compact} PILOT`
+                        ? t(`${formatAtomsParts(displayData.coverageAtoms, locale).compact} PILOT`)
                         : "Ausente"}
                     </span>
                   </div>
@@ -369,9 +353,9 @@ export function ReserveMonitor() {
 
                 <div className={styles.barRow}>
                   <div className={styles.barLabelRow}>
-                    <span>Margem livre para emissão</span>
+                    <span>{t("Margem livre para emissão")}</span>
                     <span className="tabular-nums">
-                      {formatAtomsParts(displayData.headroomAtoms).compact} PILOT
+                      {t(formatAtomsParts(displayData.headroomAtoms, locale).compact)} PILOT
                     </span>
                   </div>
                   <div className={styles.barTrack}>
@@ -385,43 +369,39 @@ export function ReserveMonitor() {
 
               <dl className={styles.detailsList}>
                 <div className={styles.detailItem}>
-                  <dt>Fonte observada</dt>
-                  <dd>{displayData.originLabel}</dd>
+                  <dt>{t("Fonte observada")}</dt>
+                  <dd>{t(displayData.originLabel)}</dd>
                 </div>
                 <div className={styles.detailItem}>
-                  <dt>Bloco e horário</dt>
-                  <dd className="tabular-nums">
-                    Bloco {displayData.snapshot.blockNumber} ·{" "}
-                    {formatBrasiliaTimestamp(displayData.snapshot.blockTimestamp)}
+                  <dt>{t("Bloco e horário")}</dt>
+                  <dd className="tabular-nums">{t("Bloco") + " "}{t(displayData.snapshot.blockNumber)} ·{" "}
+                    {t(formatBrasiliaTimestamp(displayData.snapshot.blockTimestamp, locale))}
                   </dd>
                 </div>
                 <div className={styles.detailItem}>
-                  <dt>Custodiante emissor da atestação</dt>
-                  <dd className="mono-tech">{abbreviateHex(displayData.custodian, 8, 6)}</dd>
+                  <dt>{t("Custodiante emissor da atestação")}</dt>
+                  <dd className="mono-tech">{t(abbreviateHex(displayData.custodian, 8, 6))}</dd>
                 </div>
                 <div className={styles.detailItem}>
-                  <dt>Autorizado para emissão (minter)</dt>
-                  <dd className="mono-tech">{abbreviateHex(displayData.minter, 8, 6)}</dd>
+                  <dt>{t("Autorizado para emissão (minter)")}</dt>
+                  <dd className="mono-tech">{t(abbreviateHex(displayData.minter, 8, 6))}</dd>
                 </div>
                 <div className={styles.detailItem}>
-                  <dt>Observação e validade</dt>
+                  <dt>{t("Observação e validade")}</dt>
                   <dd>
                     {displayData.attestation
-                      ? `Nonce #${displayData.attestation.nonce} · válida até ${formatBrasiliaTimestamp(displayData.attestation.validUntil)}`
-                      : "Sem atestação ativa"}
+                      ? t(`Nonce #${displayData.attestation.nonce} · válida até ${formatBrasiliaTimestamp(displayData.attestation.validUntil, locale)}`)
+                      : t("Sem atestação ativa")}
                   </dd>
                 </div>
                 <div className={styles.detailItem}>
-                  <dt>Pausa administrativa</dt>
-                  <dd>{displayData.manualPause ? "Ativada manualmente" : "Não pausada"}</dd>
+                  <dt>{t("Pausa administrativa")}</dt>
+                  <dd>{displayData.manualPause ? t("Ativada manualmente") : t("Não pausada")}</dd>
                 </div>
               </dl>
 
-              <p className={styles.footnote}>
-                Cobertura suficiente não garante aprovação irrestrita: o contrato ainda exige papel{" "}
-                <strong>minter</strong>, destinatário elegível e teto de concentração por grupo.
-                Este painel é estritamente consultivo.
-              </p>
+              <p className={styles.footnote}>{t("Cobertura suficiente não garante aprovação irrestrita: o contrato ainda exige papel")}{" "}
+                <strong>minter</strong>{t(", destinatário elegível e teto de concentração por grupo. Este painel é estritamente consultivo.")}</p>
             </div>
           </div>
         </>

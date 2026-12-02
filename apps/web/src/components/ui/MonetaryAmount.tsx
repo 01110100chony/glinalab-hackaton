@@ -1,5 +1,6 @@
+import { useLocale } from "../i18n/LocaleProvider";
 import type { Asset, UIntDec } from "@lapllace/contracts-api";
-import { formatAtomsParts } from "../integration/atoms";
+import { decimalSeparator, formatAtomsParts } from "../integration/atoms";
 import styles from "./MonetaryAmount.module.css";
 
 interface MonetaryAmountProps {
@@ -17,7 +18,8 @@ export function MonetaryAmount({
   emphasize = false,
   className,
 }: MonetaryAmountProps) {
-  const parts = formatAtomsParts(atoms);
+  const { locale } = useLocale();
+  const parts = formatAtomsParts(atoms, locale);
 
   return (
     <span
@@ -26,7 +28,7 @@ export function MonetaryAmount({
       {exact ? (
         <>
           <span>
-            {parts.whole},{parts.mainFraction}
+            {parts.whole}{decimalSeparator(locale)}{parts.mainFraction}
           </span>
           <span className={styles.micro}>{parts.microFraction}</span>
         </>

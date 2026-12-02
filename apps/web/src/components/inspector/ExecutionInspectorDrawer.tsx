@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import type {
   projectSettlementEvidence,
   projectTransactionEvidence,
@@ -54,6 +55,7 @@ export function ExecutionInspectorDrawer({
   data,
   onClose,
 }: ExecutionInspectorDrawerProps) {
+  const { locale, t } = useLocale();
   const dialogRef = useModalDialog({
     open: open && data !== null,
     onClose: () => onClose(),
@@ -90,17 +92,17 @@ export function ExecutionInspectorDrawer({
     >
         <div className={styles.header}>
           <div>
-            <p className={styles.kicker}>Inspetor de fluxo e evidência</p>
+            <p className={styles.kicker}>{t("Inspetor de fluxo e evidência")}</p>
             <h2 id="execution-inspector-title" className={styles.title}>
-              {data.title}
+              {t(data.title)}
             </h2>
-            {data.subtitle ? <p className={styles.note}>{data.subtitle}</p> : null}
+            {data.subtitle ? <p className={styles.note}>{t(data.subtitle)}</p> : null}
           </div>
           <button
             type="button"
             className={styles.closeBtn}
             onClick={onClose}
-            aria-label="Fechar inspetor de fluxo"
+            aria-label={t("Fechar inspetor de fluxo")}
             data-testid="close-inspector-btn"
           >
             <CloseIcon size={16} />
@@ -109,9 +111,9 @@ export function ExecutionInspectorDrawer({
 
         <div className={styles.body}>
           {transfer ? (
-            <section className={styles.block} aria-label="Decisão das quatro regras">
+            <section className={styles.block} aria-label={t("Decisão das quatro regras")}>
               <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>Avaliação das quatro regras</h3>
+                <h3 className={styles.blockTitle}>{t("Avaliação das quatro regras")}</h3>
                 <span
                   className={`${styles.badge} ${
                     transfer.evaluator.result === null
@@ -122,17 +124,17 @@ export function ExecutionInspectorDrawer({
                   }`}
                 >
                   {transfer.evaluator.result === null
-                    ? "A verificar"
+                    ? t("A verificar")
                     : transfer.evaluator.result.allowed
-                      ? "Permitida na consulta"
-                      : "Impedida por regra"}
+                      ? t("Permitida na consulta")
+                      : t("Impedida por regra")}
                 </span>
               </div>
 
               <div className={styles.ruleGrid}>
                 {transfer.evaluator.rules.map((item) => (
                   <div key={item.rule} className={styles.ruleCard}>
-                    <span className={styles.ruleName}>{RULE_LABELS[item.rule] ?? item.rule}</span>
+                    <span className={styles.ruleName}>{t(RULE_LABELS[item.rule]) ?? t(item.rule)}</span>
                     <span
                       className={
                         item.status === "SATISFIED"
@@ -146,7 +148,7 @@ export function ExecutionInspectorDrawer({
                         ? "Atendida"
                         : item.status === "VIOLATED"
                           ? "Impedida"
-                          : "A verificar"}
+                          : t("A verificar")}
                     </span>
                   </div>
                 ))}
@@ -154,42 +156,40 @@ export function ExecutionInspectorDrawer({
 
               <dl className={styles.metaGrid}>
                 <div className={styles.metaItem}>
-                  <dt>Origem da leitura</dt>
-                  <dd>{MODE_LABELS[transfer.source.origin] ?? transfer.source.origin}</dd>
+                  <dt>{t("Origem da leitura")}</dt>
+                  <dd>{t(MODE_LABELS[transfer.source.origin]) ?? t(transfer.source.origin)}</dd>
                 </div>
                 <div className={styles.metaItem}>
-                  <dt>Quantidade avaliada</dt>
+                  <dt>{t("Quantidade avaliada")}</dt>
                   <dd className="tabular-nums">
-                    {formatAtomsParts(transfer.amountAtoms).full} {transfer.asset}
+                    {t(formatAtomsParts(transfer.amountAtoms, locale).full)} {t(transfer.asset)}
                   </dd>
                 </div>
                 <div className={styles.metaItem}>
-                  <dt>Bloco e política</dt>
-                  <dd className="tabular-nums">
-                    Bloco {transfer.source.snapshot.blockNumber} · versão{" "}
-                    {transfer.source.policyRef.activationEpoch}
+                  <dt>{t("Bloco e política")}</dt>
+                  <dd className="tabular-nums">{t("Bloco") + " "}{t(transfer.source.snapshot.blockNumber)}{" " + t("· versão")}{" "}
+                    {t(transfer.source.policyRef.activationEpoch)}
                   </dd>
                 </div>
                 <div className={styles.metaItem}>
-                  <dt>Verificação administrativa</dt>
-                  <dd>{transfer.simulation.allowed ? "Autorizada" : transfer.simulation.code ?? "Recusada"}</dd>
+                  <dt>{t("Verificação administrativa")}</dt>
+                  <dd>{transfer.simulation.allowed ? "Autorizada" : t(transfer.simulation.code) ?? t("Recusada")}</dd>
                 </div>
               </dl>
             </section>
           ) : null}
 
           {settlement ? (
-            <section className={styles.block} aria-label="Plano e evento de liquidação atômica">
+            <section className={styles.block} aria-label={t("Plano e evento de liquidação atômica")}>
               <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>
-                  Liquidação atômica · Oferta #{settlement.offerId} / Proposta #{settlement.proposalId}
+                <h3 className={styles.blockTitle}>{t("Liquidação atômica · Oferta #")}{t(settlement.offerId)}{" " + t("/ Proposta #")}{t(settlement.proposalId)}
                 </h3>
                 <span
                   className={`${styles.badge} ${
                     settlement.event ? styles.badgeOk : styles.badgeInfo
                   }`}
                 >
-                  {settlement.event ? "Confirmada em TradeSettled" : "Plano pré-execução"}
+                  {settlement.event ? t("Confirmada em TradeSettled") : t("Plano pré-execução")}
                 </span>
               </div>
 
@@ -197,10 +197,10 @@ export function ExecutionInspectorDrawer({
                 {settlement.plan.legs.map((leg, idx) => (
                   <div key={`${leg.from}-${leg.to}-${idx}`} className={styles.legItem}>
                     <span>
-                      {ROLE_LABELS[leg.from] ?? leg.from} → {ROLE_LABELS[leg.to] ?? leg.to}
+                      {t(ROLE_LABELS[leg.from]) ?? t(leg.from)} → {t(ROLE_LABELS[leg.to]) ?? t(leg.to)}
                     </span>
                     <strong className="tabular-nums">
-                      {formatAtomsParts(leg.amountAtoms).full} {leg.asset}
+                      {t(formatAtomsParts(leg.amountAtoms, locale).full)} {t(leg.asset)}
                     </strong>
                   </div>
                 ))}
@@ -208,24 +208,23 @@ export function ExecutionInspectorDrawer({
 
               <dl className={styles.metaGrid}>
                 <div className={styles.metaItem}>
-                  <dt>Origem do plano</dt>
-                  <dd>{MODE_LABELS[settlement.source.origin] ?? settlement.source.origin}</dd>
+                  <dt>{t("Origem do plano")}</dt>
+                  <dd>{t(MODE_LABELS[settlement.source.origin]) ?? t(settlement.source.origin)}</dd>
                 </div>
                 <div className={styles.metaItem}>
                   <dt>termsHash</dt>
-                  <dd className="mono-tech">{abbreviateHex(settlement.termsHash, 10, 8)}</dd>
+                  <dd className="mono-tech">{t(abbreviateHex(settlement.termsHash, 10, 8))}</dd>
                 </div>
                 {settlement.event ? (
                   <>
                     <div className={styles.metaItem}>
-                      <dt>Evento observado</dt>
-                      <dd className="tabular-nums">
-                        TradeSettled · bloco {settlement.event.blockNumber} (log #{settlement.event.logIndex})
+                      <dt>{t("Evento observado")}</dt>
+                      <dd className="tabular-nums">{t("TradeSettled · bloco") + " "}{t(settlement.event.blockNumber)} (log #{t(settlement.event.logIndex)})
                       </dd>
                     </div>
                     <div className={styles.metaItem}>
-                      <dt>Transação do evento</dt>
-                      <dd className="mono-tech">{abbreviateHex(settlement.event.txHash, 10, 8)}</dd>
+                      <dt>{t("Transação do evento")}</dt>
+                      <dd className="mono-tech">{t(abbreviateHex(settlement.event.txHash, 10, 8))}</dd>
                     </div>
                   </>
                 ) : null}
@@ -234,9 +233,9 @@ export function ExecutionInspectorDrawer({
           ) : null}
 
           {transaction ? (
-            <section className={styles.block} aria-label="Monitor de execução da tentativa">
+            <section className={styles.block} aria-label={t("Monitor de execução da tentativa")}>
               <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>Monitor de execução</h3>
+                <h3 className={styles.blockTitle}>{t("Monitor de execução")}</h3>
                 <span
                   className={`${styles.badge} ${
                     transaction.receipt?.status === "success"
@@ -247,16 +246,16 @@ export function ExecutionInspectorDrawer({
                   }`}
                 >
                   {transaction.receipt?.status === "success"
-                    ? "Recibo confirmado"
+                    ? t("Recibo confirmado")
                     : transaction.receipt?.status === "reverted"
-                      ? "Recibo revertido"
+                      ? t("Recibo revertido")
                       : transaction.status === "UNKNOWN"
-                        ? "Reconciliação pendente"
-                        : "Em andamento"}
+                        ? t("Reconciliação pendente")
+                        : t("Em andamento")}
                 </span>
               </div>
 
-              <div className={styles.stepTrack} aria-label="Etapas observadas da transação">
+              <div className={styles.stepTrack} aria-label={t("Etapas observadas da transação")}>
                 {stepOrder.map((step, idx) => {
                   const label =
                     step === "CREATED"
@@ -284,7 +283,7 @@ export function ExecutionInspectorDrawer({
                         : "";
                   return (
                     <span key={step} className={`${styles.stepPill} ${cls}`}>
-                      {label}
+                      {t(label)}
                     </span>
                   );
                 })}
@@ -292,23 +291,23 @@ export function ExecutionInspectorDrawer({
 
               <dl className={styles.metaGrid}>
                 <div className={styles.metaItem}>
-                  <dt>Modo observado</dt>
-                  <dd>{MODE_LABELS[transaction.mode] ?? transaction.mode}</dd>
+                  <dt>{t("Modo observado")}</dt>
+                  <dd>{t(MODE_LABELS[transaction.mode]) ?? t(transaction.mode)}</dd>
                 </div>
                 <div className={styles.metaItem}>
-                  <dt>Identificador</dt>
-                  <dd className="mono-tech">{transaction.requestId}</dd>
+                  <dt>{t("Identificador")}</dt>
+                  <dd className="mono-tech">{t(transaction.requestId)}</dd>
                 </div>
                 {transaction.txHash ? (
                   <div className={styles.metaItem}>
-                    <dt>Hash da transação</dt>
-                    <dd className="mono-tech">{abbreviateHex(transaction.txHash, 10, 8)}</dd>
+                    <dt>{t("Hash da transação")}</dt>
+                    <dd className="mono-tech">{t(abbreviateHex(transaction.txHash, 10, 8))}</dd>
                   </div>
                 ) : null}
                 {transaction.receipt ? (
                   <div className={styles.metaItem}>
-                    <dt>Bloco do recibo</dt>
-                    <dd className="tabular-nums">Bloco {transaction.receipt.blockNumber}</dd>
+                    <dt>{t("Bloco do recibo")}</dt>
+                    <dd className="tabular-nums">{t("Bloco") + " "}{t(transaction.receipt.blockNumber)}</dd>
                   </div>
                 ) : null}
               </dl>
@@ -320,25 +319,22 @@ export function ExecutionInspectorDrawer({
                   rel="noreferrer"
                   className={styles.externalLink}
                 >
-                  <span>Abrir transação na Sepolia</span>
+                  <span>{t("Abrir transação na Sepolia")}</span>
                   <ArrowUpRightIcon size={14} />
                 </a>
               ) : null}
             </section>
           ) : (
             <section className={styles.block}>
-              <h3 className={styles.blockTitle}>Monitor de execução</h3>
-              <p className={styles.note}>
-                Nenhuma transação foi enviada para esta consulta. O monitor passa a acompanhar o
-                ciclo completo após a confirmação explícita.
-              </p>
+              <h3 className={styles.blockTitle}>{t("Monitor de execução")}</h3>
+              <p className={styles.note}>{t("Nenhuma transação foi enviada para esta consulta. O monitor passa a acompanhar o ciclo completo após a confirmação explícita.")}</p>
             </section>
           )}
 
           <details className={styles.rawDisclosure}>
-            <summary className={styles.rawSummary}>Detalhes técnicos da verificação (JSON v1)</summary>
+            <summary className={styles.rawSummary}>{t("Detalhes técnicos da verificação (JSON v1)")}</summary>
             <pre className={`${styles.rawPre} mono-tech`}>
-              {JSON.stringify({ transfer, settlement, transaction }, null, 2)}
+              {t(JSON.stringify({ transfer, settlement, transaction }, null, 2))}
             </pre>
           </details>
         </div>

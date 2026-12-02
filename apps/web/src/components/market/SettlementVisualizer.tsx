@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import type { ProjectedSettlementEvidence } from "../inspector/ExecutionInspectorDrawer";
 import { I20_SEPOLIA_EVIDENCE } from "../evidence/evidenceCatalog";
 import { formatAtomsParts } from "../integration/atoms";
@@ -30,11 +31,12 @@ export function SettlementVisualizer({
   proposalState,
   onInspect,
 }: SettlementVisualizerProps) {
+  const { locale, t } = useLocale();
   if (mode === "historical") {
     return (
       <section
         className={styles.card}
-        aria-label="Visualizador de liquidação atômica (referência Sepolia)"
+        aria-label={t("Visualizador de liquidação atômica (referência Sepolia)")}
         data-testid="settlement-visualizer"
         data-settlement-mode="historical"
         data-build-layer="frame"
@@ -42,51 +44,48 @@ export function SettlementVisualizer({
       >
         <div className={styles.header}>
           <div>
-            <p className={styles.kicker}>Referência verificada na Sepolia · fora do livro ao vivo</p>
-            <h2 className={styles.title}>Liquidação atômica em três parcelas</h2>
-            <p className={styles.subtitle}>
-              Registro histórico confirmado na Sepolia (candidato {I20_SEPOLIA_EVIDENCE.candidate}).
-              Aceite e transferência das três parcelas ocorreram na mesma transação com evento{" "}
+            <p className={styles.kicker}>{t("Referência verificada na Sepolia · fora do livro ao vivo")}</p>
+            <h2 className={styles.title}>{t("Liquidação atômica em três parcelas")}</h2>
+            <p className={styles.subtitle}>{t("Registro histórico confirmado na Sepolia (candidato") + " "}{t(I20_SEPOLIA_EVIDENCE.candidate)}{t("). Aceite e transferência das três parcelas ocorreram na mesma transação com evento")}{" "}
               <code>TradeSettled</code>.
             </p>
           </div>
-          <span className={`${styles.originBadge} ${styles.originConfirmed}`}>
-            Sepolia confirmada · Oferta #{I20_SEPOLIA_EVIDENCE.offerId}
+          <span className={`${styles.originBadge} ${styles.originConfirmed}`}>{t("Sepolia confirmada · Oferta #")}{t(I20_SEPOLIA_EVIDENCE.offerId)}
           </span>
         </div>
 
-        <div className={styles.flowStrip} aria-label="Etapas concluídas na rodada verificada">
+        <div className={styles.flowStrip} aria-label={t("Etapas concluídas na rodada verificada")}>
           {FLOW_STAGES.map((stage) => (
             <span key={stage} className={`${styles.flowStep} ${styles.flowStepDone}`}>
-              {stage}
+              {t(stage)}
             </span>
           ))}
         </div>
 
         <div className={styles.atomicGroup} data-testid="settlement-atomic-legs">
           <div className={styles.atomicHeader}>
-            <span>Conjunto atômico único · tudo ou nada</span>
-            <span>3 transferências simultâneas</span>
+            <span>{t("Conjunto atômico único · tudo ou nada")}</span>
+            <span>{t("3 transferências simultâneas")}</span>
           </div>
           {I20_SEPOLIA_EVIDENCE.legs.map((leg) => (
             <div key={`${leg.from}-${leg.to}-${leg.asset}`} className={styles.legRow}>
               <span className={styles.legRoute}>
-                <span className={styles.legParty}>{leg.from}</span>
+                <span className={styles.legParty}>{t(leg.from)}</span>
                 <ArrowRightIcon size={13} />
-                <span className={styles.legParty}>{leg.to}</span>
+                <span className={styles.legParty}>{t(leg.to)}</span>
               </span>
               <strong className={`${styles.legAmount} tabular-nums`}>
-                {formatAtomsParts(leg.amountAtoms).compact} {leg.asset}
+                {t(formatAtomsParts(leg.amountAtoms, locale).compact)} {t(leg.asset)}
               </strong>
             </div>
           ))}
         </div>
 
-        <ol className={styles.receiptsList} aria-label="Cinco recibos confirmados na Sepolia">
+        <ol className={styles.receiptsList} aria-label={t("Cinco recibos confirmados na Sepolia")}>
           {I20_SEPOLIA_EVIDENCE.receipts.map((receipt, index) => (
             <li key={receipt.hash} className={styles.receiptItem}>
               <span>
-                {index + 1}. {receipt.label} · Bloco {Number(receipt.block).toLocaleString("pt-BR")}
+                {index + 1}. {t(receipt.label)}{" " + t("· Bloco") + " "}{t(Number(receipt.block).toLocaleString(locale))}
               </span>
               <a
                 href={`${SEPOLIA_EXPLORER_TX_BASE}${receipt.hash}`}
@@ -94,17 +93,14 @@ export function SettlementVisualizer({
                 rel="noreferrer"
                 className={styles.link}
               >
-                <span>Ver recibo</span>
+                <span>{t("Ver recibo")}</span>
                 <ArrowUpRightIcon size={13} />
               </a>
             </li>
           ))}
         </ol>
 
-        <p className={styles.note}>
-          Aprovação de gasto (ERC-20) mantém seu próprio recibo separado da liquidação. Ativos
-          inteiramente fictícios em testnet.
-        </p>
+        <p className={styles.note}>{t("Aprovação de gasto (ERC-20) mantém seu próprio recibo separado da liquidação. Ativos inteiramente fictícios em testnet.")}</p>
       </section>
     );
   }
@@ -115,7 +111,7 @@ export function SettlementVisualizer({
   return (
     <section
       className={styles.card}
-      aria-label="Visualizador de liquidação atômica"
+      aria-label={t("Visualizador de liquidação atômica")}
       data-testid="settlement-visualizer"
       data-settlement-mode="live"
       data-build-layer="frame"
@@ -123,24 +119,24 @@ export function SettlementVisualizer({
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.kicker}>Liquidação atômica · conjunto único</p>
+          <p className={styles.kicker}>{t("Liquidação atômica · conjunto único")}</p>
           <h2 className={styles.title}>
             {projection
-              ? `Oferta #${projection.offerId} · Proposta #${projection.proposalId}`
-              : "Selecione uma oferta com proposta"}
+              ? t(`Oferta #${projection.offerId} · Proposta #${projection.proposalId}`)
+              : t("Selecione uma oferta com proposta")}
           </h2>
           <p className={styles.subtitle}>
             {isSettled
-              ? "As três parcelas foram liquidadas na mesma transação com evento TradeSettled confirmado."
-              : "Quando aceita, a negociação movimenta ativo, líquido e taxas em uma única transação indivisível."}
+              ? t("As três parcelas foram liquidadas na mesma transação com evento TradeSettled confirmado.")
+              : t("Quando aceita, a negociação movimenta ativo, líquido e taxas em uma única transação indivisível.")}
           </p>
         </div>
         <span className={`${styles.originBadge} ${isSettled ? styles.originConfirmed : ""}`}>
-          {isSettled ? "Confirmada em TradeSettled" : "Plano pré-execução"}
+          {isSettled ? t("Confirmada em TradeSettled") : t("Plano pré-execução")}
         </span>
       </div>
 
-      <div className={styles.flowStrip} aria-label="Etapas da negociação">
+      <div className={styles.flowStrip} aria-label={t("Etapas da negociação")}>
         {FLOW_STAGES.map((stage, idx) => (
           <span
             key={stage}
@@ -154,7 +150,7 @@ export function SettlementVisualizer({
                   : ""
             }`}
           >
-            {stage}
+            {t(stage)}
           </span>
         ))}
       </div>
@@ -162,32 +158,28 @@ export function SettlementVisualizer({
       {projection ? (
         <div className={styles.atomicGroup} data-testid="settlement-atomic-legs">
           <div className={styles.atomicHeader}>
-            <span>Conjunto atômico · falha em qualquer parcela reverte tudo</span>
-            <span>3 parcelas</span>
+            <span>{t("Conjunto atômico · falha em qualquer parcela reverte tudo")}</span>
+            <span>{t("3 parcelas")}</span>
           </div>
           {projection.plan.legs.map((leg, idx) => (
             <div key={`${leg.from}-${leg.to}-${idx}`} className={styles.legRow}>
               <span className={styles.legRoute}>
-                <span className={styles.legParty}>{ROLE_PT[leg.from] ?? leg.from}</span>
+                <span className={styles.legParty}>{t(ROLE_PT[leg.from]) ?? t(leg.from)}</span>
                 <ArrowRightIcon size={13} />
-                <span className={styles.legParty}>{ROLE_PT[leg.to] ?? leg.to}</span>
+                <span className={styles.legParty}>{t(ROLE_PT[leg.to]) ?? t(leg.to)}</span>
               </span>
               <strong className={`${styles.legAmount} tabular-nums`}>
-                {formatAtomsParts(leg.amountAtoms).full} {leg.asset}
+                {t(formatAtomsParts(leg.amountAtoms, locale).full)} {t(leg.asset)}
               </strong>
             </div>
           ))}
         </div>
       ) : (
-        <p className={styles.note}>
-          Nenhuma proposta selecionada para projetar as três parcelas de liquidação.
-        </p>
+        <p className={styles.note}>{t("Nenhuma proposta selecionada para projetar as três parcelas de liquidação.")}</p>
       )}
 
       <div className={styles.footerRow}>
-        <p className={styles.note}>
-          Autorização de gasto é etapa separada e não realiza a transferência.
-        </p>
+        <p className={styles.note}>{t("Autorização de gasto é etapa separada e não realiza a transferência.")}</p>
         {projection && onInspect ? (
           <button
             type="button"
@@ -196,7 +188,7 @@ export function SettlementVisualizer({
             data-testid="market-inspect-settlement-btn"
           >
             <GitCompareArrowsIcon size={14} />
-            <span>Inspecionar liquidação</span>
+            <span>{t("Inspecionar liquidação")}</span>
           </button>
         ) : null}
       </div>

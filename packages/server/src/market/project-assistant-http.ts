@@ -8,6 +8,7 @@ import {
   type ChatTurn,
   type ProjectAnswer,
   type ProjectChatEvent,
+  type ProjectChatLanguage,
   type ProjectSource,
 } from "../../../decision/project-assistant-contract.ts";
 import { createProjectChatProvider, PROJECT_CHAT_MODEL, PROJECT_CHAT_TOKENS, validateProjectAnswer } from "../../../decision/project-chat-provider.ts";
@@ -17,7 +18,7 @@ import { atomic } from "../transfer/action-state.ts";
 import { recoveryOriginMatches } from "../transfer/recovery-http.ts";
 import type { createMarketHost } from "./market-host.ts";
 
-type RequestBody = { question: string; history: ChatTurn[] };
+type RequestBody = { question: string; history: ChatTurn[]; language: ProjectChatLanguage };
 type Configuration = {
   origin?: string;
   readPolicy?: ReturnType<typeof createMarketHost>["policyIntentReference"];
@@ -52,9 +53,10 @@ async function readQuestion(request: Request): Promise<RequestBody | null> {
       text += decoder.decode(value, { stream: true });
     }
     const raw: unknown = JSON.parse(text + decoder.decode());
-    if (!record(raw) || Object.keys(raw).length !== 2 || typeof raw.question !== "string" ||
-        !raw.question.trim() || raw.question.length > CHAT_QUESTION_LIMIT ||
-        !Array.isArray(raw.history) || raw.history.length > CHAT_HISTORY_LIMIT) return null;
+    if (!record(raw) || Object.keys(raw).some((key) => !["question", "history", "language"].includes(key)) ||
+        typeof raw.question !== "string" || !raw.question.trim() || raw.question.length > CHAT_QUESTION_LIMIT ||
+        !Array.isArray(raw.history) || raw.history.length > CHAT_HISTORY_LIMIT ||
+        (raw.language !== undefined && raw.language !== "pt-BR" && raw.language !== "en")) return null;
     const history: ChatTurn[] = [];
     for (const turn of raw.history) {
       if (!record(turn) || Object.keys(turn).length !== 2 ||
@@ -62,7 +64,7 @@ async function readQuestion(request: Request): Promise<RequestBody | null> {
           typeof turn.text !== "string" || turn.text.length > CHAT_HISTORY_TEXT_LIMIT) return null;
       history.push({ role: turn.role, text: turn.text });
     }
-    return { question: raw.question.trim(), history };
+    return { question: raw.question.trim(), history, language: raw.language ?? "pt-BR" };
   } catch {
     return null;
   } finally {
@@ -104,20 +106,22 @@ function releaseBudget(live: NonNullable<Configuration["live"]>, claim: string) 
   }
 }
 
-function knowledgeAnswer(sources: readonly ProjectSource[], note?: ProjectAnswer["note"]): ProjectAnswer {
+function knowledgeAnswer(sources: readonly ProjectSource[], language: ProjectChatLanguage, note?: ProjectAnswer["note"]): ProjectAnswer {
   const selected = sources.slice(0, 2);
   return {
     mode: "knowledge", note,
     text: selected.length
       ? selected.map(({ summary }) => summary).join("\n\n")
-      : "A base do projeto não contém informação suficiente para responder. Posso ajudar com o Desafio 09, as quatro regras, o mercado, o Copiloto ou as evidências.",
+      : language === "en"
+        ? "The project knowledge base does not have enough information to answer. Try asking about Challenge 09, the four rules, the market, Copilot or the evidence."
+        : "A base do projeto não contém informação suficiente para responder. Posso ajudar com o Desafio 09, as quatro regras, o mercado, o Copiloto ou as evidências.",
     sources: selected.map(({ id }) => id),
   };
 }
 
-async function answerOperationalQuestion(question: string, readPolicy?: Configuration["readPolicy"]): Promise<ProjectAnswer | null> {
+async function answerOperationalQuestion(question: string, language: ProjectChatLanguage, readPolicy?: Configuration["readPolicy"]): Promise<ProjectAnswer | null> {
   const text = normalizeQuestion(question);
-  if (/\bpolitica vigente\b|\b(?:atual|vigente)\b.{0,30}\b(?:limite|carencia|concentracao)\b|\b(?:limite|carencia|concentracao)\b.{0,30}\b(?:atual|vigente)\b/.test(text)) {
+  if (/\bpolitica vigente\b|\b(?:atual|vigente)\b.{0,30}\b(?:limite|carencia|concentracao)\b|\b(?:limite|carencia|concentracao)\b.{0,30}\b(?:atual|vigente)\b|\b(?:current|active|live) (?:policy|rules|limits?|concentration|holding period)\b|\b(?:policy|rules|limits?|concentration|holding period)\b.{0,30}\b(?:currently|right now|today)\b/.test(text)) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (readPolicy) {
       try {
@@ -127,9 +131,11 @@ async function answerOperationalQuestion(question: string, readPolicy?: Configur
         ]);
         if (current?.ok) {
           const { baseline, reference } = current;
-          const percent = (bps: string) => (Number(bps) / 100).toLocaleString("pt-BR") + "%";
+          const percent = (bps: string) => (Number(bps) / 100).toLocaleString(language) + "%";
           return { mode: "read", destination: "policies", sources: ["revisao-politica"],
-            text: `Na leitura do bloco ${reference.snapshot.blockNumber}, a política de referência (versão ${reference.policyRef.activationEpoch}, rede ${reference.chainId}) limita cada grupo a ${percent(baseline.eur.capBps)} da oferta de EURf e ${percent(baseline.usd.capBps)} de USDf. A carência configurada é de ${baseline.eur.lockDurationSeconds} segundos para EURf e ${baseline.usd.lockDurationSeconds} segundos para USDf.` };
+            text: language === "en"
+              ? `At block ${reference.snapshot.blockNumber}, the reference policy (version ${reference.policyRef.activationEpoch}, network ${reference.chainId}) caps each group at ${percent(baseline.eur.capBps)} of EURf supply and ${percent(baseline.usd.capBps)} of USDf supply. The configured holding periods are ${baseline.eur.lockDurationSeconds} seconds for EURf and ${baseline.usd.lockDurationSeconds} seconds for USDf.`
+              : `Na leitura do bloco ${reference.snapshot.blockNumber}, a política de referência (versão ${reference.policyRef.activationEpoch}, rede ${reference.chainId}) limita cada grupo a ${percent(baseline.eur.capBps)} da oferta de EURf e ${percent(baseline.usd.capBps)} de USDf. A carência configurada é de ${baseline.eur.lockDurationSeconds} segundos para EURf e ${baseline.usd.lockDurationSeconds} segundos para USDf.` };
         }
       } catch {
         // The live read is optional. The historical index is not a substitute.
@@ -138,15 +144,21 @@ async function answerOperationalQuestion(question: string, readPolicy?: Configur
       }
     }
     return { mode: "knowledge", destination: "policies", sources: ["revisao-politica"],
-      text: "A leitura da política vigente está indisponível. Abra Políticas e confira o bloco e a origem da referência antes de interpretar os parâmetros." };
+      text: language === "en"
+        ? "The live policy read is unavailable. Open Policies and check the reference block and source before using the parameters."
+        : "A leitura da política vigente está indisponível. Abra Políticas e confira o bloco e a origem da referência antes de interpretar os parâmetros." };
   }
-  if (/\bvagas?\b|\bdisponivel (?:agora|hoje)\b|\bstatus (?:da|do|de)\b|\bminha (?:sessao|operacao|transacao|oferta)\b/.test(text)) {
-    const destination = /\b(minha|status)\b/.test(text) ? "activity" :
-      /\b(transferencia|g1)\b/.test(text) ? "transfer" : "market";
-    const overview = /\b(?:demonstrad[oa]|testes?)\b/.test(text);
+  if (/\bvagas?\b|\bdisponivel (?:agora|hoje)\b|\bstatus (?:da|do|de)\b|\bminha (?:sessao|operacao|transacao|oferta)\b|\b(?:open|available|remaining) (?:slots?|capacity)\b|\b(?:available|working) (?:right )?(?:now|today)\b|\bstatus of\b|\bmy (?:session|operation|transaction|offer)\b/.test(text)) {
+    const destination = /\b(minha|my|status)\b/.test(text) ? "activity" :
+      /\b(transferencia|transfer|g1)\b/.test(text) ? "transfer" : "market";
+    const overview = /\b(?:demonstrad[oa]|testes?|demonstrated|tests?)\b/.test(text);
     return { mode: "knowledge", destination, sources: overview ? ["acesso", "sepolia-0712", "limites", "lastro"] : ["acesso", "limites"],
-      text: overview
-        ? "A base, as consultas e os recibos podem ser explorados sem reservar sessão. O aceite registrado do Mercado tem cinco recibos Sepolia. O Lastro e a comparação de políticas têm exemplos locais identificados. Para saber se há vaga ou qual o estado de uma sessão agora, abra a tela da operação."
+      text: language === "en"
+        ? overview
+          ? "You can explore the knowledge base, reads and receipts without reserving a session. The documented market journey has five Sepolia receipts. Reserves and policy comparison have labeled local examples. Open the relevant module to check current capacity or your session."
+          : "Open the relevant module to check availability, capacity or a receipt in this browser. The knowledge base records what was demonstrated. It has no live session or slot count."
+        : overview
+          ? "A base, as consultas e os recibos podem ser explorados sem reservar sessão. O aceite registrado do Mercado tem cinco recibos Sepolia. O Lastro e a comparação de políticas têm exemplos locais identificados. Para saber se há vaga ou qual o estado de uma sessão agora, abra a tela da operação."
         : "Consulte a tela da operação para conferir disponibilidade, vaga ou recibo neste navegador. A base registra o que foi demonstrado e não acompanha a contagem de vagas ou o estado de sessões em tempo real." };
   }
   return null;
@@ -162,23 +174,25 @@ export function createProjectAssistantPost(config: Configuration) {
     // Next may reconstruct a local URL with "localhost" for a request to 127.0.0.1.
     // Paid deployments always use the configured HTTPS origin below.
     const localOrigin = /^[\w.-]+(?::\d+)?$/.test(host) ? url.protocol + "//" + host : url.origin;
+    const english = request.headers.get("accept-language") === "en";
     if (request.method !== "POST" || url.search || request.headers.get("x-lapllace-intent") !== "project-assistant" ||
-        !recoveryOriginMatches(request, config.origin ?? localOrigin)) return bad("Origem da conversa inválida.", 403);
+        !recoveryOriginMatches(request, config.origin ?? localOrigin)) return bad(english ? "Invalid conversation origin." : "Origem da conversa inválida.", 403);
     const input = await readQuestion(request);
-    if (!input) return bad("Envie uma pergunta de até 800 caracteres.", 400);
-    const operational = await answerOperationalQuestion(input.question, config.readPolicy);
+    if (!input) return bad(english ? "Send a question of up to 800 characters." : "Envie uma pergunta de até 800 caracteres.", 400);
+    const { language } = input;
+    const operational = await answerOperationalQuestion(input.question, language, config.readPolicy);
     if (operational) return result(operational);
-    const sources = retrieveProjectSources(input.question, input.history);
-    if (!sources.length) return result(knowledgeAnswer(sources));
+    const sources = retrieveProjectSources(input.question, input.history, language);
+    if (!sources.length) return result(knowledgeAnswer(sources, language));
     const live = config.live;
-    if (!live) return result(knowledgeAnswer(sources, "unavailable"));
+    if (!live) return result(knowledgeAnswer(sources, language, "unavailable"));
     let budget: ReturnType<typeof withBudget>;
     try {
       budget = withBudget(live, now());
     } catch {
-      return result(knowledgeAnswer(sources, "unavailable"));
+      return result(knowledgeAnswer(sources, language, "unavailable"));
     }
-    if (!("claim" in budget) || !budget.claim) return result(knowledgeAnswer(sources, budget.reason));
+    if (!("claim" in budget) || !budget.claim) return result(knowledgeAnswer(sources, language, budget.reason));
     const claim = budget.claim;
     const cancellation = new AbortController();
     const signal = AbortSignal.any([
@@ -194,13 +208,13 @@ export function createProjectAssistantPost(config: Configuration) {
         };
         try {
           emit({ type: "generating" });
-          const generated = await live.generate(input.question, input.history, sources, signal, (text) => emit({ type: "delta", text }));
+          const generated = await live.generate(input.question, input.history, sources, signal, (text) => emit({ type: "delta", text }), language);
           const answer = validateProjectAnswer(generated.text, sources);
           emit({ type: "complete", answer: answer
             ? { ...answer, mode: "live", requestedModel: PROJECT_CHAT_MODEL, returnedModel: generated.model }
-            : knowledgeAnswer(sources, "unavailable") });
+            : knowledgeAnswer(sources, language, "unavailable") });
         } catch {
-          emit({ type: "complete", answer: knowledgeAnswer(sources, "unavailable") });
+          emit({ type: "complete", answer: knowledgeAnswer(sources, language, "unavailable") });
         } finally {
           try { releaseBudget(live, claim); } catch { /* A stale claim expires automatically. */ }
           if (!cancellation.signal.aborted) controller.close();

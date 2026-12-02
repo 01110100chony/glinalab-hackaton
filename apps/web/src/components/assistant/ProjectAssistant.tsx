@@ -1,8 +1,9 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  CHAT_HISTORY_LIMIT, CHAT_HISTORY_TEXT_LIMIT, CHAT_QUESTION_LIMIT, type ChatTurn, type ProjectAnswer,
+  CHAT_HISTORY_LIMIT, CHAT_HISTORY_TEXT_LIMIT, CHAT_QUESTION_LIMIT, type ChatTurn, type ProjectAnswer, type ProjectChatLanguage,
 } from "../../../../../packages/decision/project-assistant-contract.ts";
 import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
 import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
@@ -27,7 +28,7 @@ type Reply =
   | { kind: "answer"; answer: ProjectAnswer }
   | { kind: "note"; text: string; error?: boolean; manual?: boolean }
   | { kind: "study"; study: PolicyIntentStudyEntry };
-type Exchange = { id: number; question: string; reply?: Reply };
+type Exchange = { id: number; question: string; language: ProjectChatLanguage; reply?: Reply };
 type Progress = "search" | "generating" | "policy";
 
 const replyNotes = {
@@ -38,6 +39,7 @@ const replyNotes = {
 const destinations = { market: "Mercado", transfer: "Transferir", policies: "Políticas", activity: "Atividade", evidence: "Evidências" };
 
 export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNavigate: (section: WorkspaceSection) => void }) {
+  const { locale, t } = useLocale();
   const workspace = usePolicyWorkspace();
   const [value, setValue] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
@@ -90,7 +92,7 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
     const activeStudy = workspace.entry;
     setExchanges((old) => [...old.map((exchange) =>
       activeStudy && exchange.reply?.kind === "study" && exchange.reply.study.intent.analysisId === activeStudy.intent.analysisId
-        ? { ...exchange, reply: { kind: "study" as const, study: activeStudy } } : exchange), { id, question }]);
+        ? { ...exchange, reply: { kind: "study" as const, study: activeStudy } } : exchange), { id, question, language: locale }]);
     field.current?.focus({ preventScroll: true });
     const finish = (reply: Reply) => {
       setExchanges((old) => old.map((exchange) => exchange.id === id ? { ...exchange, reply } : exchange));
@@ -122,7 +124,7 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
         { role: "assistant" as const, text: reply.answer.text.slice(0, CHAT_HISTORY_TEXT_LIMIT) },
       ] : []).slice(-CHAT_HISTORY_LIMIT);
       setProgress("search");
-      const answer = await askProject(question, history, controller.signal, (event) => {
+      const answer = await askProject(question, locale, history, controller.signal, (event) => {
         if (event.type === "generating") setProgress("generating");
         else setPartial((current) => current + event.text);
       });
@@ -148,25 +150,24 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
       <SectionAssemblyStage section="home" ref={assembly} active={!hasConversation} className={styles.stage}>
         <section className={styles.workspace} aria-labelledby="project-assistant-title" data-testid="project-assistant">
           <div className={styles.tools}>
-            <span><ConversationIcon size={17} />Assistente do projeto</span>
+            <span><ConversationIcon size={17} />{t("Assistente do projeto")}</span>
             <div>
               <ProjectKnowledgeBase />
               {!hasConversation && <button type="button" className={styles.replay} onClick={() => assembly.current?.replay()}>
-                <RotateCcwIcon size={15} />Rever montagem
-              </button>}
+                <RotateCcwIcon size={15} />{t("Rever montagem")}</button>}
             </div>
           </div>
 
           {!hasConversation ? (
             <header className={styles.welcome}>
-              <h1 id="project-assistant-title" data-build-layer="text">Entenda o projeto.<br /><em>Experimente uma regra.</em></h1>
-              <p className={styles.definition} data-build-layer="text">Um mercado permissionado de ativos fictícios, com regras de transferência e negociação verificáveis.</p>
-              <p className={styles.introduction}>Pergunte sobre o LapLlace, consulte as evidências ou descreva uma mudança de política.</p>
+              <h1 id="project-assistant-title" data-build-layer="text">{t("Entenda o projeto.")}<br /><em>{t("Experimente uma regra.")}</em></h1>
+              <p className={styles.definition} data-build-layer="text">{t("Um mercado permissionado de ativos fictícios, com regras de transferência e negociação verificáveis.")}</p>
+              <p className={styles.introduction}>{t("Pergunte sobre o LapLlace, consulte as evidências ou descreva uma mudança de política.")}</p>
             </header>
           ) : (
             <div className={styles.threadArea}>
-              <h1 id="project-assistant-title" className="visually-hidden">Conversa com o LapLlace</h1>
-              <div className={styles.thread} ref={thread} tabIndex={0} role="region" aria-label="Mensagens da conversa"
+              <h1 id="project-assistant-title" className="visually-hidden">{t("Conversa com o LapLlace")}</h1>
+              <div className={styles.thread} ref={thread} tabIndex={0} role="region" aria-label={t("Mensagens da conversa")}
                 onScroll={(event) => {
                   const pane = event.currentTarget;
                   const end = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 52;
@@ -175,36 +176,35 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
                   setAtEnd(end);
                 }}>
                 <ol className={styles.messages}>
-                  {exchanges.map(({ id, question, reply }) => (
+                  {exchanges.map(({ id, question, language, reply }) => (
                     <li className={styles.exchange} key={id}>
-                      <p className={styles.userMessage}><span className="visually-hidden">Você. </span>{question}</p>
+                      <p className={styles.userMessage}><span className="visually-hidden">{t("Você.") + " "}</span>{question}</p>
                       <div className={styles.response}>
                         <p className={styles.assistantLabel}><ConversationIcon size={17} />LapLlace</p>
                         {reply?.kind === "answer" && <>
-                          <p className={styles.answerText}>{reply.answer.text}</p>
+                          <p className={styles.answerText} lang={language}>{reply.answer.text}</p>
                           <ProjectCitations ids={reply.answer.sources} />
                           {reply.answer.destination && <button type="button" className={styles.inlineLink}
-                            onClick={() => onNavigate(reply.answer.destination!)}>{destinations[reply.answer.destination]}<ArrowRightIcon size={15} /></button>}
+                            onClick={() => onNavigate(reply.answer.destination!)}>{t(destinations[reply.answer.destination])}<ArrowRightIcon size={15} /></button>}
                           <p className={styles.answerMeta}>
-                            {reply.answer.note ? replyNotes[reply.answer.note] : reply.answer.mode === "live" ?
-                              `${reply.answer.returnedModel || reply.answer.requestedModel || "Modelo"}${!reply.answer.returnedModel && reply.answer.requestedModel ? " (solicitado)" : ""} · Geração real` :
-                              reply.answer.mode === "read" ? "Leitura direta da referência" : "Base do projeto"}
+                            {reply.answer.note ? t(replyNotes[reply.answer.note]) : reply.answer.mode === "live" ?
+                              t(`${reply.answer.returnedModel || reply.answer.requestedModel || "Modelo"}${!reply.answer.returnedModel && reply.answer.requestedModel ? " (solicitado)" : ""} · Geração real`) :
+                              reply.answer.mode === "read" ? t("Leitura direta da referência") : t("Base do projeto")}
                           </p>
                         </>}
                         {reply?.kind === "note" && <>
-                          <p className={reply.error ? styles.error : styles.answerText}>{reply.text}</p>
-                          {reply.manual && <button type="button" className={styles.inlineLink} onClick={() => openPolicies(true)}>
-                            Editar parâmetros em Políticas <ArrowRightIcon size={14} />
+                          <p className={reply.error ? styles.error : styles.answerText}>{t(reply.text)}</p>
+                          {reply.manual && <button type="button" className={styles.inlineLink} onClick={() => openPolicies(true)}>{t("Editar parâmetros em Políticas") + " "}<ArrowRightIcon size={14} />
                           </button>}
                         </>}
                         {reply?.kind === "study" && (reply.study.intent.analysisId === workspace.entry?.intent.analysisId
                           ? <PolicyProposalCard location="home" onOpenPolicies={() => openPolicies()} />
                           : <PreviousProposal entry={reply.study} />)}
                         {!reply && (
-                          partial ? <p className={styles.answerText} data-testid="project-partial-answer">{visibleChatText(partial)}</p> :
+                          partial ? <p className={styles.answerText} lang={language} data-testid="project-partial-answer">{visibleChatText(partial)}</p> :
                             <p className={styles.progress}><span aria-hidden="true" />
-                              {progress === "policy" ? "Conferindo a intenção e a política de referência…" :
-                                progress === "generating" ? "Gerando a resposta…" : "Consultando a base…"}
+                              {progress === "policy" ? t("Conferindo a intenção e a política de referência…") :
+                                progress === "generating" ? t("Gerando a resposta…") : t("Consultando a base…")}
                             </p>
                         )}
                       </div>
@@ -212,22 +212,22 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
                   ))}
                 </ol>
               </div>
-              {!atEnd && <button type="button" className={styles.jump} onClick={scrollToLatest}>Ir para as últimas mensagens <ArrowRightIcon size={14} /></button>}
+              {!atEnd && <button type="button" className={styles.jump} onClick={scrollToLatest}>{t("Ir para as últimas mensagens") + " "}<ArrowRightIcon size={14} /></button>}
             </div>
           )}
 
           <div className={styles.composeArea}>
-            {!hasConversation && <div className={styles.suggestions} aria-label="Sugestões para preencher a mensagem" data-build-layer="leaf" data-build-priority="2">
+            {!hasConversation && <div className={styles.suggestions} aria-label={t("Sugestões para preencher a mensagem")} data-build-layer="leaf" data-build-priority="2">
               {suggestions.map(([label, Icon]) => <button key={label} type="button" className={styles.suggestion}
-                title="Preencher mensagem" onClick={() => { setValue(label); field.current?.focus(); }}>
-                <Icon size={17} /><span>{label}</span><ArrowRightIcon size={15} className={styles.suggestionArrow} />
+                title={t("Preencher mensagem")} onClick={() => { setValue(t(label)); field.current?.focus(); }}>
+                <Icon size={17} /><span>{t(label)}</span><ArrowRightIcon size={15} className={styles.suggestionArrow} />
               </button>)}
             </div>}
             <form className={styles.composer} data-build-layer={hasConversation ? undefined : "leaf"} data-build-priority="1"
               onSubmit={(event) => { event.preventDefault(); void send(); }}>
-              <label htmlFor={composerId} className="visually-hidden">Mensagem para o assistente</label>
+              <label htmlFor={composerId} className="visually-hidden">{t("Mensagem para o assistente")}</label>
               <textarea ref={field} id={composerId} rows={2} value={value} maxLength={CHAT_QUESTION_LIMIT}
-                placeholder="Pergunte sobre o projeto ou descreva uma mudança de regra…"
+                placeholder={t("Pergunte sobre o projeto ou descreva uma mudança de regra…")}
                 onChange={(event) => setValue(event.target.value)}
                 onCompositionStart={() => { composing.current = true; }}
                 onCompositionEnd={() => { composing.current = false; }}
@@ -242,19 +242,19 @@ export function ProjectAssistant({ active, onNavigate }: { active: boolean; onNa
                 inflight.current?.abort();
                 field.current?.focus({ preventScroll: true });
               }}>
-                <StopIcon size={17} /><span>Interromper</span>
+                <StopIcon size={17} /><span>{t("Interromper")}</span>
               </button> : <button key="send" type="submit" className={styles.send} disabled={!value.trim()}>
-                <ArrowUpIcon size={19} /><span>Enviar</span>
+                <ArrowUpIcon size={19} /><span>{t("Enviar")}</span>
               </button>}
             </form>
             <div className={styles.composerMeta}>
-              <span>{hasConversation ? "Digite Enter para enviar · Shift+Enter para nova linha" : "As sugestões preenchem o campo. Você envia quando quiser."}</span>
-              <span>Use exemplos fictícios</span>
+              <span>{hasConversation ? t("Digite Enter para enviar · Shift+Enter para nova linha") : t("As sugestões preenchem o campo. Você envia quando quiser.")}</span>
+              <span>{t("Use exemplos fictícios")}</span>
             </div>
           </div>
           <div className="visually-hidden" role="status" aria-atomic="true">
-            {progress === "search" ? "Consultando a base." : progress === "generating" ? "Gerando a resposta." :
-              progress === "policy" ? "Analisando a política." : announce}
+            {progress === "search" ? t("Consultando a base.") : progress === "generating" ? t("Gerando a resposta.") :
+              progress === "policy" ? t("Analisando a política.") : t(announce)}
           </div>
         </section>
       </SectionAssemblyStage>

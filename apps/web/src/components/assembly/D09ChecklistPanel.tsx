@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import type { WorkspaceSection } from "../shell/AppShell";
 import {
   ArrowRightIcon,
@@ -174,6 +175,7 @@ export function D09ChecklistPanel({
   onNavigateSection,
   githubUrl,
 }: D09ChecklistPanelProps) {
+  const { t } = useLocale();
   if (!open) return null;
 
   const radius = 20;
@@ -183,7 +185,7 @@ export function D09ChecklistPanel({
     <div
       className={`${styles.overlay} panel-enter`}
       role="region"
-      aria-label="Infográfico de competências do Desafio 09"
+      aria-label={t("Infográfico de competências do Desafio 09")}
       data-testid="d09-checklist-panel"
     >
       <div className={styles.sheet}>
@@ -207,20 +209,17 @@ export function D09ChecklistPanel({
             </div>
 
             <div className={styles.headerCopy}>
-              <p className={`${styles.kicker} mono-tech`}>DESAFIO 09 · HACKLAB GLINA 2026</p>
-              <h2 className={styles.title}>Competências entregues pelo LapLlace</h2>
-              <p className={styles.subtitle}>
-                Mapa infográfico das capacidades implementadas, com origem de verificação explícita e
-                acesso direto a cada módulo da demonstração.
-              </p>
+              <p className={`${styles.kicker} mono-tech`}>{t("DESAFIO 09 · HACKLAB GLINA 2026")}</p>
+              <h2 className={styles.title}>{t("Competências entregues pelo LapLlace")}</h2>
+              <p className={styles.subtitle}>{t("Mapa infográfico das capacidades implementadas, com origem de verificação explícita e acesso direto a cada módulo da demonstração.")}</p>
             </div>
           </div>
 
           <div className={styles.headerRight}>
-            <div className={styles.legend} aria-label="Legenda de origem das provas">
+            <div className={styles.legend} aria-label={t("Legenda de origem das provas")}>
               <span className={`${styles.legendChip} ${styles.originSepolia}`}>Sepolia 11155111</span>
               <span className={`${styles.legendChip} ${styles.originFoundry}`}>Anvil · Foundry</span>
-              <span className={`${styles.legendChip} ${styles.originInterface}`}>Interface ao vivo</span>
+              <span className={`${styles.legendChip} ${styles.originInterface}`}>{t("Interface ao vivo")}</span>
             </div>
 
             <button
@@ -230,7 +229,7 @@ export function D09ChecklistPanel({
               data-testid="d09-checklist-close-btn"
             >
               <CloseIcon size={15} />
-              <span>Voltar à visão 3D</span>
+              <span>{t("Voltar à visão 3D")}</span>
             </button>
           </div>
         </header>
@@ -240,9 +239,9 @@ export function D09ChecklistPanel({
             <article key={pillar.id} className={styles.pillar}>
               <div className={styles.pillarHead}>
                 <div>
-                  <span className={`${styles.pillarIndex} mono-tech`}>{pillar.index}</span>
-                  <h3 className={styles.pillarTitle}>{pillar.title}</h3>
-                  <p className={styles.pillarSub}>{pillar.subtitle}</p>
+                  <span className={`${styles.pillarIndex} mono-tech`}>{t(pillar.index)}</span>
+                  <h3 className={styles.pillarTitle}>{t(pillar.title)}</h3>
+                  <p className={styles.pillarSub}>{t(pillar.subtitle)}</p>
                 </div>
 
                 <button
@@ -258,7 +257,7 @@ export function D09ChecklistPanel({
                   }}
                   data-testid={`d09-jump-${pillar.targetSection}`}
                 >
-                  <span>{pillar.targetLabel}</span>
+                  <span>{t(pillar.targetLabel)}</span>
                   <ArrowRightIcon size={13} />
                 </button>
               </div>
@@ -278,12 +277,12 @@ export function D09ChecklistPanel({
                       </span>
                       <div className={styles.checkBody}>
                         <div className={styles.checkTop}>
-                          <strong className={styles.checkTitle}>{item.title}</strong>
+                          <strong className={styles.checkTitle}>{t(item.title)}</strong>
                           <span className={`${styles.originBadge} ${originClass} mono-tech`}>
-                            {item.originLabel}
+                            {t(item.originLabel)}
                           </span>
                         </div>
-                        <p className={styles.checkDetail}>{item.detail}</p>
+                        <p className={styles.checkDetail}>{t(item.detail)}</p>
                       </div>
                     </li>
                   );
@@ -294,9 +293,7 @@ export function D09ChecklistPanel({
         </div>
 
         <footer className={styles.footer}>
-          <p className={`${styles.footerNote} mono-tech`}>
-            ATIVOS FICTÍCIOS (EURf · USDf · PILOT) · SEM VALOR MONETÁRIO · REDE ALVO SEPOLIA
-          </p>
+          <p className={`${styles.footerNote} mono-tech`}>{t("ATIVOS FICTÍCIOS (EURf · USDf · PILOT) · SEM VALOR MONETÁRIO · REDE ALVO SEPOLIA")}</p>
 
           <div className={styles.footerActions}>
             <a
@@ -307,7 +304,7 @@ export function D09ChecklistPanel({
               data-testid="d09-checklist-github-link"
             >
               <GitHubIcon size={15} />
-              <span>Ver código no GitHub</span>
+              <span>{t("Ver código no GitHub")}</span>
               <ArrowUpRightIcon size={13} />
             </a>
 
@@ -320,7 +317,7 @@ export function D09ChecklistPanel({
               }}
               data-testid="d09-checklist-enter-btn"
             >
-              <span>Explorar demonstração</span>
+              <span>{t("Explorar demonstração")}</span>
               <ArrowUpRightIcon size={15} />
             </button>
           </div>

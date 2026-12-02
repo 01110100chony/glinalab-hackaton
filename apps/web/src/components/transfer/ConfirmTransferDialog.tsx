@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useCallback, useId } from "react";
 import type { Asset, UIntDec } from "@lapllace/contracts-api";
 import { formatAtomsParts } from "../integration/atoms";
@@ -42,6 +43,7 @@ export function ConfirmTransferDialog({
   onCancel,
   onConfirm,
 }: ConfirmTransferDialogProps) {
+  const { locale, t } = useLocale();
   const titleId = useId();
   const handleClose = useCallback(
     (returnValue: string) => {
@@ -55,7 +57,7 @@ export function ConfirmTransferDialog({
   );
 
   const dialogRef = useModalDialog({ open, onClose: handleClose });
-  const parts = formatAtomsParts(amountAtoms);
+  const parts = formatAtomsParts(amountAtoms, locale);
 
   return (
     <dialog
@@ -66,16 +68,14 @@ export function ConfirmTransferDialog({
     >
       <div className={styles.header}>
         <div>
-          <p className={styles.kicker}>Revisão</p>
-          <h2 id={titleId} className={styles.title}>
-            Confira o movimento.
-          </h2>
+          <p className={styles.kicker}>{t("Revisão")}</p>
+          <h2 id={titleId} className={styles.title}>{t("Confira o movimento.")}</h2>
         </div>
         <button
           type="button"
           className={styles.closeBtn}
           onClick={() => dialogRef.current?.close("cancel")}
-          aria-label="Fechar revisão"
+          aria-label={t("Fechar revisão")}
         >
           <CloseIcon size={16} />
         </button>
@@ -84,55 +84,53 @@ export function ConfirmTransferDialog({
       <div className={styles.body}>
         <div className={styles.amountBlock}>
           <div className={`${styles.amountDisplay} tabular-nums`}>
-            {parts.compact}
-            <span className={styles.amountUnit}>{asset}</span>
+            {t(parts.compact)}
+            <span className={styles.amountUnit}>{t(asset)}</span>
           </div>
-          <p className={`${styles.exactLine} tabular-nums`}>
-            Valor exato: {parts.full} {asset}
+          <p className={`${styles.exactLine} tabular-nums`}>{t("Valor exato:") + " "}{t(parts.full)} {t(asset)}
           </p>
         </div>
 
         <dl className={styles.list}>
           <div className={styles.row}>
-            <dt>De</dt>
-            <dd>{senderDisplay}</dd>
+            <dt>{t("De")}</dt>
+            <dd>{t(senderDisplay)}</dd>
           </div>
           <div className={styles.row}>
-            <dt>Para</dt>
-            <dd>{recipientDisplay}</dd>
+            <dt>{t("Para")}</dt>
+            <dd>{t(recipientDisplay)}</dd>
           </div>
           <div className={styles.row}>
-            <dt>Política verificada</dt>
-            <dd>{policyContext}</dd>
+            <dt>{t("Política verificada")}</dt>
+            <dd>{t(policyContext)}</dd>
           </div>
           <div className={styles.row}>
-            <dt>Fonte da consulta</dt>
-            <dd>{sourceLabel}</dd>
+            <dt>{t("Fonte da consulta")}</dt>
+            <dd>{t(sourceLabel)}</dd>
           </div>
           <div className={styles.row}>
-            <dt>Rede</dt>
-            <dd>{networkLabel}</dd>
+            <dt>{t("Rede")}</dt>
+            <dd>{t(networkLabel)}</dd>
           </div>
           {extraRows?.map((item) => (
             <div key={item.label} className={styles.row}>
-              <dt>{item.label}</dt>
-              <dd className="tabular-nums">{item.value}</dd>
+              <dt>{t(item.label)}</dt>
+              <dd className="tabular-nums">{t(item.value)}</dd>
             </div>
           ))}
         </dl>
 
         <details className={styles.disclosure}>
           <summary className={styles.disclosureSummary}>
-            <span>Detalhes técnicos</span>
+            <span>{t("Detalhes técnicos")}</span>
             <ChevronDownIcon size={15} className={styles.chevron} />
           </summary>
-          <p className={styles.techCode}>
-            Quantidade em atoms (10^-6): {amountAtoms}
-            {technicalDetail ? ` · ${technicalDetail}` : ""}
+          <p className={styles.techCode}>{t("Quantidade em atoms (10^-6):") + " "}{t(amountAtoms)}
+            {technicalDetail ? t(` · ${technicalDetail}`) : ""}
           </p>
         </details>
 
-        <p className={styles.note}>{note}</p>
+        <p className={styles.note}>{t(note)}</p>
       </div>
 
       <div className={styles.footer}>
@@ -142,9 +140,7 @@ export function ConfirmTransferDialog({
           autoFocus
           onClick={() => dialogRef.current?.close("cancel")}
           data-testid="confirm-cancel-btn"
-        >
-          Voltar
-        </button>
+        >{t("Voltar")}</button>
         <button
           type="button"
           className={styles.confirmBtn}
@@ -152,7 +148,7 @@ export function ConfirmTransferDialog({
           onClick={() => dialogRef.current?.close("confirm")}
           data-testid="confirm-submit-btn"
         >
-          <span>{confirmLabel}</span>
+          <span>{t(confirmLabel)}</span>
           <ArrowRightIcon size={15} />
         </button>
       </div>

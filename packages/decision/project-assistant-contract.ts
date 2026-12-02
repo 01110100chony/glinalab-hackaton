@@ -39,6 +39,8 @@ export interface ProjectKnowledge {
   sources: readonly ProjectSource[];
 }
 
+export type ProjectChatLanguage = "pt-BR" | "en";
+
 export interface ChatTurn {
   role: "user" | "assistant";
   text: string;

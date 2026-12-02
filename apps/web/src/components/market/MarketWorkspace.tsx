@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AssessmentAccess } from "../integration/AssessmentAccess";
@@ -199,6 +200,7 @@ function buildProposalEvidence(
 }
 
 export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
+  const { locale, t } = useLocale();
   const [selectedRole, setRole] = useState<MarketRole>("seller");
   const [admittedSession, setAdmittedSession] = useState<MarketAdmissionSession | null>(null);
   const [admissionState, setAdmissionState] = useState(initialAdmissionState);
@@ -742,7 +744,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         },
       },
       {
-        summary: `Criar oferta integral de ${formatAtomsParts(parsed.atoms).compact} EURf`,
+        summary: `Criar oferta integral de ${formatAtomsParts(parsed.atoms, locale).compact} EURf`,
         asset: "EURf",
         amountAtoms: parsed.atoms,
         senderDisplay: "Vendedor (sessão de demonstração)",
@@ -778,7 +780,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         asset: "EURf",
         amountAtoms: selectedOffer.baseAmountAtoms,
         senderDisplay: "Comprador (sessão de demonstração)",
-        recipientDisplay: `Oferta #${selectedOffer.id} · taxa ${formatAtomsParts(parsedRate.atoms).full} USDf/EURf`,
+        recipientDisplay: `Oferta #${selectedOffer.id} · taxa ${formatAtomsParts(parsedRate.atoms, locale).full} USDf/EURf`,
       },
     );
   }
@@ -797,7 +799,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         args: { asset, amountAtoms: parsed.atoms },
       },
       {
-        summary: `Conceder autorização de gasto de ${formatAtomsParts(parsed.atoms).compact} ${asset}`,
+        summary: `Conceder autorização de gasto de ${formatAtomsParts(parsed.atoms, locale).compact} ${asset}`,
         asset,
         amountAtoms: parsed.atoms,
         senderDisplay: role === "seller" ? "Vendedor" : "Comprador",
@@ -819,7 +821,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       kind={attempt && verdictKind === "idle" ? "pending" : verdictKind}
       headingLeft="Verificação de mercado"
       headingRight={book ? `${networkLabel} · versão ${book.policyRef.activationEpoch}` : "Consulta do próprio recibo"}
-      title={attempt && verdictKind === "idle" ? "Confirmação pendente." : verdictTitle}
+      title={attempt && verdictKind === "idle" ? t("Confirmação pendente.") : t(verdictTitle)}
       description={
         attempt && verdictKind === "idle"
           ? `Tentativa ${attempt.actionName} preservada com a mesma chave de idempotência. Consulte o recibo antes de iniciar nova ação.`
@@ -859,26 +861,21 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   );
 
   return (
-    <section className={styles.section} aria-label="Mercado secundário" data-testid="market-section">
+    <section className={styles.section} aria-label={t("Mercado secundário")} data-testid="market-section">
       <div className={styles.headerRow}>
         <div>
-          <p className={styles.kicker} data-build-layer="text">
-            Mercado secundário · EURf / USDf
-          </p>
-          <h1 className={styles.title} data-build-layer="text">
-            Mercado.
-          </h1>
+          <p className={styles.kicker} data-build-layer="text">{t("Mercado secundário · EURf / USDf")}</p>
+          <h1 className={styles.title} data-build-layer="text">{t("Mercado.")}</h1>
           {authorizedRole ? (
-            <p className={styles.sessionMeta} data-testid="market-admission-active">
-              Sessão de demonstração ativa ({authorizedRole === "seller" ? "Vendedor" : "Comprador"})
-              {admittedSession ? " · expira em " + formatBrasiliaTimestamp(admittedSession.expiresAt) : null}
+            <p className={styles.sessionMeta} data-testid="market-admission-active">{t("Sessão de demonstração ativa (")}{authorizedRole === "seller" ? t("Vendedor") : t("Comprador")})
+              {admittedSession ? t(" · expira em ") + formatBrasiliaTimestamp(admittedSession.expiresAt, locale) : null}
             </p>
           ) : null}
         </div>
 
         <div className={styles.headerControls}>
           {book ? (
-            <div className={styles.roleSwitch} role="group" aria-label="Perspectiva no mercado">
+            <div className={styles.roleSwitch} role="group" aria-label={t("Perspectiva no mercado")}>
               <button
                 type="button"
                 className={`${styles.roleBtn} ${role === "seller" ? styles.roleBtnActive : ""}`}
@@ -886,9 +883,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 disabled={authorizedRole !== undefined && authorizedRole !== "seller"}
                 onClick={() => setRole("seller")}
                 data-testid="market-role-seller"
-              >
-                Vendedor (EURf)
-              </button>
+              >{t("Vendedor (EURf)")}</button>
               <button
                 type="button"
                 className={`${styles.roleBtn} ${role === "buyer" ? styles.roleBtnActive : ""}`}
@@ -896,9 +891,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 disabled={authorizedRole !== undefined && authorizedRole !== "buyer"}
                 onClick={() => setRole("buyer")}
                 data-testid="market-role-buyer"
-              >
-                Comprador (USDf)
-              </button>
+              >{t("Comprador (USDf)")}</button>
             </div>
           ) : null}
 
@@ -910,15 +903,15 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             data-testid="market-refresh-btn"
           >
             <RotateCcwIcon size={14} />
-            <span>Atualizar livro</span>
+            <span>{t("Atualizar livro")}</span>
           </button>
         </div>
       </div>
 
       {loading && !book ? (
         <div className={styles.unavailableBox} role="status">
-          <h2 className={styles.unavailableTitle}>Carregando livro de ofertas…</h2>
-          <p className={styles.unavailableDesc}>Consultando snapshot canônico do mercado.</p>
+          <h2 className={styles.unavailableTitle}>{t("Carregando livro de ofertas…")}</h2>
+          <p className={styles.unavailableDesc}>{t("Consultando snapshot canônico do mercado.")}</p>
         </div>
       ) : unavailable || !book ? (
         <div className={styles.unavailableStack}>
@@ -931,27 +924,26 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           >
             <h2 className={styles.unavailableTitle} data-build-layer="text">
               {unavailable?.code === "NOT_AUTHORIZED"
-                ? "Entre com um papel para negociar."
-                : "Mercado indisponível nesta sessão."}
+                ? t("Entre com um papel para negociar.")
+                : t("Mercado indisponível nesta sessão.")}
             </h2>
             <p className={styles.unavailableDesc} data-build-layer="text">
-              {unavailable?.message ?? "Não foi possível atualizar os dados sem sessão ativa."} Nenhuma
-              oferta, cotação ou liquidação fictícia é exibida sem resposta real de{" "}
+              {t(unavailable?.message) ?? t("Não foi possível atualizar os dados sem sessão ativa.")}{" " + t("Nenhuma oferta, cotação ou liquidação fictícia é exibida sem resposta real de")}{" "}
               <code>/api/offers</code>.
             </p>
 
-            <p><Link href="/?view=evidence">Consultar recibos da Sepolia</Link></p>
+            <p><Link href="/?view=evidence">{t("Consultar recibos da Sepolia")}</Link></p>
             <div className={styles.admissionPanel} data-testid="market-admission-panel" data-build-layer="leaf">
               <div className={styles.admissionHeader}>
-                <strong className={styles.subTitle}>Escolha como participar</strong>
+                <strong className={styles.subTitle}>{t("Escolha como participar")}</strong>
                 <span className={styles.metaText} data-testid="market-admission-label">
-                  {admissionLabels[admissionUnavailable ? "unavailable" : admissionState.kind]}
+                  {t(admissionLabels[admissionUnavailable ? "unavailable" : admissionState.kind])}
                 </span>
               </div>
               <p className={styles.admissionMessage} data-testid="market-admission-status">
                 {marketUnavailable && admissionState.kind === "idle"
-                  ? "A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde."
-                  : admissionState.message}
+                  ? t("A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde.")
+                  : t(admissionState.message)}
               </p>
               {!admittedSession && (
                 <AssessmentAccess code={assessmentCode} onChange={setAssessmentCode} disabled={busy || admissionUnavailable} />
@@ -963,18 +955,14 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                   disabled={busy || admissionUnavailable}
                   onClick={() => void handleStartAdmission("seller")}
                   data-testid="market-admit-seller"
-                >
-                  Entrar como Vendedor (EURf)
-                </button>
+                >{t("Entrar como Vendedor (EURf)")}</button>
                 <button
                   type="button"
                   className={styles.secondaryBtn}
                   disabled={busy || admissionUnavailable}
                   onClick={() => void handleStartAdmission("buyer")}
                   data-testid="market-admit-buyer"
-                >
-                  Entrar como Comprador (USDf)
-                </button>
+                >{t("Entrar como Comprador (USDf)")}</button>
                 {admissionState.kind === "ambiguous" && admissionState.role && admissionState.challengeReady ? (
                   <button
                     type="button"
@@ -982,9 +970,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                     disabled={busy}
                     onClick={() => void handleStartAdmission(admissionState.role!, true)}
                     data-testid="market-recover-admission-btn"
-                  >
-                    Retomar admissão pendente
-                  </button>
+                  >{t("Retomar admissão pendente")}</button>
                 ) : null}
               </div>
             </div>
@@ -996,13 +982,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 disabled={busy}
                 onClick={() => void loadBook()}
                 data-testid="market-retry-btn"
-              >
-                Tentar novamente
-              </button>
+              >{t("Tentar novamente")}</button>
               {onBackToTransfer ? (
-                <button type="button" className={styles.secondaryBtn} onClick={onBackToTransfer}>
-                  Voltar para Transferir
-                </button>
+                <button type="button" className={styles.secondaryBtn} onClick={onBackToTransfer}>{t("Voltar para Transferir")}</button>
               ) : null}
             </div>
           </div>
@@ -1015,52 +997,48 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             <div className={styles.balanceBar}>
               <div className={styles.balanceGroup}>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Saldo EURf</span>
+                  <span className={styles.balanceLabel}>{t("Saldo EURf")}</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
-                    {formatAtomsParts(activeBalances.EURf.balanceAtoms).compact}
+                    {t(formatAtomsParts(activeBalances.EURf.balanceAtoms, locale).compact)}
                     <span className={styles.balanceUnit}>EURf</span>
                   </strong>
                 </div>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Autorização EURf</span>
+                  <span className={styles.balanceLabel}>{t("Autorização EURf")}</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
-                    {formatAtomsParts(activeBalances.EURf.allowanceAtoms).compact}
+                    {t(formatAtomsParts(activeBalances.EURf.allowanceAtoms, locale).compact)}
                     <span className={styles.balanceUnit}>EURf</span>
                   </strong>
                 </div>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Saldo USDf</span>
+                  <span className={styles.balanceLabel}>{t("Saldo USDf")}</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
-                    {formatAtomsParts(activeBalances.USDf.balanceAtoms).compact}
+                    {t(formatAtomsParts(activeBalances.USDf.balanceAtoms, locale).compact)}
                     <span className={styles.balanceUnit}>USDf</span>
                   </strong>
                 </div>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Autorização USDf</span>
+                  <span className={styles.balanceLabel}>{t("Autorização USDf")}</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
-                    {formatAtomsParts(activeBalances.USDf.allowanceAtoms).compact}
+                    {t(formatAtomsParts(activeBalances.USDf.allowanceAtoms, locale).compact)}
                     <span className={styles.balanceUnit}>USDf</span>
                   </strong>
                 </div>
               </div>
-              <p className={styles.invariantNote}>
-                Sem custódia prévia e sem preenchimento parcial. Autorização de gasto permite movimentar
-                o token; elegibilidade continua restrita ao registro.
-              </p>
+              <p className={styles.invariantNote}>{t("Sem custódia prévia e sem preenchimento parcial. Autorização de gasto permite movimentar o token; elegibilidade continua restrita ao registro.")}</p>
             </div>
           ) : null}
 
           <div className={styles.workspace}>
             <div className={styles.bookColumn} data-build-layer="frame" data-build-connect="1">
               <div className={styles.columnHeading}>
-                <h2 className={styles.subTitle}>Livro de ofertas ({filteredOffers.length})</h2>
-                <span className={`${styles.metaText} tabular-nums`}>
-                  Bloco {book.snapshot.blockNumber} · {book.pagesLoaded}{" "}
-                  {book.pagesLoaded === 1 ? "página" : "páginas"}
+                <h2 className={styles.subTitle}>{t("Livro de ofertas (")}{filteredOffers.length})</h2>
+                <span className={`${styles.metaText} tabular-nums`}>{t("Bloco") + " "}{t(book.snapshot.blockNumber)} · {book.pagesLoaded}{" "}
+                  {book.pagesLoaded === 1 ? t("página") : t("páginas")}
                 </span>
               </div>
 
-              <div className={styles.filterBar} role="group" aria-label="Filtrar ofertas">
+              <div className={styles.filterBar} role="group" aria-label={t("Filtrar ofertas")}>
                 {(
                   [
                     { id: "all", label: "Todas" },
@@ -1076,15 +1054,14 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                     aria-pressed={offerFilter === item.id}
                     onClick={() => setOfferFilter(item.id)}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </button>
                 ))}
               </div>
 
               {filteredOffers.length === 0 ? (
-                <p className={styles.metaText}>
-                  Nenhuma oferta neste recorte no snapshot atual.{" "}
-                  {role === "seller" ? "Crie uma oferta integral abaixo." : "Aguardando ofertas."}
+                <p className={styles.metaText}>{t("Nenhuma oferta neste recorte no snapshot atual.")}{" "}
+                  {role === "seller" ? t("Crie uma oferta integral abaixo.") : t("Aguardando ofertas.")}
                 </p>
               ) : (
                 <div className={styles.offerList} role="list">
@@ -1103,17 +1080,15 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         data-testid={`market-offer-${offer.id}`}
                       >
                         <div className={styles.offerMain}>
-                          <span className={`${styles.offerAmount} tabular-nums`}>
-                            Oferta #{offer.id} · {formatAtomsParts(offer.baseAmountAtoms).compact}{" "}
+                          <span className={`${styles.offerAmount} tabular-nums`}>{t("Oferta #")}{t(offer.id)} · {t(formatAtomsParts(offer.baseAmountAtoms, locale).compact)}{" "}
                             EURf
                           </span>
-                          <span className={styles.metaText}>
-                            Vendedor {abbreviateHex(offer.seller, 6, 4)} · expira em{" "}
-                            {formatBrasiliaTimestamp(offer.expiresAt)}
+                          <span className={styles.metaText}>{t("Vendedor") + " "}{t(abbreviateHex(offer.seller, 6, 4))}{" " + t("· expira em")}{" "}
+                            {t(formatBrasiliaTimestamp(offer.expiresAt, locale))}
                           </span>
                         </div>
                         <span className={`${styles.stateTag} ${stateClass}`}>
-                          {OFFER_STATE_LABELS[offer.state]}
+                          {t(OFFER_STATE_LABELS[offer.state])}
                         </span>
                       </button>
                     );
@@ -1124,8 +1099,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               {selectedOffer ? (
                 <div className={styles.proposalList} data-testid="market-proposals-panel">
                   <div className={styles.columnHeading}>
-                    <h3 className={styles.subTitle}>
-                      Propostas integrais na oferta #{selectedOffer.id} ({offerProposals.length})
+                    <h3 className={styles.subTitle}>{t("Propostas integrais na oferta #")}{t(selectedOffer.id)} ({offerProposals.length})
                     </h3>
                     {role === "seller" && selectedOffer.state === "OPEN" ? (
                       <button
@@ -1144,21 +1118,17 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                             },
                           )
                         }
-                      >
-                        Cancelar oferta
-                      </button>
+                      >{t("Cancelar oferta")}</button>
                     ) : null}
                   </div>
 
                   {offerProposals.length === 0 ? (
-                    <p className={styles.metaText}>
-                      Nenhuma proposta integral recebida para esta oferta.
-                    </p>
+                    <p className={styles.metaText}>{t("Nenhuma proposta integral recebida para esta oferta.")}</p>
                   ) : (
                     offerProposals.map((proposal) => {
-                      const rateParts = formatAtomsParts(proposal.bidRateMicros);
+                      const rateParts = formatAtomsParts(proposal.bidRateMicros, locale);
                       const refRate = selectedOffer.referenceRateMicros
-                        ? formatAtomsParts(selectedOffer.referenceRateMicros).full
+                        ? formatAtomsParts(selectedOffer.referenceRateMicros, locale).full
                         : null;
                       return (
                         <article
@@ -1168,9 +1138,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         >
                           <div className={styles.proposalHeader}>
                             <div>
-                              <span className={styles.kicker}>Proposta #{proposal.id}</span>
+                              <span className={styles.kicker}>{t("Proposta #")}{t(proposal.id)}</span>
                               <div className={`${styles.rateHero} tabular-nums`}>
-                                {rateParts.full} USDf / EURf
+                                {t(rateParts.full)} USDf / EURf
                               </div>
                             </div>
                             <span
@@ -1182,64 +1152,64 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                     : styles.stateWarn
                               }`}
                             >
-                              {PROPOSAL_STATE_LABELS[proposal.state]}
+                              {t(PROPOSAL_STATE_LABELS[proposal.state])}
                             </span>
                           </div>
 
                           <dl className={styles.breakdownList}>
                             <div className={styles.breakdownRow}>
-                              <dt>Quantidade</dt>
+                              <dt>{t("Quantidade")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(selectedOffer.baseAmountAtoms).compact} EURf
+                                {t(formatAtomsParts(selectedOffer.baseAmountAtoms, locale).compact)} EURf
                               </dd>
                             </div>
                             {refRate ? (
                               <div className={styles.breakdownRow}>
-                                <dt>Cotação de referência</dt>
-                                <dd className="tabular-nums">{refRate} USDf/EURf</dd>
+                                <dt>{t("Cotação de referência")}</dt>
+                                <dd className="tabular-nums">{t(refRate)} USDf/EURf</dd>
                               </div>
                             ) : null}
                             <div className={styles.breakdownRow}>
-                              <dt>Pagamento bruto</dt>
+                              <dt>{t("Pagamento bruto")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.grossQuoteAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.grossQuoteAtoms, locale).full)} USDf
                               </dd>
                             </div>
                             <div className={styles.breakdownRow}>
                               <dt>Spread</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.spreadAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.spreadAtoms, locale).full)} USDf
                               </dd>
                             </div>
                             <div className={styles.breakdownRow}>
-                              <dt>Penalidade comercial (taxa)</dt>
+                              <dt>{t("Penalidade comercial (taxa)")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.penaltyAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.penaltyAtoms, locale).full)} USDf
                               </dd>
                             </div>
                             <div className={`${styles.breakdownRow} ${styles.breakdownHighlight}`}>
-                              <dt>Recebimento líquido do vendedor</dt>
+                              <dt>{t("Recebimento líquido do vendedor")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.sellerNetAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.sellerNetAtoms, locale).full)} USDf
                               </dd>
                             </div>
                             <div className={`${styles.breakdownRow} ${styles.breakdownHighlight}`}>
-                              <dt>Total do comprador</dt>
+                              <dt>{t("Total do comprador")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.totalBuyerAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.totalBuyerAtoms, locale).full)} USDf
                               </dd>
                             </div>
                             <div className={styles.breakdownRow}>
-                              <dt>Receita fictícia da estrutura</dt>
+                              <dt>{t("Receita fictícia da estrutura")}</dt>
                               <dd className="tabular-nums">
-                                {formatAtomsParts(proposal.terms.treasuryAtoms).full} USDf
+                                {t(formatAtomsParts(proposal.terms.treasuryAtoms, locale).full)} USDf
                               </dd>
                             </div>
                           </dl>
 
                           <div className={styles.proposalFooter}>
                             <p className={styles.termsHashLine}>
-                              termsHash: {abbreviateHex(proposal.terms.termsHash, 12, 10)}
+                              termsHash: {t(abbreviateHex(proposal.terms.termsHash, 12, 10))}
                             </p>
                             <button
                               type="button"
@@ -1249,7 +1219,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                               }
                             >
                               <FileSearchIcon size={14} />
-                              <span>Evidência da proposta</span>
+                              <span>{t("Evidência da proposta")}</span>
                             </button>
                           </div>
 
@@ -1277,27 +1247,27 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                           asset: "USDf",
                                           amountAtoms: proposal.terms.sellerNetAtoms,
                                           senderDisplay: "Vendedor (envia EURf integral)",
-                                          recipientDisplay: `Comprador ${abbreviateHex(proposal.buyer, 6, 4)} (paga ${formatAtomsParts(proposal.terms.totalBuyerAtoms).compact} USDf)`,
+                                          recipientDisplay: `Comprador ${abbreviateHex(proposal.buyer, 6, 4)} (paga ${formatAtomsParts(proposal.terms.totalBuyerAtoms, locale).compact} USDf)`,
                                           extraRows: [
                                             {
                                               label: "Pagamento bruto",
-                                              value: `${formatAtomsParts(proposal.terms.grossQuoteAtoms).full} USDf`,
+                                              value: `${formatAtomsParts(proposal.terms.grossQuoteAtoms, locale).full} USDf`,
                                             },
                                             {
                                               label: "Spread",
-                                              value: `${formatAtomsParts(proposal.terms.spreadAtoms).full} USDf`,
+                                              value: `${formatAtomsParts(proposal.terms.spreadAtoms, locale).full} USDf`,
                                             },
                                             {
                                               label: "Penalidade comercial",
-                                              value: `${formatAtomsParts(proposal.terms.penaltyAtoms).full} USDf`,
+                                              value: `${formatAtomsParts(proposal.terms.penaltyAtoms, locale).full} USDf`,
                                             },
                                             {
                                               label: "Recebimento líquido",
-                                              value: `${formatAtomsParts(proposal.terms.sellerNetAtoms).full} USDf`,
+                                              value: `${formatAtomsParts(proposal.terms.sellerNetAtoms, locale).full} USDf`,
                                             },
                                             {
                                               label: "Receita fictícia da estrutura",
-                                              value: `${formatAtomsParts(proposal.terms.treasuryAtoms).full} USDf`,
+                                              value: `${formatAtomsParts(proposal.terms.treasuryAtoms, locale).full} USDf`,
                                             },
                                           ],
                                           technicalDetail: `termsHash: ${proposal.terms.termsHash}`,
@@ -1305,9 +1275,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                       )
                                     }
                                     data-testid={`accept-proposal-${proposal.id}`}
-                                  >
-                                    Aceitar e liquidar
-                                  </button>
+                                  >{t("Aceitar e liquidar")}</button>
                                   <button
                                     type="button"
                                     className={styles.secondaryBtn}
@@ -1327,9 +1295,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                         },
                                       )
                                     }
-                                  >
-                                    Recusar
-                                  </button>
+                                  >{t("Recusar")}</button>
                                 </>
                               ) : (
                                 <button
@@ -1351,9 +1317,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                       },
                                     )
                                   }
-                                >
-                                  Retirar proposta
-                                </button>
+                                >{t("Retirar proposta")}</button>
                               )}
                             </div>
                           ) : null}
@@ -1367,10 +1331,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               <div className={styles.formPanel}>
                 {role === "seller" ? (
                   <>
-                    <h3 className={styles.subTitle}>Nova oferta integral (EURf)</h3>
+                    <h3 className={styles.subTitle}>{t("Nova oferta integral (EURf)")}</h3>
                     <div className={styles.formRow}>
                       <div className={styles.field}>
-                        <label htmlFor="market-offer-amount">Quantidade (EURf)</label>
+                        <label htmlFor="market-offer-amount">{t("Quantidade (EURf)")}</label>
                         <input
                           id="market-offer-amount"
                           type="text"
@@ -1384,15 +1348,15 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         />
                       </div>
                       {evaluationExpiry ? (
-                        <p className={styles.field}>Validade da oferta até {formatBrasiliaTimestamp(evaluationExpiry)}</p>
+                        <p className={styles.field}>{t("Validade da oferta até") + " "}{t(formatBrasiliaTimestamp(evaluationExpiry, locale))}</p>
                       ) : rehearsal ? (
                         <p className={styles.field}>
                           {rehearsal.offerExpiresAt
-                            ? "Prazo autorizado da oferta · " + formatBrasiliaTimestamp(rehearsal.offerExpiresAt)
-                            : "Prazo de oferta indisponível neste perfil."}
+                            ? t("Prazo autorizado da oferta · ") + formatBrasiliaTimestamp(rehearsal.offerExpiresAt, locale)
+                            : t("Prazo de oferta indisponível neste perfil.")}
                         </p>
                       ) : <div className={styles.field}>
-                        <label htmlFor="market-offer-hours">Validade (horas)</label>
+                        <label htmlFor="market-offer-hours">{t("Validade (horas)")}</label>
                         <input
                           id="market-offer-hours"
                           type="number"
@@ -1410,25 +1374,21 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         disabled={busy || attempt?.status === "UNKNOWN"}
                         onClick={handleCreateOffer}
                         data-testid="market-create-offer-btn"
-                      >
-                        Consultar e criar oferta
-                      </button>
+                      >{t("Consultar e criar oferta")}</button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <h3 className={styles.subTitle}>
-                      Nova proposta integral{" "}
-                      {selectedOffer ? `na oferta #${selectedOffer.id}` : "(selecione uma oferta)"}
+                    <h3 className={styles.subTitle}>{t("Nova proposta integral")}{" "}
+                      {selectedOffer ? t(`na oferta #${selectedOffer.id}`) : t("(selecione uma oferta)")}
                     </h3>
                     {rehearsal?.proposalRequestedExpiresAt ? (
-                      <p className={styles.field}>
-                        Prazo autorizado da proposta · {formatBrasiliaTimestamp(rehearsal.proposalRequestedExpiresAt)}
+                      <p className={styles.field}>{t("Prazo autorizado da proposta ·") + " "}{t(formatBrasiliaTimestamp(rehearsal.proposalRequestedExpiresAt, locale))}
                       </p>
                     ) : null}
                     <div className={styles.formRow}>
                       <div className={styles.field}>
-                        <label htmlFor="market-bid-rate">Cotação proposta (USDf / EURf)</label>
+                        <label htmlFor="market-bid-rate">{t("Cotação proposta (USDf / EURf)")}</label>
                         <input
                           id="market-bid-rate"
                           type="text"
@@ -1442,7 +1402,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         />
                       </div>
                       <div className={styles.field}>
-                        <label htmlFor="market-allowance-input">Autorização de gasto USDf</label>
+                        <label htmlFor="market-allowance-input">{t("Autorização de gasto USDf")}</label>
                         <input
                           id="market-allowance-input"
                           type="text"
@@ -1465,18 +1425,14 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         }
                         onClick={handleCreateProposal}
                         data-testid="market-create-proposal-btn"
-                      >
-                        Consultar e enviar proposta
-                      </button>
+                      >{t("Consultar e enviar proposta")}</button>
                       <button
                         type="button"
                         className={styles.secondaryBtn}
                         disabled={busy || attempt?.status === "UNKNOWN"}
                         onClick={handleApproveSpend}
                         data-testid="market-approve-spend-btn"
-                      >
-                        Autorizar gasto USDf
-                      </button>
+                      >{t("Autorizar gasto USDf")}</button>
                     </div>
                   </>
                 )}
@@ -1484,7 +1440,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 {role === "seller" ? (
                   <div className={styles.inlineActions}>
                     <div className={styles.field}>
-                      <label htmlFor="market-seller-allowance">Autorização de gasto EURf</label>
+                      <label htmlFor="market-seller-allowance">{t("Autorização de gasto EURf")}</label>
                       <input
                         id="market-seller-allowance"
                         type="text"
@@ -1500,15 +1456,13 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                       disabled={busy || attempt?.status === "UNKNOWN"}
                       onClick={handleApproveSpend}
                       data-testid="market-approve-spend-btn"
-                    >
-                      Autorizar gasto EURf
-                    </button>
+                    >{t("Autorizar gasto EURf")}</button>
                   </div>
                 ) : null}
 
                 {formError ? (
                   <p role="alert" className={styles.stateDanger}>
-                    {formError}
+                    {t(formError)}
                   </p>
                 ) : null}
               </div>
@@ -1550,14 +1504,13 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
 
           {book.history.length > 0 ? (
             <div className={styles.historyBlock} data-testid="market-history">
-              <h2 className={styles.subTitle}>Eventos confirmados no livro ({book.history.length})</h2>
+              <h2 className={styles.subTitle}>{t("Eventos confirmados no livro (")}{book.history.length})</h2>
               <ul className={styles.historyList}>
                 {book.history.slice(0, 12).map((item) => (
                   <li key={item.key} className={styles.historyItem}>
-                    <span>{item.event}</span>
+                    <span>{t(item.event)}</span>
                     <div className={styles.historyRight}>
-                      <span className={`${styles.mono} tabular-nums`}>
-                        Bloco {item.blockNumber} · log {item.logIndex} · {abbreviateHex(item.txHash, 8, 6)}
+                      <span className={`${styles.mono} tabular-nums`}>{t("Bloco") + " "}{t(item.blockNumber)} · log {t(item.logIndex)} · {t(abbreviateHex(item.txHash, 8, 6))}
                       </span>
                       <button
                         type="button"
@@ -1592,9 +1545,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                             rawPayload: item.details,
                           })
                         }
-                      >
-                        Ver prova
-                      </button>
+                      >{t("Ver prova")}</button>
                     </div>
                   </li>
                 ))}
@@ -1617,10 +1568,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             ? `Versão ${pendingReview.preflight.policyRef.activationEpoch} · bloco ${pendingReview.preflight.snapshot.blockNumber}`
             : ""
         }
-        sourceLabel="Consulta on-chain (eth_call)"
+        sourceLabel={t("Consulta on-chain (eth_call)")}
         networkLabel={networkLabel}
-        confirmLabel="Confirmar ação"
-        note="Aceite e liquidação ocorrem juntos em transação atômica. Qualquer regra violada recusa a operação por inteiro."
+        confirmLabel={t("Confirmar ação")}
+        note={t("Aceite e liquidação ocorrem juntos em transação atômica. Qualquer regra violada recusa a operação por inteiro.")}
         submitting={busy}
         extraRows={pendingReview?.extraRows}
         technicalDetail={pendingReview?.technicalDetail}

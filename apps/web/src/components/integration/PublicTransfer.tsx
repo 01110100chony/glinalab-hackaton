@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AssessmentAccess } from "./AssessmentAccess";
 import type { Asset, Hash32, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
@@ -215,6 +216,7 @@ export function PublicTransfer({
   operational: boolean;
   initialSection?: WorkspaceSection;
 }) {
+  const { locale, t } = useLocale();
   const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
   const lockRef = useRef(false);
 
@@ -844,7 +846,7 @@ export function PublicTransfer({
       : verdictDesc;
 
   const senderBalanceText = lastRead?.sender?.balanceAtoms
-    ? `${formatAtomsParts(lastRead.sender.balanceAtoms).compact} ${lastRead.asset}`
+    ? `${formatAtomsParts(lastRead.sender.balanceAtoms, locale).compact} ${lastRead.asset}`
     : null;
 
   const lifecycleSteps: LifecycleStepItem[] = [
@@ -921,12 +923,12 @@ export function PublicTransfer({
       activityCount={activity.length}
       environmentKind={lease ? "sepolia-session" : "sepolia-read"}
       environmentLabel={
-        lease ? "Sessão Sepolia · Ativos fictícios" : "Consulta Sepolia · Ativos fictícios"
+        lease ? t("Sessão Sepolia · Ativos fictícios") : t("Consulta Sepolia · Ativos fictícios")
       }
       suppressLiveRegion={true}
       footerLeft={
         <span>
-          {lease ? "Sessão reservada · Sepolia (11155111)" : "Consulta pública · Sepolia (11155111)"}
+          {lease ? t("Sessão reservada · Sepolia (11155111)") : t("Consulta pública · Sepolia (11155111)")}
         </span>
       }
       footerRight={
@@ -939,7 +941,7 @@ export function PublicTransfer({
               data-testid="replay-workspace-assembly-btn"
             >
               <RotateCcwIcon size={13} />
-              <span>Rever montagem</span>
+              <span>{t("Rever montagem")}</span>
             </button>
           ) : null}
           <button
@@ -947,9 +949,7 @@ export function PublicTransfer({
             className={styles.subtleBtn}
             onClick={() => setActiveSection("intro")}
             data-testid="open-editorial-intro-btn"
-          >
-            Apresentação
-          </button>
+          >{t("Apresentação")}</button>
         </div>
       }
       dialogs={
@@ -965,9 +965,9 @@ export function PublicTransfer({
                 ? `Bloco ${lastRead.snapshot.blockNumber} · política época ${lastRead.policyRef.activationEpoch}`
                 : "Política ativa na Sepolia"
             }
-            sourceLabel="Consulta on-chain na sessão (eth_call)"
+            sourceLabel={t("Consulta on-chain na sessão (eth_call)")}
             networkLabel="Sepolia (11155111)"
-            confirmLabel={`Enviar 30 ${asset}`}
+            confirmLabel={t(`Enviar 30 ${asset}`)}
             submitting={busy}
             onCancel={() => setReviewOpen(false)}
             onConfirm={() => void runExclusive(handleSubmitTransfer)}
@@ -1010,20 +1010,18 @@ export function PublicTransfer({
           <div className={styles.pageHeader}>
             <div>
               <p className={styles.kicker}>
-                {lease ? "Sessão Sepolia / " : "Sepolia / "}
-                {asset}
+                {lease ? t("Sessão Sepolia / ") : "Sepolia / "}
+                {t(asset)}
               </p>
-              <h1 className={styles.pageTitle} data-build-layer="text">
-                Transferir.
-              </h1>
+              <h1 className={styles.pageTitle} data-build-layer="text">{t("Transferir.")}</h1>
             </div>
 
             {senderBalanceText ? (
               <div className={styles.contextBalances} data-build-layer="frame">
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Saldo na consulta</span>
+                  <span className={styles.balanceLabel}>{t("Saldo na consulta")}</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
-                    {senderBalanceText}
+                    {t(senderBalanceText)}
                   </strong>
                 </div>
               </div>
@@ -1037,12 +1035,12 @@ export function PublicTransfer({
                 method="get"
                 onSubmit={handleQuerySubmit}
                 className={styles.formBlock}
-                aria-label={lease ? "Consultar minha sessão" : "Consultar a instância de referência"}
+                aria-label={lease ? t("Consultar minha sessão") : t("Consultar a instância de referência")}
               >
                 <div className={styles.topRow}>
-                  <span className={styles.fieldLabel}>Quantidade da demonstração</span>
+                  <span className={styles.fieldLabel}>{t("Quantidade da demonstração")}</span>
                   <label className={styles.assetSelectWrap}>
-                    <span className="visually-hidden">Moeda</span>
+                    <span className="visually-hidden">{t("Moeda")}</span>
                     <select
                       name="asset"
                       value={asset}
@@ -1062,23 +1060,19 @@ export function PublicTransfer({
 
                 <div className={styles.amountDisplayBlock} data-build-layer="leaf">
                   <div className={`${styles.amountHero} tabular-nums`} data-testid="public-demo-amount">
-                    30,00<span className={styles.amountUnit}>{asset}</span>
+                    30,00<span className={styles.amountUnit}>{t(asset)}</span>
                   </div>
-                  <p className={styles.helperLine}>
-                    Quantidade fixa da demonstração: 30 {asset}. A consulta em leitura não consome vaga.
-                  </p>
+                  <p className={styles.helperLine}>{t("Quantidade fixa da demonstração: 30") + " "}{t(asset)}{t(". A consulta em leitura não consome vaga.")}</p>
                 </div>
 
                 <div className={styles.recipientBlock}>
-                  <label htmlFor="public-recipient-select" className={styles.fieldLabel}>
-                    Destinatário
-                  </label>
+                  <label htmlFor="public-recipient-select" className={styles.fieldLabel}>{t("Destinatário")}</label>
                   <div className={styles.recipientRow} data-build-layer="leaf">
                     <span
                       className={`${styles.avatar} ${recipientInfo.warning ? styles.avatarWarn : ""}`}
                       aria-hidden="true"
                     >
-                      {recipientInfo.initials}
+                      {t(recipientInfo.initials)}
                     </span>
                     <select
                       id="public-recipient-select"
@@ -1094,13 +1088,13 @@ export function PublicTransfer({
                     >
                       {(Object.keys(RECIPIENT_META) as RecipientRole[]).map((key) => (
                         <option key={key} value={key}>
-                          {RECIPIENT_META[key].label}
+                          {t(RECIPIENT_META[key].label)}
                         </option>
                       ))}
                     </select>
                   </div>
                   <p className={styles.recipientDetail}>
-                    <strong>{recipientInfo.label}</strong> · {recipientInfo.detail}
+                    <strong>{t(recipientInfo.label)}</strong> · {t(recipientInfo.detail)}
                   </p>
                 </div>
 
@@ -1110,9 +1104,7 @@ export function PublicTransfer({
                     className={styles.secondaryBtn}
                     disabled={busy}
                     data-testid="public-consult-btn"
-                  >
-                    Consultar regras
-                  </button>
+                  >{t("Consultar regras")}</button>
                 </div>
               </form>
 
@@ -1128,27 +1120,21 @@ export function PublicTransfer({
                         onClick={() => void runExclusive(handleStartSession)}
                         data-testid="start-session-btn"
                       >
-                        <span>Iniciar experiência transacional</span>
+                        <span>{t("Iniciar experiência transacional")}</span>
                         <ArrowRightIcon size={16} />
                       </button>
                       <p className={styles.stepNote}>
                         <LockIcon size={13} />
-                        <span>
-                          Reserva uma instância exclusiva por tempo limitado. O envio exige confirmação.
-                        </span>
+                        <span>{t("Reserva uma instância exclusiva por tempo limitado. O envio exige confirmação.")}</span>
                       </p>
                     </>
                   ) : (
-                    <p className={styles.helperLine}>
-                      Aguardando ativação das sessões transacionais na Sepolia.
-                    </p>
+                    <p className={styles.helperLine}>{t("Aguardando ativação das sessões transacionais na Sepolia.")}</p>
                   )
                 ) : null}
 
                 {lease && !savedAttempt && !confirmation ? (
-                  <p className={styles.helperLine}>
-                    Sessão reservada. Consulte a operação acima para liberar a confirmação de envio.
-                  </p>
+                  <p className={styles.helperLine}>{t("Sessão reservada. Consulte a operação acima para liberar a confirmação de envio.")}</p>
                 ) : null}
 
                 {lease && confirmation && !savedAttempt ? (
@@ -1160,22 +1146,20 @@ export function PublicTransfer({
                       onClick={() => void runExclusive(handleSubmitTransfer)}
                       data-testid="public-confirm-send-btn"
                     >
-                      <span>Confirmar envio de 30 {asset}</span>
+                      <span>{t("Confirmar envio de 30") + " "}{t(asset)}</span>
                       <ArrowRightIcon size={16} />
                     </button>
                     <div className={styles.stepNoteRow}>
                       <span className={styles.stepNote}>
                         <LockIcon size={13} />
-                        <span>Envio assinado na instância reservada da Sepolia.</span>
+                        <span>{t("Envio assinado na instância reservada da Sepolia.")}</span>
                       </span>
                       <button
                         type="button"
                         className={styles.textBtn}
                         disabled={busy}
                         onClick={() => setReviewOpen(true)}
-                      >
-                        Revisar detalhes
-                      </button>
+                      >{t("Revisar detalhes")}</button>
                     </div>
                   </>
                 ) : null}
@@ -1186,7 +1170,7 @@ export function PublicTransfer({
               <RuleVerdict
                 kind={busy ? "checking" : effectiveVerdictKind}
                 headingRight={lease ? "Sessão Sepolia" : "Consulta pública"}
-                title={effectiveVerdictTitle}
+                title={t(effectiveVerdictTitle)}
                 description={effectiveVerdictDesc}
                 statusMeta={busy ? undefined : statusMeta || undefined}
                 asStatusRegion={true}
@@ -1236,7 +1220,7 @@ export function PublicTransfer({
                       data-testid="open-inspector-btn"
                     >
                       <ActivityIcon size={14} />
-                      <span>Inspecionar fluxo</span>
+                      <span>{t("Inspecionar fluxo")}</span>
                     </button>
                   ) : null
                 }
@@ -1247,10 +1231,8 @@ export function PublicTransfer({
 
           <LifecycleStepper steps={lifecycleSteps} ariaLabel="Etapas da transferência na Sepolia" />
 
-          <section className={styles.proofStrip} aria-label="Política e evidência pública na Sepolia">
-            <span>
-              Bloco 12.242.515 · política inicial: teto 25% por grupo e carência de 7 dias para EURf e USDf.
-            </span>
+          <section className={styles.proofStrip} aria-label={t("Política e evidência pública na Sepolia")}>
+            <span>{t("Bloco 12.242.515 · política inicial: teto 25% por grupo e carência de 7 dias para EURf e USDf.")}</span>
             <div className={styles.proofLinks}>
               {SEPOLIA_DEPLOY_LINKS.map((link) => (
                 <a
@@ -1260,7 +1242,7 @@ export function PublicTransfer({
                   rel="noreferrer"
                   className={styles.proofLink}
                 >
-                  <span>{link.label}</span>
+                  <span>{t(link.label)}</span>
                   <ArrowUpRightIcon size={13} />
                 </a>
               ))}
@@ -1279,7 +1261,7 @@ export function PublicTransfer({
         <div className="panel-enter">
           <SessionActivityTable
             rows={activity}
-            footnote="Consultas on-chain (eth_call) e recibos desta navegação na Sepolia."
+            footnote={t("Consultas on-chain (eth_call) e recibos desta navegação na Sepolia.")}
             onSelectEvidence={setSelectedEvidence}
             onStartTransfer={() => setActiveSection("transfer")}
           />
@@ -1291,8 +1273,8 @@ export function PublicTransfer({
           <PolicyStudio
             activationEpoch="1"
             configHash={null}
-            sourceLabel="Sepolia · Referência documentada no bloco 12.242.515"
-            footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
+            sourceLabel={t("Sepolia · Referência documentada no bloco 12.242.515")}
+            footnote={t("As implantações acima são verificáveis diretamente na testnet Sepolia.")}
             deployedLinks={SEPOLIA_DEPLOY_LINKS}
           />
         </SectionAssemblyStage>

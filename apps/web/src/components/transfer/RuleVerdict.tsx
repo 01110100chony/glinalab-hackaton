@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale } from "../i18n/LocaleProvider";
 import type { ReactNode } from "react";
 import {
   AlertTriangleIcon,
@@ -93,6 +94,7 @@ export function RuleVerdict({
   extraFooter,
   buildLayers = true,
 }: RuleVerdictProps) {
+  const { t } = useLocale();
   const isDanger = kind === "blocked" || kind === "reverted";
   const isWarn = kind === "stale" || kind === "unavailable" || kind === "pending";
   const isNeutral = kind === "idle" || kind === "checking";
@@ -124,15 +126,15 @@ export function RuleVerdict({
   return (
     <aside
       className={styles.verdict}
-      aria-label={headingLeft}
+      aria-label={t(headingLeft)}
       data-testid="rule-verdict"
       data-verdict-kind={kind}
       data-build-layer={layerAttr("frame")}
       data-build-connect={buildLayers ? "2" : undefined}
     >
       <div className={styles.topRow}>
-        <span>{headingLeft}</span>
-        <span>{headingRight}</span>
+        <span>{t(headingLeft)}</span>
+        <span>{t(headingRight)}</span>
       </div>
 
       <div className={styles.statusBlock}>
@@ -147,18 +149,18 @@ export function RuleVerdict({
           data-testid="verdict-status-region"
         >
           <h2 className={titleClass} data-testid="verdict-title" data-build-layer={layerAttr("text")}>
-            {title}
+            {t(title)}
           </h2>
           <p
             className={styles.description}
             data-testid="verdict-description"
             data-build-layer={layerAttr("text")}
           >
-            {description}
+            {t(description)}
           </p>
           {statusMeta ? (
             <p className={styles.statusMeta} data-testid="verdict-meta">
-              {statusMeta}
+              {t(statusMeta)}
             </p>
           ) : null}
         </div>
@@ -171,7 +173,7 @@ export function RuleVerdict({
             onClick={correction.onClick}
             data-testid="verdict-correction-btn"
           >
-            {correction.label}
+            {t(correction.label)}
           </button>
         ) : null}
 
@@ -185,7 +187,7 @@ export function RuleVerdict({
                 disabled={primaryAction.disabled}
                 data-testid={primaryAction.testId}
               >
-                {primaryAction.label}
+                {t(primaryAction.label)}
               </button>
             ) : null}
             {secondaryAction ? (
@@ -196,7 +198,7 @@ export function RuleVerdict({
                 disabled={secondaryAction.disabled}
                 data-testid={secondaryAction.testId}
               >
-                {secondaryAction.label}
+                {t(secondaryAction.label)}
               </button>
             ) : null}
             {secondaryLink ? (
@@ -206,7 +208,7 @@ export function RuleVerdict({
                 rel="noreferrer"
                 className={styles.externalLink}
               >
-                <span>{secondaryLink.label}</span>
+                <span>{t(secondaryLink.label)}</span>
                 <ArrowUpRightIcon size={14} />
               </a>
             ) : null}
@@ -227,7 +229,7 @@ export function RuleVerdict({
           data-build-layer={layerAttr("leaf")}
         >
           <summary className={styles.rulesSummary}>
-            <span>{rulesSummaryLabel}</span>
+            <span>{t(rulesSummaryLabel)}</span>
             <ChevronDownIcon size={15} className={styles.chevron} />
           </summary>
           <ul className={styles.rulesList}>
@@ -241,8 +243,8 @@ export function RuleVerdict({
                     : styles.ruleFail;
               return (
                 <li key={rule.id} className={styles.ruleRow}>
-                  <span className={styles.ruleLabel}>{rule.label}</span>
-                  <span className={statusClass}>{rule.status}</span>
+                  <span className={styles.ruleLabel}>{t(rule.label)}</span>
+                  <span className={statusClass}>{t(rule.status)}</span>
                 </li>
               );
             })}
@@ -262,7 +264,7 @@ export function RuleVerdict({
               data-build-layer={layerAttr("leaf")}
             >
               <FileSearchIcon size={15} />
-              <span>{evidenceLabel}</span>
+              <span>{t(evidenceLabel)}</span>
               <ArrowUpRightIcon size={14} />
             </button>
           ) : null}

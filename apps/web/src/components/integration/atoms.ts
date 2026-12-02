@@ -1,3 +1,4 @@
+import type { SiteLocale } from "../i18n/messages";
 import { ATOM_SCALE, BPS_SCALE, type UIntDec } from "@lapllace/contracts-api";
 
 const DECIMAL_INPUT_PATTERN = /^(\d+)(?:[.,](\d{1,6}))?$/;
@@ -51,28 +52,33 @@ export function parseDecimalToAtoms(raw: string): ParseAtomsResult {
   return { ok: true, atoms: totalAtoms.toString() };
 }
 
-function groupThousandsPtBr(digits: string): string {
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+export function decimalSeparator(locale: SiteLocale) {
+  return locale === "en" ? "." : ",";
+}
+
+function groupThousands(digits: string, locale: SiteLocale): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, locale === "en" ? "," : ".");
 }
 
 /**
- * Formats integer atoms (10^-6) in pt-BR without floats.
+ * Formats integer atoms (10^-6) for display without floats.
  * Compact form strips trailing zeros down to 2 decimals ("150,000000" -> "150,00")
  * while preserving every significant micro-decimal ("20,000001" stays "20,000001").
  */
-export function formatAtomsParts(atoms: UIntDec): FormattedAtomParts {
+export function formatAtomsParts(atoms: UIntDec, locale: SiteLocale = "pt-BR"): FormattedAtomParts {
+  const mark = decimalSeparator(locale);
   if (!isCanonicalUintDec(atoms)) {
     return {
       whole: "0",
       mainFraction: "00",
       microFraction: "0000",
       compactFraction: "00",
-      compact: "0,00",
-      full: "0,000000",
+      compact: "0" + mark + "00",
+      full: "0" + mark + "000000",
     };
   }
   const value = BigInt(atoms);
-  const whole = groupThousandsPtBr((value / ATOM_SCALE).toString());
+  const whole = groupThousands((value / ATOM_SCALE).toString(), locale);
   const remainder = (value % ATOM_SCALE).toString().padStart(6, "0");
   const mainFraction = remainder.slice(0, 2);
   const microFraction = remainder.slice(2, 6);
@@ -83,27 +89,29 @@ export function formatAtomsParts(atoms: UIntDec): FormattedAtomParts {
     mainFraction,
     microFraction,
     compactFraction,
-    compact: `${whole},${compactFraction}`,
-    full: `${whole},${mainFraction}${microFraction}`,
+    compact: `${whole}${mark}${compactFraction}`,
+    full: `${whole}${mark}${mainFraction}${microFraction}`,
   };
 }
 
-export function formatAtomsInput(atoms: UIntDec): string {
-  if (!isCanonicalUintDec(atoms)) return "0,00";
+export function formatAtomsInput(atoms: UIntDec, locale: SiteLocale = "pt-BR"): string {
+  const mark = decimalSeparator(locale);
+  if (!isCanonicalUintDec(atoms)) return "0" + mark + "00";
   const value = BigInt(atoms);
   const whole = (value / ATOM_SCALE).toString();
   const remainder = (value % ATOM_SCALE).toString().padStart(6, "0");
   const trimmed = remainder.replace(/0+$/, "");
   const frac = trimmed.length <= 2 ? remainder.slice(0, 2) : trimmed;
-  return `${whole},${frac}`;
+  return `${whole}${mark}${frac}`;
 }
 
-export function formatBpsPercent(bps: UIntDec): string {
-  if (!isCanonicalUintDec(bps)) return "0,00%";
+export function formatBpsPercent(bps: UIntDec, locale: SiteLocale = "pt-BR"): string {
+  const mark = decimalSeparator(locale);
+  if (!isCanonicalUintDec(bps)) return "0" + mark + "00%";
   const value = BigInt(bps);
   const whole = (value / 100n).toString();
   const hundredths = (value % 100n).toString().padStart(2, "0");
-  return hundredths === "00" ? `${whole}%` : `${whole},${hundredths}%`;
+  return hundredths === "00" ? `${whole}%` : `${whole}${mark}${hundredths}%`;
 }
 
 export function formatConcentrationRatioBps(balanceAtoms: UIntDec, supplyAtoms: UIntDec): UIntDec {
@@ -133,22 +141,23 @@ export function computeCapAtoms(fixedSupplyAtoms: UIntDec, capBps: UIntDec): big
   return (supply / BPS_SCALE) * bps + ((supply % BPS_SCALE) * bps) / BPS_SCALE;
 }
 
-export function formatDurationPtBr(seconds: UIntDec): string {
+export function formatDurationPtBr(seconds: UIntDec, locale: SiteLocale = "pt-BR"): string {
   if (!isCanonicalUintDec(seconds)) return "0 s";
   const sec = BigInt(seconds);
   const days = sec / 86_400n;
-  const formattedSeconds = groupThousandsPtBr(sec.toString());
+  const formattedSeconds = groupThousands(sec.toString(), locale);
   if (days >= 1n && sec % 86_400n === 0n) {
-    return `${days.toString()} ${days === 1n ? "dia" : "dias"} (${formattedSeconds} s)`;
+    const unit = locale === "en" ? (days === 1n ? "day" : "days") : (days === 1n ? "dia" : "dias");
+    return `${days.toString()} ${unit} (${formattedSeconds} s)`;
   }
   return `${formattedSeconds} s`;
 }
 
-export function formatBrasiliaTimestamp(epochSeconds: UIntDec): string {
+export function formatBrasiliaTimestamp(epochSeconds: UIntDec, locale: SiteLocale = "pt-BR"): string {
   if (!isCanonicalUintDec(epochSeconds)) return "—";
   const ms = Number(BigInt(epochSeconds) * 1000n);
   if (!Number.isSafeInteger(ms)) return `${epochSeconds} s`;
-  const formatter = new Intl.DateTimeFormat("pt-BR", {
+  const formatter = new Intl.DateTimeFormat(locale, {
     timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
@@ -156,6 +165,7 @@ export function formatBrasiliaTimestamp(epochSeconds: UIntDec): string {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    hour12: false,
   });
   return `${formatter.format(new Date(ms))} BRT`;
 }
