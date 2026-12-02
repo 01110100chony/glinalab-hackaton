@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { http } from "viem";
+import { custom, http } from "viem";
+import { withSepoliaReadFallback } from "./sepolia-read-fallback.ts";
 import { readOperatorFile } from "./operator-file.ts";
 import { parseG1Json } from "./verify-g1-manifest.ts";
 
@@ -53,8 +54,17 @@ export function readConfiguration(path: string, expectedConfigSha256?: string) {
   };
 }
 
-export function rpcTransport(value: string) {
+function httpsTransport(value: string) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("Invalid G1 RPC transport");
   return http(url.href, { retryCount: 0, timeout: 5000, fetchOptions: { redirect: "error" } });
+}
+
+export function rpcTransport(value: string, fallbackUrl?: string) {
+  const primary = httpsTransport(value);
+  if (!fallbackUrl || fallbackUrl === value) return primary;
+  const fallback = httpsTransport(fallbackUrl);
+  return (config: Parameters<typeof primary>[0]) => custom({
+    request: withSepoliaReadFallback(primary(config).request, fallback(config).request),
+  }, { retryCount: 0 })(config);
 }

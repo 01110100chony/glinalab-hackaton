@@ -135,7 +135,7 @@ function createSingleMarketHost(env: Environment, deps: Dependencies, pool?: {
 
     let transport: Transport;
     try {
-      transport = deps.transport ?? rpcTransport(env.LAPLACE_G2_RPC_URL ?? "");
+      transport = deps.transport ?? rpcTransport(env.LAPLACE_G2_RPC_URL ?? "", env.LAPLACE_SEPOLIA_READ_FALLBACK_URL);
       await createLocalMarketAdapter(transport, binding).verify();
     } catch {
       return blocked("CHAIN_BINDING_UNAVAILABLE");

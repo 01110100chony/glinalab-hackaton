@@ -78,7 +78,7 @@ export const publicConsultation = createPublicConsultation(() => {
   if (!instanceId) throw new Error("Public reference disabled");
   return {
     ...readConfiguration(process.env.LAPLACE_G1_CONFIG_PATH ?? ""),
-    transport: rpcTransport(process.env.LAPLACE_G1_RPC_URL ?? ""),
+    transport: rpcTransport(process.env.LAPLACE_G1_RPC_URL ?? "", process.env.LAPLACE_SEPOLIA_READ_FALLBACK_URL),
     instanceId,
   };
 });

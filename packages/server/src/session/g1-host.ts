@@ -136,7 +136,7 @@ export function createG1Host(environment: Environment = process.env, dependencie
     }
     let transport: Transport;
     try {
-      transport = dependencies.transport ?? rpcTransport(rpcUrl ?? "");
+      transport = dependencies.transport ?? rpcTransport(rpcUrl ?? "", environment.LAPLACE_SEPOLIA_READ_FALLBACK_URL);
     } catch {
       return hostBlocked("TRANSPORT_UNAVAILABLE");
     }
