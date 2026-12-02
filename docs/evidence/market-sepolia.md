@@ -18,3 +18,19 @@ As leituras da cabeça mostraram buyer com 296.976.000.000.000 wei e seller com 
 ## Manifesto operacional após o seed do seller
 
 Vínculo e seed do seller dedicado foram reconciliados na Sepolia. O [manifesto do piloto](market-sepolia-pilot.manifest.json) preserva a identidade da instância, os contratos, os grupos e a política. Atualiza o seller para `0xB26Bb1511526631C5f36591495B567274661034b` e fixa o bloco canônico do seed 12.247.952. A1 passou os bytes UTF-8 com LF pelo parser de produção e executou `createLocalMarketAdapter(...).verify()` contra a Sepolia. O SHA-256 autenticado para `manifestSha256` é `d3214066df584a9cec77f926806f3aefd473d0b92f4c0ce0311276ea4cc4f7f6`. O manifesto anterior continua como evidência do bloco de implantação. Funding, capacidade de execução e aceite I20 seguem em etapas próprias. [Recibos e saldos](../operations/SEPOLIA-G1-G2-AUTHORIZATION.md#custódia-i20-e-próximo-lote)
+
+## Rodada positiva I20 na Sepolia
+
+Em 02/12, o runtime `1a94ade` no Railway emitiu um par privado de sessões na instância `g2-market-sepolia-pilot`. O digest comercial autorizado foi `0xeabfef6513cd19bf99d44ef81f40f052ead5aaba913bbc0ee6e3c54761291be3`, com teto de 643.504.802.960.752 wei. O carregamento inicial da interface do Mercado excedeu o tempo de espera antes de qualquer submissão. A1 reutilizou o mesmo par nos endpoints da aplicação em dois contextos Chromium. O preflight precedeu cada envio. A janela fechou às 02h44m34s BRT. O lease expirou durante a espera do quinto recibo, confirmado depois diretamente na rede, com bloco e sucessor canônicos. [Deploy Railway](https://railway.com/project/49a82319-688d-487b-82ca-acfe0bd0ceb5/service/5a2f5880-d91f-42da-8410-3cd6d7c26b7b?id=a6df848f-4a98-49ba-9bbd-c7ac2e8454a3)
+
+| Ação | Bloco | Gas | Recibo Sepolia |
+| --- | ---: | ---: | --- |
+| Oferta #1 | 12.254.909 | 1.569.411 | [Oferta](https://sepolia.etherscan.io/tx/0xf1f2a142100888e901a258f9837b0078062e8c5417862f58971fc95799884d54) |
+| Proposta #1 | 12.254.912 | 2.302.222 | [Proposta](https://sepolia.etherscan.io/tx/0x29bf4f1300b512395e78ef1c067999b5963ba8f821dd9d879618d0e136c5f4a1) |
+| Approval EURf | 12.254.914 | 128.285 | [Approval EURf](https://sepolia.etherscan.io/tx/0x5f4cb7eed0012828e54156307b2ee89d083932aac4c61631b52ab3da9a6cea86) |
+| Approval USDf | 12.254.916 | 128.285 | [Approval USDf](https://sepolia.etherscan.io/tx/0x0c61db4b9aaaeffb7ce73bd130fd5a354d110bbc813af2928105e5b58951b17e) |
+| Aceite e liquidação | 12.254.919 | 762.015 | [Aceite](https://sepolia.etherscan.io/tx/0x6cef8bb258b5bc2abc05a594e9da82634cade56a6378ba6737023b36d04112de) |
+
+O evento `TradeSettled` vinculou a oferta e a proposta aos termos `0x48200f7f78c861b5a7260a6daf64531eb31123625d54e0523d51b34ff5f52176`. Os três eventos `Transfer` e as leituras dos saldos no bloco pai e no bloco do aceite confirmaram 30 EURf do vendedor ao comprador, 31,6932 USDf do comprador ao vendedor e 0,6468 USDf do comprador à tesouraria. As cinco transações custaram 489.021.875.171.556 wei. A rodada reutilizou os fundings existentes.
+
+A leitura por hash do bloco do aceite confirmou as duas allowances em zero. Com a janela fechada, o SQLite do volume de produção registrava as cinco ações como `MINED_SUCCESS`.
