@@ -1,21 +1,26 @@
 import { randomUUID } from "node:crypto";
-import type { DecisionRequest, DecisionResult, PolicyConfigJson } from "@lapllace/contracts-api";
-import { isPolicyConfig } from "@lapllace/contracts-api/validation";
+import type { DecisionProvider, DecisionRequest, DecisionResult, PolicyConfigJson } from "@lapllace/contracts-api";
+import { isDecisionResult, isPolicyConfig } from "@lapllace/contracts-api/validation";
 import { normalizePolicyConfig, policyFields, policyFingerprint, policyImpactInput } from "./policy-intent.ts";
 import { createDecisionProvider, createPolicyChangeProvider } from "./providers.ts";
 
 type MockProvider = Readonly<{ model: string; respond?: (body: unknown) => unknown | Promise<unknown> }>;
-type Assessor = "typesafe-jev" | "jev-ai-gateway" | "azure-openai-luna";
+type Assessor = "typesafe-jev" | "jev-ai-gateway" | "azure-openai-luna" | "azure-microsoft-decision";
+type Generation = Pick<DecisionResult, "status" | "provenance">;
+export type PolicyIntentPorts = Readonly<{
+  generator: { extract(request: DecisionRequest, signal: AbortSignal): Promise<Generation & { value: unknown }> };
+  assessor: DecisionProvider;
+}>;
 type Alert = Readonly<{ code: "GENERATION_UNAVAILABLE" | "INVALID_PROPOSAL" | "MISSING_FIELD" | "MISSING_UNIT" |
   "INVALID_UNIT_OR_VALUE" | "INVALID_DIRECTION" | "CONFLICTING_CHANGE" | "INCOMPATIBLE_OPERATION" |
-  "ASSESSMENT_UNAVAILABLE" | "SEMANTIC_FLAG" | "ASSESSMENT_NOT_FOR_EDIT" | "NO_CHANGES"; operation?: number }>;
+  "ASSESSMENT_UNAVAILABLE" | "SEMANTIC_FLAG" | "GENERATION_NOT_FOR_EDIT" | "ASSESSMENT_NOT_FOR_EDIT" | "NO_CHANGES"; operation?: number }>;
 type Manual = ReturnType<typeof openPolicyIntent>;
 type Intent = Omit<Manual, "stage">;
 type Candidate = ReturnType<typeof describeCandidate>;
-type Analysis = Intent & Readonly<{ stage: "analysis"; alerts: readonly Alert[]; candidate: Candidate | null;
-  generation: Pick<DecisionResult, "status" | "provenance">; assessment: DecisionResult | null; assessedFingerprint: string | null }>;
-type Review = Intent & Readonly<{ stage: "reviewed"; alerts: readonly Alert[]; candidate: Candidate;
-  generation: Analysis["generation"] | null; assessment: DecisionResult | null; assessedFingerprint: string | null }>;
+type Evidence = Readonly<{ generation: Generation | null; assessment: DecisionResult | null;
+  generatedFingerprint: string | null; assessedFingerprint: string | null }>;
+type Analysis = Intent & Evidence & Readonly<{ stage: "analysis"; alerts: readonly Alert[]; candidate: Candidate | null }>;
+type Review = Intent & Evidence & Readonly<{ stage: "reviewed"; alerts: readonly Alert[]; candidate: Candidate }>;
 
 const jurisdictions = ["1", "2", "3"] as const;
 const jurisdiction = (value: unknown): value is (typeof jurisdictions)[number] => jurisdictions.some((id) => id === value);
@@ -24,6 +29,10 @@ const durations = { seconds: 1n, minutes: 60n, hours: 3600n, days: 86400n };
 const decimal = (value: unknown): value is string => typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const fields = ["kind", "asset", "value", "unit", "from", "to", "allowed"];
+
+async function observe<T>(run: () => Promise<T>) {
+  try { return await run(); } catch { return null; }
+}
 
 function convertConcentration(value: unknown, unit: unknown) {
   if (unit === "bps" && decimal(value)) return BigInt(value);
@@ -127,8 +136,16 @@ function mockConfig(mock: MockProvider) {
 }
 
 export function createLocalPolicyIntentAnalyzer(generator: MockProvider, assessor: MockProvider & { provider: Assessor }) {
-  const extract = createPolicyChangeProvider(mockConfig(generator)).extract;
-  const decide = createDecisionProvider(assessor.provider, mockConfig(assessor));
+  const assessorConfig = mockConfig(assessor);
+  return createPolicyIntentAnalyzer({
+    generator: createPolicyChangeProvider(mockConfig(generator)),
+    assessor: createDecisionProvider(assessor.provider, assessor.provider === "azure-microsoft-decision" ?
+      { ...assessorConfig, resourceOrigin: "https://policy-replay.services.ai.azure.com" } : assessorConfig),
+  });
+}
+
+/** Compose in an authorized operator process. This core never loads credentials or creates a transport. */
+export function createPolicyIntentAnalyzer({ generator, assessor }: PolicyIntentPorts) {
   return async (input: string, baseline: unknown, signal: AbortSignal): Promise<Analysis> => {
     const text = input.trim();
     if (!text || text.length > 2_000) throw new Error("Invalid synthetic policy intent");
@@ -140,34 +157,44 @@ export function createLocalPolicyIntentAnalyzer(generator: MockProvider, assesso
         candidate_parameters: { ...intent.baseline }, context: "Intenção sintética de Policy Studio" },
     };
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
-    const generated = await extract(request, deadline);
-    const generation = { status: generated.status, provenance: generated.provenance };
-    const result = { ...intent, stage: "analysis" as const, generation, assessment: null, assessedFingerprint: null, candidate: null };
-    if (!generated.value) return { ...result, alerts: [{ code: generated.status === "invalid_response" ? "INVALID_PROPOSAL" : "GENERATION_UNAVAILABLE" }] };
+    const generated = await observe(() => generator.extract(request, deadline));
+    const generation = generated && { status: generated.status, provenance: generated.provenance };
+    const result = { ...intent, stage: "analysis" as const, generation, assessment: null,
+      generatedFingerprint: null, assessedFingerprint: null, candidate: null };
+    if (generated?.status !== "needs_review") {
+      return { ...result, alerts: [{ code: generated?.status === "invalid_response" ? "INVALID_PROPOSAL" : "GENERATION_UNAVAILABLE" }] };
+    }
+    if (!record(generated.value)) return { ...result, alerts: [{ code: "INVALID_PROPOSAL" }] };
     const { config, alerts } = applyProposal(intent.baseline, generated.value);
     if (!config) return { ...result, alerts };
     const candidate = describeCandidate(intent.baseline, config, "suggested");
-    const assessment = await decide.assess({ ...request, candidate_policy_hash: candidate.fingerprint, input: {
+    const decision = await observe(() => assessor.assess({ ...request, candidate_policy_hash: candidate.fingerprint, input: {
       ...request.input, candidate_behavior: "Verifique se o rascunho representa as mudanças expressas na intenção, inclusive unidades, direções e operações incompatíveis",
       candidate_parameters: { baseline: intent.baseline, proposed: candidate.config, diff: candidate.diff, directions: candidate.directions },
-    } }, deadline);
-    if (assessment.status !== "assessed" || assessment.route === null) alerts.push({ code: "ASSESSMENT_UNAVAILABLE" });
+    } }, deadline));
+    const assessment = isDecisionResult(decision) ? decision : null;
+    if (assessment?.status !== "assessed" || assessment.route === null) alerts.push({ code: "ASSESSMENT_UNAVAILABLE" });
     else if (assessment.route !== "no_flag") alerts.push({ code: "SEMANTIC_FLAG" });
     if (!candidate.diff.length) alerts.push({ code: "NO_CHANGES" });
-    return { ...result, alerts, candidate, assessment, assessedFingerprint: assessment.status === "assessed" ? candidate.fingerprint : null };
+    return { ...result, alerts, candidate, assessment, generatedFingerprint: candidate.fingerprint,
+      assessedFingerprint: assessment?.status === "assessed" && assessment.route !== null ? candidate.fingerprint : null };
   };
 }
 
 /** Validate the user's final edit against PolicyConfig v1, with or without an AI draft. */
 export function reviewPolicyIntent(intent: Manual | Analysis | Review, edited: unknown): Review {
   if (!isPolicyConfig(edited) || !isPolicyConfig(intent.baseline)) throw new Error("Invalid reviewed policy config");
-  const candidate = describeCandidate(intent.baseline, edited, "manual");
-  const alerts = "alerts" in intent ? intent.alerts.filter(({ code }) => code !== "NO_CHANGES" && code !== "ASSESSMENT_NOT_FOR_EDIT") : [];
+  const generatedFingerprint = "generatedFingerprint" in intent ? intent.generatedFingerprint : null;
+  const description = describeCandidate(intent.baseline, edited, "manual");
+  const candidate = { ...description, source: description.fingerprint === generatedFingerprint ? "suggested" as const : description.source };
+  const alerts = "alerts" in intent ? intent.alerts.filter(({ code }) =>
+    code !== "NO_CHANGES" && code !== "GENERATION_NOT_FOR_EDIT" && code !== "ASSESSMENT_NOT_FOR_EDIT") : [];
   const assessment = "assessment" in intent ? intent.assessment : null;
   const assessedFingerprint = "assessedFingerprint" in intent ? intent.assessedFingerprint : null;
+  if (generatedFingerprint && generatedFingerprint !== candidate.fingerprint) alerts.push({ code: "GENERATION_NOT_FOR_EDIT" });
   if (assessedFingerprint && assessedFingerprint !== candidate.fingerprint) alerts.push({ code: "ASSESSMENT_NOT_FOR_EDIT" });
   if (!candidate.diff.length) alerts.push({ code: "NO_CHANGES" });
-  return { ...intent, stage: "reviewed", revision: intent.revision + 1, candidate, alerts, assessment, assessedFingerprint,
+  return { ...intent, stage: "reviewed", revision: intent.revision + 1, candidate, alerts, assessment, generatedFingerprint, assessedFingerprint,
     generation: "generation" in intent ? intent.generation : null };
 }
 

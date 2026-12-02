@@ -28,14 +28,34 @@ A validação atual é por fixture e mocks. Disponibilidade, credenciais, custo,
 
 ### Texto sintético digitado, edição e comparação
 
-Execute `node --test tests/providers/policy-review.test.ts` para reproduzir o caso em português com vários campos, ajuste pelo revisor e fallback com provedor desabilitado. `createLocalPolicyIntentAnalyzer(generator, assessor)` recebe pares `model`/`respond(body)` em memória. Selecione Jev ou Luna pelo `provider` do assessor. `analyze(texto, base, signal)` recebe até 2.000 caracteres de intenção sintética, uma base `PolicyConfig` v1 e um sinal de cancelamento. O núcleo usa somente os callbacks locais, uma geração e no máximo uma avaliação, sem retry, endpoint público ou egress habilitado.
+Execute `node --test tests/providers/policy-review.test.ts` para reproduzir o caso em português com vários campos, ajuste pelo revisor, fallback e a ligação do operador com transportes simulados. `createLocalPolicyIntentAnalyzer(generator, assessor)` recebe pares `model`/`respond(body)` em memória. Selecione Jev, Azure OpenAI Decisions ou Microsoft Decision pelo `provider` do assessor. `analyze(texto, base, signal)` recebe até 2.000 caracteres de intenção sintética, uma base `PolicyConfig` v1 e um sinal de cancelamento. O fluxo faz uma geração e no máximo uma avaliação, sem retry. O modo local usa callbacks em memória.
 
 O gerador propõe operações tipadas. O código converte percentuais representáveis em pontos-base e durações inteiras em segundos. Cada operação de jurisdição altera apenas o bit `from * 4 + to`, entre os IDs 1 e 3. Campo, unidade ou direção ausentes, valores fora dos limites e operações conflitantes ou incompatíveis não produzem candidato parcial. Um assessor pode sinalizar outras ambiguidades ou incompatibilidades semânticas. Indisponibilidade e recusa aparecem na proveniência e geram alerta. Mesmo com `no_flag`, a análise exige revisão humana.
 
 | Etapa | Contrato local |
 | --- | --- |
-| Analisar | `version: "1"`, `analysisId`, `revision: 0`, `stage: "analysis"`, `baseline`, `humanReviewRequired`, `alerts`, `generation`, `assessment`, `assessedFingerprint` e `candidate`. O candidato pode ser `null`. Quando presente, contém `config` normalizada v1, `source`, `fingerprint`, `diff` de campos e `directions` por par. `assessedFingerprint` identifica a configuração avaliada quando houve resposta válida. |
-| Editar ou preencher manualmente | `reviewPolicyIntent(result, editedConfig)` valida a configuração completa e recalcula o diff contra a base. Preserva `analysisId`, incrementa `revision` e devolve `stage: "reviewed"`. Mudanças após uma avaliação geram `ASSESSMENT_NOT_FOR_EDIT`. Para começar sem provedores, use `openPolicyIntent(base)`. |
+| Analisar | `version: "1"`, `analysisId`, `revision: 0`, `stage: "analysis"`, `baseline`, `humanReviewRequired`, `alerts`, `generation`, `assessment`, `generatedFingerprint`, `assessedFingerprint` e `candidate`. O candidato pode ser `null`. Quando presente, contém `config` normalizada v1, `source`, `fingerprint`, `diff` de campos e `directions` por par. Os fingerprints vinculam a evidência de geração e de avaliação às configurações originais. |
+| Editar ou preencher manualmente | `reviewPolicyIntent(result, editedConfig)` valida a configuração completa e recalcula o diff contra a base. Preserva `analysisId`, incrementa `revision` e devolve `stage: "reviewed"`. Divergência com as configurações comprovadas gera `GENERATION_NOT_FOR_EDIT` e `ASSESSMENT_NOT_FOR_EDIT` conforme a evidência disponível. Para começar sem provedores, use `openPolicyIntent(base)`. |
 | Comparar | No clique explícito do revisor, `reviewedPolicyImpactInput(review, "compare", cases)` monta o payload v1 para o P11 existente. O cliente usa o lease G2, confirma a política base vigente e fornece as testemunhas do livro. A função não envia requisição ou transação. |
 
 Texto e respostas brutas permanecem no processo durante a análise. O contrato devolve somente a projeção e a proveniência AI11. Uma futura chamada autorizada deve usar um gate separado e um caso sintético fixado por digest, destinos, prazo e orçamento aprovados. O spike AI10 atual cobre seu próprio caso DEV-001. O fluxo de edição e o fallback manual ficam disponíveis com os provedores desativados.
+
+#### Ligação do operador e handoff A4/P11
+
+O operador injeta o gerador e um assessor no núcleo v1. O perfil pretendido usa o agente publicado Foundry com modelo Luna para extração e Microsoft Decision 1.1 no System One para avaliação. O port de extração `generator.extract(request, signal)` devolve `{status, provenance, value}`, com `value: {changes: [...]}` quando há rascunho. A1 verifica o contrato do agente antes de ligar esse port. O operador controla o caso sintético, o acesso e o transporte. A4 recebe a projeção local e o payload P11 após confirmação humana.
+
+```ts
+const analyze = createPolicyIntentAnalyzer({
+  generator: createPolicyChangeProvider(localGeneratorConfig),
+  assessor: createDecisionProvider("azure-microsoft-decision", localAssessorConfig),
+});
+const analysis = await analyze(syntheticIntent, baseline, signal);
+
+// Depois de revisar, envie a configuração editada ou aceite a sugestão intacta.
+const review = reviewPolicyIntent(analysis, humanEditedConfig);
+
+// Somente na ação de comparar. Use o lease G2 no POST /api/policy-impact existente.
+const payload = reviewedPolicyImpactInput(review, "compare", selectedCases);
+```
+
+O exemplo usa transportes simulados no Chat Completions e no System One. Na integração do operador, substitua `generator` pelo port do agente após a verificação de A1. Jev TypeSafe é uma alternativa de assessor quando a credencial estiver pronta. O adapter Azure OpenAI Decisions continua disponível para testes de comparação com mocks. `generation` e `assessment` preservam `source_mode` e `latency_ms` dos adapters. `null` indica que a etapa não produziu um envelope utilizável. A proveniência histórica segue no resultado após edição, vinculada pelo fingerprint original. Compare somente quando o revisor escolher as testemunhas e a revisão vigente.
