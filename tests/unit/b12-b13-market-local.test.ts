@@ -392,3 +392,42 @@ test("HTTP scans a sparse 6025-block book in twelve pinned pages with bounded RP
     assert.ok(to >= from && to - from < 32n);
   }
 });
+
+test("concurrent replay observes its durable intent if the winner changes market state during preflight", { timeout: 15_000 }, async (t) => {
+  const { config, deny, sent } = await setup(t);
+  const winner = createLocalMarketRuntime(config);
+  const session = await winner.issue();
+  assert.ok(session);
+  let signalEntered!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>((resolve) => { signalEntered = resolve; });
+  const resume = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const upstream = config.transport({ retryCount: 0 });
+  const lagging = createLocalMarketRuntime({
+    ...config,
+    transport: custom({
+      async request(request) {
+        if (request.method === "eth_chainId") {
+          signalEntered();
+          await resume;
+        }
+        return upstream.request(request);
+      },
+    }, { retryCount: 0 }),
+  });
+  const token = session.tokens.seller;
+  const duplicate = lagging.execute(token, "same-accept", accept, true);
+  await entered;
+  assert.equal(winner.getAttempt(token, "same-accept"), null);
+  const executed = await winner.execute(token, "same-accept", accept, true);
+  assert.ok(executed?.ok);
+  deny("AllowanceTooLow"); // The winning settlement consumes the approvals.
+  release();
+  const reported = await duplicate;
+  assert.ok(reported?.ok, reported && !reported.ok ? reported.code : "No attempt");
+  assert.equal(reported.created, false);
+  assert.equal(reported.action.requestId, executed.action.requestId);
+  assert.equal(reported.action.status, "UNKNOWN");
+  assert.equal(sent(), 1);
+});

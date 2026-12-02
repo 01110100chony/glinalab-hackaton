@@ -226,7 +226,11 @@ export function createLocalMarketRuntime({
         const call = adapter.plan(action, actor);
         if (!call.ok) return call;
         const observation = await adapter.preflight(action, actor, capacity?.maxAmountAtoms);
-        if (!observation.ok) return observation;
+        if (!observation.ok) {
+          // A concurrent submission may have changed the state observed by preflight.
+          // A recovery that already owns a claim must still honor its own denial.
+          return requestId ? observation : store.lookup(token, key, action) ?? observation;
+        }
 
         assertStorage?.();
         if (!requestId) {
