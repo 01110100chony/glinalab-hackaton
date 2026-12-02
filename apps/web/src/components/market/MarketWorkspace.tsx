@@ -60,6 +60,21 @@ interface AdmissionBannerState {
   challengeReady: boolean;
 }
 
+const initialAdmissionState: AdmissionBannerState = {
+  kind: "idle",
+  message: "A abertura desta tela não consome vaga. Entre em um dos papéis apenas quando desejar operar.",
+  challengeReady: false,
+};
+
+const admissionLabels: Record<AdmissionBannerState["kind"], string> = {
+  idle: "Escolha um papel",
+  occupied: "Papel ocupado nesta janela",
+  quota: "Quota atingida",
+  expired: "Sessão ou desafio expirado",
+  unavailable: "Admissão indisponível",
+  ambiguous: "Admissão interrompida",
+};
+
 const OFFER_STATE_LABELS: Record<OfferState, string> = {
   OPEN: "Aberta",
   SETTLED: "Liquidada",
@@ -175,18 +190,15 @@ function buildProposalEvidence(
 export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const [selectedRole, setRole] = useState<MarketRole>("seller");
   const [admittedSession, setAdmittedSession] = useState<MarketAdmissionSession | null>(null);
-  const [admissionState, setAdmissionState] = useState<AdmissionBannerState>({
-    kind: "idle",
-    message:
-      "A abertura desta tela não consome vaga. Entre em um dos papéis apenas quando desejar operar.",
-    challengeReady: false,
-  });
+  const [admissionState, setAdmissionState] = useState(initialAdmissionState);
 
   const [book, setBook] = useState<MarketBookSnapshot | null>(null);
   const authorizedRole = book?.session?.role ?? admittedSession?.role;
   const role = authorizedRole ?? selectedRole;
   const rehearsal = book?.session?.rehearsal;
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
+  const marketUnavailable = unavailable?.code === "SNAPSHOT_UNAVAILABLE";
+  const admissionUnavailable = marketUnavailable || admissionState.kind === "unavailable";
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
 
@@ -215,6 +227,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const loadBook = useCallback(async () => {
     setLoading(true);
     setUnavailable(null);
+    setAdmissionState((current) => current.kind === "unavailable" ? initialAdmissionState : current);
     try {
       const result = await fetchFullMarketBook();
       if (!result.ok) {
@@ -768,26 +781,20 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           <div className={styles.admissionPanel} data-testid="market-admission-panel">
             <div className={styles.admissionHeader}>
               <strong className={styles.subTitle}>Admissão anônima por papel</strong>
-              <span className={styles.metaText}>
-                {admissionState.kind === "occupied"
-                  ? "Papel ocupado nesta janela"
-                  : admissionState.kind === "quota"
-                    ? "Quota atingida"
-                    : admissionState.kind === "expired"
-                      ? "Sessão ou desafio expirado"
-                      : admissionState.kind === "ambiguous"
-                        ? "Admissão interrompida"
-                        : "Disponível sob demanda (5 min por janela)"}
+              <span className={styles.metaText} data-testid="market-admission-label">
+                {admissionLabels[admissionUnavailable ? "unavailable" : admissionState.kind]}
               </span>
             </div>
             <p className={styles.admissionMessage} data-testid="market-admission-status">
-              {admissionState.message}
+              {marketUnavailable && admissionState.kind === "idle"
+                ? "A entrada de compradores e vendedores está indisponível. Verifique novamente mais tarde."
+                : admissionState.message}
             </p>
             <div className={styles.unavailableActions}>
               <button
                 type="button"
                 className={styles.primaryBtn}
-                disabled={busy}
+                disabled={busy || admissionUnavailable}
                 onClick={() => void handleStartAdmission("seller")}
                 data-testid="market-admit-seller"
               >
@@ -796,7 +803,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               <button
                 type="button"
                 className={styles.secondaryBtn}
-                disabled={busy}
+                disabled={busy || admissionUnavailable}
                 onClick={() => void handleStartAdmission("buyer")}
                 data-testid="market-admit-buyer"
               >

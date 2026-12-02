@@ -65,14 +65,37 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
   });
 
   test("exibe indisponibilidade honesta em 503 sem inventar ofertas ou cotações", async ({ page }) => {
-    await page.route("**/api/offers*", (route) =>
-      route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE", message: "Snapshot de mercado indisponível." } }),
-    );
+    let configured = false;
+    let admissionRequests = 0;
+    await page.route("**/api/offers*", (route) => configured
+      ? route.fulfill({ status: 401, json: { code: "NOT_AUTHORIZED" } })
+      : route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE", message: "Snapshot de mercado indisponível." } }));
+    await page.route("**/api/market-sessions", (route) => {
+      admissionRequests += 1;
+      return route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE" } });
+    });
 
     await page.goto("/mercado");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mercado.");
     await expect(page.getByTestId("market-unavailable")).toBeVisible();
     await expect(page.getByTestId("market-unavailable")).toContainText("Nenhuma oferta, cotação ou liquidação fictícia");
+    const label = page.getByTestId("market-admission-label");
+    const seller = page.getByTestId("market-admit-seller");
+    const buyer = page.getByTestId("market-admit-buyer");
+    await expect(label).toHaveText("Admissão indisponível");
+    await expect(seller).toBeDisabled();
+    await expect(buyer).toBeDisabled();
+    expect(admissionRequests).toBe(0);
+
+    configured = true;
+    await page.getByTestId("market-retry-btn").click();
+    await expect(label).toHaveText("Escolha um papel");
+    await expect(seller).toBeEnabled();
+    await expect(buyer).toBeEnabled();
+    await seller.click();
+    await expect(label).toHaveText("Admissão indisponível");
+    await expect(seller).toBeDisabled();
+    expect(admissionRequests).toBe(1);
   });
 
   test("pagina /api/offers por cursor, exibe decomposição econômica do servidor e reconcilia UNKNOWN após refresh", async ({
