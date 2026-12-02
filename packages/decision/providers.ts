@@ -282,8 +282,7 @@ export function createFoundryPolicyChangeProvider({ model, agentEndpoint, access
   const provider = "azure-foundry-agent-policy-draft";
   const config = { model, resourceOrigin: agentEndpoint, access: access && { ...access, key: access.token } };
   const send = createTransport(provider, config);
-  const prompt = {
-    instructions: intentInstructions,
+  const options = {
     text: { format: { type: "json_schema", ...intentFormat.json_schema } },
     tool_choice: "none",
     store: false,
@@ -293,23 +292,24 @@ export function createFoundryPolicyChangeProvider({ model, agentEndpoint, access
     async extract(request: DecisionRequest, signal: AbortSignal) {
       const then = Date.now();
       const result = (status: DecisionResult["status"], data?: Record<string, unknown>, value: Record<string, unknown> | null = null) => ({
-        status, value, provenance: provenance(provider, config, request, prompt, Date.now() - then, data),
+        status, value, provenance: provenance(provider, config, request, [intentInstructions, options], Date.now() - then, data),
       });
       if (!isDecisionRequest(request)) return result("invalid_response");
       if (!send) return result("disabled");
-      const response = await send({ ...prompt, input: [{ role: "user", content: JSON.stringify(request.input) }] }, signal);
+      const content = JSON.stringify({ task: intentInstructions, data: request.input });
+      const response = await send({ ...options, input: [{ role: "user", content }] }, signal);
       if (response.status !== "received") return result(response.status);
       const { data } = response;
       const output = Array.isArray(data.output) ? data.output.map(object).filter((item) => item?.type !== "reasoning") : [];
       const message = output.length === 1 ? output[0] : null;
-      const content = Array.isArray(message?.content) && message.content.length === 1 ? object(message.content[0]) : null;
-      if (content?.type === "refusal" && message?.type === "message" && message.role === "assistant") return result("refused", data);
+      const reply = Array.isArray(message?.content) && message.content.length === 1 ? object(message.content[0]) : null;
+      if (reply?.type === "refusal" && message?.type === "message" && message.role === "assistant") return result("refused", data);
       if (data.status !== "completed" || message?.type !== "message" || message.role !== "assistant" ||
-          content?.type !== "output_text" || typeof content.text !== "string" || content.text.length > 2_400) {
+          reply?.type !== "output_text" || typeof reply.text !== "string" || reply.text.length > 2_400) {
         return result("invalid_response", data);
       }
       try {
-        const value = object(JSON.parse(content.text));
+        const value = object(JSON.parse(reply.text));
         return value ? result("needs_review", data, value) : result("invalid_response", data);
       } catch {
         return result("invalid_response", data);
