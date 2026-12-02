@@ -438,7 +438,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         );
         setVerdictDesc(
           res.status === "MINED_SUCCESS"
-            ? `${summary} liquidada atomicamente no livro.`
+            ? action.action === "ACCEPT_PROPOSAL"
+              ? "Aceite confirmado no diário. Confira o evento TradeSettled no histórico do livro."
+              : `${summary}. Confirmação registrada no diário de operações.`
             : "A execução reverteu na validação final; o estado confirmado do livro foi recarregado.",
         );
         setVerdictMeta(res.txHash ? `Hash: ${abbreviateHex(res.txHash)}` : undefined);
@@ -1374,9 +1376,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                             senderDisplay: "Contrato de mercado",
                             recipientDisplay: `Log #${item.logIndex}`,
                             timestampDisplay: `Bloco ${item.blockNumber}`,
-                            sourceLabel: "Log confirmado em bloco (receipt)",
+                            sourceLabel: "Evento canônico do livro (log)",
                             networkLabel,
-                            note: "Registro imutável retornado na paginação canônica de eventos do mercado.",
+                            note: "Evento retornado pela paginação canônica do livro. Consulte o recibo da transação separadamente.",
                             explorerUrl:
                               book.chainId === "11155111"
                                 ? `${SEPOLIA_EXPLORER_TX_BASE}${item.txHash}`

@@ -519,6 +519,7 @@ export async function fetchFullMarketBook(
   const pages: ParsedOffersPage[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | null = null;
+  let complete = false;
 
   for (let step = 0; step < MAX_CURSOR_PAGES; step += 1) {
     const url = cursor ? `/api/offers?cursor=${encodeURIComponent(cursor)}` : "/api/offers";
@@ -553,10 +554,22 @@ export async function fetchFullMarketBook(
     }
 
     pages.push(parsed);
-    if (!parsed.nextCursor) break;
+    if (!parsed.nextCursor) {
+      complete = true;
+      break;
+    }
     if (seenCursors.has(parsed.nextCursor)) break;
     seenCursors.add(parsed.nextCursor);
     cursor = parsed.nextCursor;
+  }
+
+  if (!complete) {
+    return {
+      ok: false,
+      status: 502,
+      code: "SNAPSHOT_UNAVAILABLE",
+      message: "Livro incompleto. A consulta não alcançou a última página.",
+    };
   }
 
   const merged = mergeOffersPages(pages);

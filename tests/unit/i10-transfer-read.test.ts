@@ -13,6 +13,7 @@ import {
   PUBLIC_DEMO_AMOUNT_ATOMS,
 } from "../../apps/web/src/components/integration/publicTransferClient.ts";
 import {
+  fetchFullMarketBook,
   mergeOffersPages,
   parseMarketAdmissionResponse,
   parseOffersPage,
@@ -143,7 +144,7 @@ test("parseReceiptResponse distingue receipt terminal, pendência com hash desco
   assert.equal(mismatch.state, "invalid");
 });
 
-test("parseOffersPage e mergeOffersPages consolidam páginas do mesmo snapshot e deduplicam entidades e eventos", () => {
+test("parseOffersPage e mergeOffersPages consolidam páginas do mesmo snapshot e deduplicam entidades e eventos", async () => {
   const shared = {
     origin: "eth_call",
     chainId: "31337",
@@ -226,6 +227,15 @@ test("parseOffersPage e mergeOffersPages consolidam páginas do mesmo snapshot e
   });
   assert.ok(stalePage);
   assert.equal(mergeOffersPages([page1, stalePage]), null);
+  for (const repeatCursor of [false, true]) {
+    let requests = 0;
+    const book = await fetchFullMarketBook(async () => Response.json({
+      ...shared, offers: [], proposals: [], history: [],
+      nextCursor: repeatCursor ? "cursor" : `cursor-${++requests}`,
+    }));
+    assert.equal(book.ok, false);
+    if (!book.ok) assert.match(book.message, /Livro incompleto/);
+  }
 });
 
 test("parseMarketAdmissionResponse aceita somente source=real com role valido e expiresAt", () => {

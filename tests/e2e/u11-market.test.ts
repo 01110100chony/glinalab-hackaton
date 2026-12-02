@@ -180,6 +180,8 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
     await page.getByTestId("market-reconcile-btn").click();
     await expect(page.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
     await expect(page.getByTestId("market-offer-1")).toContainText("Liquidada");
+    await page.getByTestId("market-history").getByRole("button", { name: "Ver prova" }).first().click();
+    await expect(page.getByText("Evento canônico do livro (log)", { exact: true })).toBeVisible();
     expect(submitCount).toBe(1);
   });
 
@@ -233,11 +235,12 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
         return;
       }
       if (url.pathname === "/api/preflight" && method === "POST") {
+        const { action } = route.request().postDataJSON() as { action: string };
         await route.fulfill({
           json: {
             schemaVersion: "1",
             requestId: "seller-pre-1",
-            action: "CREATE_OFFER",
+            action,
             origin: "eth_call",
             chainId: "31337",
             snapshot: makeMarketSnapshot(false).snapshot,
@@ -248,6 +251,10 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
         return;
       }
       if (url.pathname === "/api/demo-actions" && method === "POST") {
+        if (route.request().postDataJSON().action === "APPROVE_SPEND") {
+          await route.fulfill({ json: { requestId: "seller-approve", status: "MINED_SUCCESS", txHash: HASH_3 } });
+          return;
+        }
         attemptKey = route.request().headers()["idempotency-key"];
         const intent = route.request().headers()["x-lapllace-intent"];
         if (!intent) {
@@ -320,6 +327,10 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
     await expect(sellerPage.getByTestId("market-recover-btn")).toBeVisible();
     await sellerPage.getByTestId("market-recover-btn").click();
     await expect(sellerPage.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
+    await sellerPage.getByTestId("market-approve-spend-btn").click();
+    await sellerPage.getByTestId("confirm-submit-btn").click();
+    await expect(sellerPage.getByText(/autorização de gasto.*Confirmação registrada no diário de operações/i)).toBeVisible();
+    await expect(sellerPage.getByText(/liquidada atomicamente no livro/)).toHaveCount(0);
 
     await sellerContext.close();
     await buyerContext.close();
