@@ -345,6 +345,11 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     installRehearsal: (profile: Rehearsal) => installRehearsal(db, profile),
     rehearsalEvidence: (step: number) => journal?.evidence(step),
     authorize,
+    evaluationExpiresAt(token: string) {
+      if (!evaluation) return undefined;
+      const row = db.prepare("SELECT expires_at FROM local_market_evaluation_leases WHERE token_hash = ?").get(hash(token));
+      return typeof row?.expires_at === "number" ? Math.floor(row.expires_at / 1000).toString() : undefined;
+    },
     canIssue,
     acquirePublic(role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null): MarketAcquisition {
       return atomic(db, () => {

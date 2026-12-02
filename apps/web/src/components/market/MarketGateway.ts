@@ -89,6 +89,7 @@ export interface MarketBookSnapshot {
 
 type MarketBookSession = {
   role: MarketRole;
+  evaluationExpiresAt?: UIntDec;
   rehearsal?: { state: "open" | "closed"; offerExpiresAt?: UIntDec; proposalRequestedExpiresAt?: UIntDec };
 };
 
@@ -408,7 +409,11 @@ export interface ParsedOffersPage {
 
 function parseBookSession(raw: unknown): MarketBookSession | null {
   if (!isRecord(raw) || (raw.role !== "seller" && raw.role !== "buyer")) return null;
-  const { role, rehearsal } = raw;
+  const { role, rehearsal, evaluationExpiresAt } = raw;
+  if (evaluationExpiresAt !== undefined) {
+    if (rehearsal !== undefined || typeof evaluationExpiresAt !== "string" || !isCanonicalUintDec(evaluationExpiresAt)) return null;
+    return { role, evaluationExpiresAt };
+  }
   if (rehearsal === undefined) return { role };
   if (!isRecord(rehearsal) || (rehearsal.state !== "open" && rehearsal.state !== "closed")) return null;
   const { state, offerExpiresAt, proposalRequestedExpiresAt } = rehearsal;
@@ -550,6 +555,8 @@ export async function fetchFullMarketBook(
     onFirstPage?: (session: MarketBookSnapshot["session"]) => void;
   } = {},
 ): Promise<FetchMarketBookResult> {
+  const deadline = AbortSignal.timeout(25_000);
+  const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const pages: ParsedOffersPage[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | null = null;
@@ -557,12 +564,12 @@ export async function fetchFullMarketBook(
 
   for (let step = 0; step < MAX_CURSOR_PAGES; step += 1) {
     const url = cursor ? `/api/offers?cursor=${encodeURIComponent(cursor)}` : "/api/offers";
-    const request: RequestInit = { cache: "no-store", signal };
+    const request: RequestInit = { cache: "no-store", signal: bounded };
     let response = await fetcher(url, request);
     if (step === 0 && response.status === 503) {
       await response.body?.cancel().catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 250));
-      signal?.throwIfAborted();
+      bounded.throwIfAborted();
       response = await fetcher(url, request);
     }
     if (!response.ok) {
@@ -584,6 +591,7 @@ export async function fetchFullMarketBook(
     }
 
     const body: unknown = await response.json().catch(() => null);
+    bounded.throwIfAborted();
     const parsed = parseOffersPage(body);
     if (!parsed) {
       return {

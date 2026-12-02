@@ -206,6 +206,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const authorizedRole = book?.session?.role ?? readingSession?.role ?? admittedSession?.role;
   const role = authorizedRole ?? selectedRole;
   const rehearsal = book?.session?.rehearsal;
+  const evaluationExpiry = book?.session?.evaluationExpiresAt;
+  const evaluationAllowance = role === "buyer" ? "32,34" : "30,00";
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
   const marketUnavailable = unavailable?.code === "SNAPSHOT_UNAVAILABLE";
   const admissionUnavailable = marketUnavailable || admissionState.kind === "unavailable";
@@ -709,7 +711,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
 
   function handleCreateOffer() {
     if (!book) return;
-    const parsed = parseDecimalToAtoms(newOfferAmount);
+    const parsed = parseDecimalToAtoms(evaluationExpiry ? "30,00" : newOfferAmount);
     if (!parsed.ok) {
       setFormError(parsed.reason);
       return;
@@ -719,12 +721,12 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       setFormError("Este perfil não disponibiliza prazo autorizado para criar oferta.");
       return;
     }
-    if (!rehearsal && (!Number.isFinite(hours) || hours < 1 || hours > 720)) {
+    if (!rehearsal && !evaluationExpiry && (!Number.isFinite(hours) || hours < 1 || hours > 720)) {
       setFormError("Informe um prazo entre 1 e 720 horas.");
       return;
     }
     const baseTs = BigInt(book.snapshot.blockTimestamp || "1796016000");
-    const expiresAt = rehearsal?.offerExpiresAt ?? (baseTs + BigInt(hours) * 3600n).toString();
+    const expiresAt = rehearsal?.offerExpiresAt ?? evaluationExpiry ?? (baseTs + BigInt(hours) * 3600n).toString();
 
     void runPreflightForReview(
       {
@@ -751,7 +753,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       setFormError("Este perfil não disponibiliza prazo autorizado para propor.");
       return;
     }
-    const parsedRate = parseDecimalToAtoms(bidRateInput);
+    const parsedRate = parseDecimalToAtoms(evaluationExpiry ? "1,078000" : bidRateInput);
     if (!parsedRate.ok) {
       setFormError("Cotação inválida. Use até 6 casas decimais (ex.: 1,085000).");
       return;
@@ -762,7 +764,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         args: {
           offerId: selectedOffer.id,
           bidRateMicros: parsedRate.atoms,
-          requestedExpiresAt: rehearsal?.proposalRequestedExpiresAt ?? selectedOffer.expiresAt,
+          requestedExpiresAt: rehearsal?.proposalRequestedExpiresAt ?? (evaluationExpiry &&
+            BigInt(evaluationExpiry) < BigInt(selectedOffer.expiresAt) ? evaluationExpiry : selectedOffer.expiresAt),
           expectedPolicy: book.policyRef,
         },
       },
@@ -778,7 +781,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
 
   function handleApproveSpend() {
     if (!book) return;
-    const parsed = parseDecimalToAtoms(allowanceInput);
+    const parsed = parseDecimalToAtoms(evaluationExpiry ? evaluationAllowance : allowanceInput);
     if (!parsed.ok) {
       setFormError(parsed.reason);
       return;
@@ -933,6 +936,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               <code>/api/offers</code>.
             </p>
 
+            <p><a href="/?view=evidence">Consultar recibos pÃºblicos do piloto Sepolia</a></p>
             <div className={styles.admissionPanel} data-testid="market-admission-panel" data-build-layer="leaf">
               <div className={styles.admissionHeader}>
                 <strong className={styles.subTitle}>Escolha como participar</strong>
@@ -1364,14 +1368,17 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                           id="market-offer-amount"
                           type="text"
                           inputMode="decimal"
-                          value={newOfferAmount}
+                          value={evaluationExpiry ? "30,00" : newOfferAmount}
+                          readOnly={Boolean(evaluationExpiry)}
                           onChange={(e) => {
                             setNewOfferAmount(e.target.value);
                             setFormError(null);
                           }}
                         />
                       </div>
-                      {rehearsal ? (
+                      {evaluationExpiry ? (
+                        <p className={styles.field}>Validade da oferta atÃ© {formatBrasiliaTimestamp(evaluationExpiry)}</p>
+                      ) : rehearsal ? (
                         <p className={styles.field}>
                           {rehearsal.offerExpiresAt
                             ? "Prazo autorizado da oferta · " + formatBrasiliaTimestamp(rehearsal.offerExpiresAt)
@@ -1419,7 +1426,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                           id="market-bid-rate"
                           type="text"
                           inputMode="decimal"
-                          value={bidRateInput}
+                          value={evaluationExpiry ? "1,078000" : bidRateInput}
+                          readOnly={Boolean(evaluationExpiry)}
                           onChange={(e) => {
                             setBidRateInput(e.target.value);
                             setFormError(null);
@@ -1432,7 +1440,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                           id="market-allowance-input"
                           type="text"
                           inputMode="decimal"
-                          value={allowanceInput}
+                          value={evaluationExpiry ? evaluationAllowance : allowanceInput}
+                          readOnly={Boolean(evaluationExpiry)}
                           onChange={(e) => setAllowanceInput(e.target.value)}
                         />
                       </div>
@@ -1473,7 +1482,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         id="market-seller-allowance"
                         type="text"
                         inputMode="decimal"
-                        value={allowanceInput}
+                        value={evaluationExpiry ? evaluationAllowance : allowanceInput}
+                          readOnly={Boolean(evaluationExpiry)}
                         onChange={(e) => setAllowanceInput(e.target.value)}
                       />
                     </div>

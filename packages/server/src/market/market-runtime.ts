@@ -200,8 +200,10 @@ export function createLocalMarketRuntime({
         const open = rehearsal?.open();
         const creation = open && rehearsal?.steps.find((step) => step.role === role &&
           (step.action.action === "CREATE_OFFER" || step.action.action === "CREATE_PROPOSAL"))?.action;
+        const evaluationExpiresAt = store.evaluationExpiresAt(token);
         const session = {
           role,
+          ...(evaluationExpiresAt && { evaluationExpiresAt }),
           ...(rehearsal && { rehearsal: {
             state: open ? "open" as const : "closed" as const,
             ...(creation && creation.action === "CREATE_OFFER" && { offerExpiresAt: creation.args.expiresAt }),
