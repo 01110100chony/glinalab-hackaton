@@ -188,6 +188,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
       }
       if (url.pathname === "/api/demo-actions" && method === "GET") {
         expect(route.request().headers()["idempotency-key"]).toBe(capturedKey);
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("transfer");
         if (receiptPhase === "404") {
           await route.fulfill({ status: 404, json: { code: "NOT_AUTHORIZED" } });
           return;
@@ -206,6 +207,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
         return;
       }
       if (url.pathname === `/api/transactions/${HASH_1}`) {
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("transfer");
         await route.fulfill({
           json: {
             txHash: HASH_1,
@@ -254,5 +256,92 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
     await expect(page.getByTestId("verdict-title")).toHaveText("Transferência confirmada.");
     await expect(page.getByRole("status").first()).toContainText("transferência confirmada");
     expect(postActionCount).toBe(2);
+  });
+
+  test("retoma tentativa CREATED ou 404 sem hash com X-Lapllace-Intent recover-action e mesma chave", async ({
+    page,
+  }) => {
+    let postKey: string | undefined;
+    let recoveredWithIntent = false;
+    let getPhase: "created-no-hash" | "mined" = "created-no-hash";
+
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/demo-sessions" && method === "GET") {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      if (url.pathname === "/api/demo-sessions" && method === "POST") {
+        await route.fulfill({ status: 201, json: { source: "real", scenario: "transfer" } });
+        return;
+      }
+      if (url.pathname === "/api/preflight") {
+        await route.fulfill({ json: makeTransferRead({ requestId: "lease-req-rec" }) });
+        return;
+      }
+      if (url.pathname === "/api/demo-actions" && method === "POST") {
+        const key = route.request().headers()["idempotency-key"];
+        const intent = route.request().headers()["x-lapllace-intent"];
+        const body = route.request().postDataJSON() as { action: string; args: { amountAtoms: string } };
+        expect(body.action).toBe("TRANSFER");
+        expect(body.args.amountAtoms).toBe("30000000");
+
+        if (!intent) {
+          postKey = key;
+          await route.abort("connectionreset");
+          return;
+        }
+
+        expect(intent).toBe("recover-action");
+        expect(key).toBe(postKey);
+        recoveredWithIntent = true;
+        getPhase = "mined";
+        await route.fulfill({
+          status: 202,
+          json: { requestId: "act-rec-1", status: "BROADCAST", txHash: HASH_1 },
+        });
+        return;
+      }
+      if (url.pathname === "/api/demo-actions" && method === "GET") {
+        expect(route.request().headers()["idempotency-key"]).toBe(postKey);
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("transfer");
+        if (getPhase === "created-no-hash") {
+          await route.fulfill({ json: { requestId: "act-rec-1", status: "CREATED", receipt: null } });
+          return;
+        }
+      }
+      if (url.pathname === `/api/transactions/${HASH_1}`) {
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("transfer");
+        await route.fulfill({
+          json: {
+            txHash: HASH_1,
+            status: "MINED_SUCCESS",
+            receipt: { origin: "receipt", status: "success", blockNumber: "77", blockHash: HASH_2 },
+          },
+        });
+        return;
+      }
+      await route.abort();
+    });
+
+    await page.goto("/?surface=public");
+    await page.getByTestId("start-session-btn").click();
+    await page.getByTestId("public-confirm-send-btn").click();
+
+    // Antes de consultar via GET, não exibe retomada
+    await expect(page.getByTestId("public-recover-action-btn")).toHaveCount(0);
+
+    // GET retorna CREATED sem hash -> libera botão explícito de retomada
+    await page.getByTestId("public-check-receipt-btn").click();
+    await expect(page.getByTestId("public-recover-action-btn")).toBeVisible();
+
+    await page.getByTestId("public-recover-action-btn").click();
+    expect(recoveredWithIntent).toBe(true);
+    await expect(page.getByTestId("public-recover-action-btn")).toHaveCount(0);
+
+    await page.getByTestId("public-check-receipt-btn").click();
+    await expect(page.getByTestId("verdict-title")).toHaveText("Transferência confirmada.");
   });
 });

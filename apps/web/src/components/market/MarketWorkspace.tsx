@@ -11,24 +11,35 @@ import {
 import { getErrorCatalogEntry } from "../integration/errorCatalog";
 import { SEPOLIA_EXPLORER_TX_BASE } from "../integration/publicTransferClient";
 import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
+import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDrawer";
 import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
-import { RotateCcwIcon } from "../ui/Icons";
+import { FileSearchIcon, RotateCcwIcon } from "../ui/Icons";
 import {
+  admitMarketRole,
   fetchFullMarketBook,
+  MARKET_ACTION_SCOPE,
   MARKET_ATTEMPT_KEY,
   preflightMarketAction,
+  reconcileMarketAttempt,
   reconcileMarketTransaction,
+  requestMarketChallenge,
   submitMarketAction,
   type MarketAction,
+  type MarketAdmissionSession,
   type MarketAttemptRecord,
   type MarketBookSnapshot,
+  type MarketOfferItem,
   type MarketPreflightResult,
+  type MarketProposalItem,
+  type MarketRole,
 } from "./MarketGateway";
 import styles from "./MarketWorkspace.module.css";
 
 interface MarketWorkspaceProps {
   onBackToTransfer?: () => void;
 }
+
+type OfferFilter = "all" | "OPEN" | "SETTLED" | "closed";
 
 interface PendingReview {
   action: MarketAction;
@@ -38,6 +49,15 @@ interface PendingReview {
   senderDisplay: string;
   recipientDisplay: string;
   preflight: MarketPreflightResult;
+  extraRows?: ReadonlyArray<{ label: string; value: string }>;
+  technicalDetail?: string;
+}
+
+interface AdmissionBannerState {
+  kind: "idle" | "occupied" | "quota" | "expired" | "unavailable" | "ambiguous";
+  role?: MarketRole;
+  message: string;
+  challengeReady: boolean;
 }
 
 const OFFER_STATE_LABELS: Record<OfferState, string> = {
@@ -79,7 +99,10 @@ function parseSavedMarketAttempt(raw: string | null): MarketAttemptRecord | null
   try {
     const parsed = JSON.parse(raw) as MarketAttemptRecord;
     if (typeof parsed?.idempotencyKey === "string" && typeof parsed?.actionName === "string") {
-      return parsed;
+      return {
+        ...parsed,
+        scope: MARKET_ACTION_SCOPE,
+      };
     }
     return null;
   } catch {
@@ -90,7 +113,10 @@ function parseSavedMarketAttempt(raw: string | null): MarketAttemptRecord | null
 function writeSavedMarketAttempt(record: MarketAttemptRecord | null): void {
   try {
     if (record) {
-      window.sessionStorage.setItem(MARKET_ATTEMPT_KEY, JSON.stringify(record));
+      window.sessionStorage.setItem(
+        MARKET_ATTEMPT_KEY,
+        JSON.stringify({ ...record, scope: MARKET_ACTION_SCOPE }),
+      );
     } else {
       window.sessionStorage.removeItem(MARKET_ATTEMPT_KEY);
     }
@@ -100,13 +126,68 @@ function writeSavedMarketAttempt(record: MarketAttemptRecord | null): void {
   }
 }
 
+function buildProposalEvidence(
+  offer: MarketOfferItem,
+  proposal: MarketProposalItem,
+  book: MarketBookSnapshot,
+): EvidenceViewModel {
+  return {
+    kicker: "Memória de preço verificável",
+    title: `Proposta #${proposal.id} na oferta #${offer.id}.`,
+    outcomeLabel: `${PROPOSAL_STATE_LABELS[proposal.state]} · oferta ${OFFER_STATE_LABELS[offer.state].toLowerCase()}`,
+    outcomeTone:
+      proposal.state === "SETTLED" || proposal.state === "LIVE"
+        ? "ok"
+        : proposal.state === "STALE_POLICY"
+          ? "danger"
+          : "warn",
+    asset: "USDf",
+    amountAtoms: proposal.terms.totalBuyerAtoms,
+    senderDisplay: `Comprador ${abbreviateHex(proposal.buyer, 6, 4)}`,
+    recipientDisplay: `Vendedor ${abbreviateHex(offer.seller, 6, 4)} (${formatAtomsParts(offer.baseAmountAtoms).compact} EURf)`,
+    timestampDisplay: `Bloco ${book.snapshot.blockNumber}`,
+    sourceLabel: "Livro on-chain (eth_call)",
+    networkLabel: book.chainId === "31337" ? "Anvil local (31337)" : `Sepolia (${book.chainId})`,
+    note: "Aceite e liquidação ocorrem na mesma transação atômica. Penalidade comercial nunca antecipa carência regulatória.",
+    technicalFields: [
+      { label: "termsHash", value: proposal.terms.termsHash },
+      { label: "Quantidade EURf (atoms)", value: offer.baseAmountAtoms },
+      { label: "Cotação proposta (micros)", value: proposal.bidRateMicros },
+      { label: "Pagamento bruto (atoms)", value: proposal.terms.grossQuoteAtoms },
+      { label: "Spread (atoms)", value: proposal.terms.spreadAtoms },
+      { label: "Penalidade comercial (atoms)", value: proposal.terms.penaltyAtoms },
+      { label: "Recebimento líquido (atoms)", value: proposal.terms.sellerNetAtoms },
+      { label: "Receita fictícia da estrutura (atoms)", value: proposal.terms.treasuryAtoms },
+      ...(proposal.terms.economicWindowEnd
+        ? [{ label: "Fim da janela econômica", value: proposal.terms.economicWindowEnd }]
+        : []),
+      { label: "Política (configHash)", value: book.policyRef.configHash },
+      { label: "Versão da política (epoch)", value: book.policyRef.activationEpoch },
+    ],
+    rawPayload: {
+      offer: offer.raw,
+      proposal: proposal.raw,
+      snapshot: book.snapshot,
+    },
+  };
+}
+
 export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
-  const [role, setRole] = useState<"seller" | "buyer">("seller");
+  const [role, setRole] = useState<MarketRole>("seller");
+  const [admittedSession, setAdmittedSession] = useState<MarketAdmissionSession | null>(null);
+  const [admissionState, setAdmissionState] = useState<AdmissionBannerState>({
+    kind: "idle",
+    message:
+      "A abertura desta tela não consome vaga. Entre em um dos papéis apenas quando desejar operar.",
+    challengeReady: false,
+  });
+
   const [book, setBook] = useState<MarketBookSnapshot | null>(null);
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
 
+  const [offerFilter, setOfferFilter] = useState<OfferFilter>("all");
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [newOfferAmount, setNewOfferAmount] = useState<string>("50,00");
   const [newOfferHours, setNewOfferHours] = useState<string>("24");
@@ -121,6 +202,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   );
   const [verdictMeta, setVerdictMeta] = useState<string | undefined>(undefined);
   const [pendingReview, setPendingReview] = useState<PendingReview | null>(null);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceViewModel | null>(null);
+
   const attemptRaw = useSyncExternalStore(subscribeMarketAttempt, readMarketAttemptRaw, () => null);
   const attempt = useMemo(() => parseSavedMarketAttempt(attemptRaw), [attemptRaw]);
 
@@ -145,7 +228,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       setBook(null);
       setUnavailable({
         code: "SNAPSHOT_UNAVAILABLE",
-        message: "Não foi possível consultar /api/offers neste ambiente.",
+        message: "Não foi possível consultar o livro de ofertas neste ambiente.",
       });
     } finally {
       setLoading(false);
@@ -173,7 +256,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         setBook(null);
         setUnavailable({
           code: "SNAPSHOT_UNAVAILABLE",
-          message: "Não foi possível consultar /api/offers neste ambiente.",
+          message: "Não foi possível consultar o livro de ofertas neste ambiente.",
         });
       })
       .finally(() => {
@@ -184,10 +267,70 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     };
   }, []);
 
+  async function handleStartAdmission(targetRole: MarketRole, skipChallenge = false) {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      let hasChallenge = skipChallenge && admissionState.challengeReady;
+      if (!hasChallenge) {
+        const challenge = await requestMarketChallenge();
+        if (!challenge.ok) {
+          setAdmissionState({
+            kind: "unavailable",
+            role: targetRole,
+            message:
+              challenge.status === 503
+                ? "Admissão indisponível ou ambiente de mercado não configurado."
+                : "Não foi possível obter desafio de entrada para este papel.",
+            challengeReady: false,
+          });
+          return;
+        }
+        hasChallenge = true;
+      }
+
+      const outcome = await admitMarketRole(targetRole);
+      if (!outcome.ok) {
+        setAdmissionState({
+          kind: outcome.kind,
+          role: targetRole,
+          message: outcome.message,
+          challengeReady: outcome.kind === "ambiguous" ? hasChallenge : false,
+        });
+        return;
+      }
+
+      setAdmittedSession(outcome.session);
+      setRole(outcome.session.role);
+      setAdmissionState({
+        kind: "idle",
+        message: "Papel admitido na janela ativa.",
+        challengeReady: false,
+      });
+      await loadBook();
+    } finally {
+      lockRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  const filteredOffers = useMemo(() => {
+    if (!book) return [];
+    if (offerFilter === "all") return book.offers;
+    if (offerFilter === "closed") {
+      return book.offers.filter((o) => o.state === "CANCELLED" || o.state === "EXPIRED");
+    }
+    return book.offers.filter((o) => o.state === offerFilter);
+  }, [book, offerFilter]);
+
   const selectedOffer = useMemo(() => {
+    if (filteredOffers.length > 0) {
+      return filteredOffers.find((o) => o.id === selectedOfferId) ?? filteredOffers[0];
+    }
     if (!book || book.offers.length === 0) return null;
     return book.offers.find((o) => o.id === selectedOfferId) ?? book.offers[0];
-  }, [book, selectedOfferId]);
+  }, [book, filteredOffers, selectedOfferId]);
 
   const offerProposals = useMemo(() => {
     if (!book || !selectedOffer) return [];
@@ -204,7 +347,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     setFormError(null);
     setVerdictKind("checking");
     setVerdictTitle("Consultando regras do mercado…");
-    setVerdictDesc("Verificando estado do livro, elegibilidade, allowance e janela econômica.");
+    setVerdictDesc("Verificando estado do livro, elegibilidade, autorização de gasto e janela econômica.");
 
     try {
       const pre = await preflightMarketAction(action);
@@ -223,7 +366,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         setVerdictTitle(entry.title);
         setVerdictDesc(entry.message);
         setVerdictMeta(
-          `Bloco ${pre.result.snapshot.blockNumber} · Época ${pre.result.policyRef.activationEpoch}${
+          `Bloco ${pre.result.snapshot.blockNumber} · versão ${pre.result.policyRef.activationEpoch}${
             pre.result.code ? ` · ${pre.result.code}` : ""
           }`,
         );
@@ -234,7 +377,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       setVerdictTitle("Dentro das regras.");
       setVerdictDesc("Ação permitida na consulta de leitura. Confira os termos antes de confirmar.");
       setVerdictMeta(
-        `eth_call · bloco ${pre.result.snapshot.blockNumber} · política época ${pre.result.policyRef.activationEpoch}`,
+        `eth_call · bloco ${pre.result.snapshot.blockNumber} · política versão ${pre.result.policyRef.activationEpoch}`,
       );
       setPendingReview({
         ...meta,
@@ -244,10 +387,81 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     } catch {
       setVerdictKind("unavailable");
       setVerdictTitle("Consulta indisponível.");
-      setVerdictDesc("Falha de comunicação ao consultar /api/preflight.");
+      setVerdictDesc("Falha de comunicação ao consultar a pré-verificação.");
     } finally {
       lockRef.current = false;
       setBusy(false);
+    }
+  }
+
+  async function submitWithKey(action: MarketAction, summary: string, idempotencyKey: string, recover: boolean) {
+    const baseRecord: MarketAttemptRecord = {
+      idempotencyKey,
+      scope: MARKET_ACTION_SCOPE,
+      actionName: action.action,
+      actionPayload: action,
+      summary,
+      status: "UNKNOWN",
+      recoverable: false,
+    };
+    writeSavedMarketAttempt(baseRecord);
+
+    try {
+      const res = await submitMarketAction(action, idempotencyKey, fetch, recover);
+      if (!res.ok) {
+        if (!res.preserveAttempt) {
+          writeSavedMarketAttempt(null);
+        } else {
+          writeSavedMarketAttempt({ ...baseRecord, recoverable: false });
+        }
+        const entry = getErrorCatalogEntry(res.code);
+        setVerdictKind(res.preserveAttempt ? "pending" : "blocked");
+        setVerdictTitle(res.preserveAttempt ? "Confirmação pendente." : entry.title);
+        setVerdictDesc(res.message);
+        setVerdictMeta(`Código: ${res.code}`);
+        await loadBook();
+        return;
+      }
+
+      const nextRecord: MarketAttemptRecord = {
+        ...baseRecord,
+        txHash: res.txHash ?? undefined,
+        requestId: res.requestId ?? undefined,
+        status: res.status,
+        recoverable: false,
+      };
+      if (res.status === "MINED_SUCCESS" || res.status === "MINED_REVERT") {
+        writeSavedMarketAttempt(null);
+        setVerdictKind(res.status === "MINED_SUCCESS" ? "confirmed" : "reverted");
+        setVerdictTitle(
+          res.status === "MINED_SUCCESS" ? "Operação confirmada." : "Operação recusada pelo contrato.",
+        );
+        setVerdictDesc(
+          res.status === "MINED_SUCCESS"
+            ? `${summary} liquidada atomicamente no livro.`
+            : "A execução reverteu na validação final; o estado confirmado do livro foi recarregado.",
+        );
+        setVerdictMeta(res.txHash ? `Hash: ${abbreviateHex(res.txHash)}` : undefined);
+        await loadBook();
+      } else {
+        writeSavedMarketAttempt(nextRecord);
+        setVerdictKind("pending");
+        setVerdictTitle("Confirmação pendente.");
+        setVerdictDesc(
+          res.txHash
+            ? "Tentativa enviada com hash registrado. Consulte o recibo sem reenviar."
+            : "Confirmação ainda não localizada. Consulte pela mesma chave sem reenviar.",
+        );
+        setVerdictMeta(res.txHash ? `Hash: ${abbreviateHex(res.txHash)}` : `Chave: ${idempotencyKey}`);
+      }
+    } catch {
+      writeSavedMarketAttempt(baseRecord);
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc(
+        "Não foi possível verificar a resposta do envio. A tentativa e sua chave de idempotência foram preservadas.",
+      );
+      setVerdictMeta(`Chave: ${idempotencyKey}`);
     }
   }
 
@@ -263,66 +477,22 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         ? crypto.randomUUID()
         : `mkt-${Date.now()}`;
 
-    const initialAttempt: MarketAttemptRecord = {
-      idempotencyKey,
-      actionName: review.action.action,
-      summary: review.summary,
-      status: "UNKNOWN",
-    };
-    writeSavedMarketAttempt(initialAttempt);
-
     try {
-      const res = await submitMarketAction(review.action, idempotencyKey);
-      if (!res.ok) {
-        if (!res.preserveAttempt) {
-          writeSavedMarketAttempt(null);
-        }
-        const entry = getErrorCatalogEntry(res.code);
-        setVerdictKind(res.preserveAttempt ? "pending" : "blocked");
-        setVerdictTitle(res.preserveAttempt ? "Confirmação pendente." : entry.title);
-        setVerdictDesc(res.message);
-        setVerdictMeta(`Código: ${res.code}`);
-        await loadBook();
-        return;
-      }
+      await submitWithKey(review.action, review.summary, idempotencyKey, false);
+    } finally {
+      lockRef.current = false;
+      setBusy(false);
+    }
+  }
 
-      const nextRecord: MarketAttemptRecord = {
-        ...initialAttempt,
-        txHash: res.txHash ?? undefined,
-        requestId: res.requestId ?? undefined,
-        status: res.status,
-      };
-      if (res.status === "MINED_SUCCESS" || res.status === "MINED_REVERT") {
-        writeSavedMarketAttempt(null);
-        setVerdictKind(res.status === "MINED_SUCCESS" ? "confirmed" : "reverted");
-        setVerdictTitle(
-          res.status === "MINED_SUCCESS" ? "Operação confirmada." : "Operação revertida.",
-        );
-        setVerdictDesc(
-          res.status === "MINED_SUCCESS"
-            ? `${review.summary} liquidada atomicamente no livro.`
-            : "A transação foi revertida na validação final; o estado confirmado do livro foi recarregado.",
-        );
-        setVerdictMeta(res.txHash ? `Hash: ${abbreviateHex(res.txHash)}` : undefined);
-        await loadBook();
-      } else {
-        writeSavedMarketAttempt(nextRecord);
-        setVerdictKind("pending");
-        setVerdictTitle("Confirmação pendente.");
-        setVerdictDesc(
-          res.txHash
-            ? "Tentativa enviada com hash registrado. Consulte o recibo sem reenviar."
-            : "Tentativa sem hash confirmado. A reconciliação segue pendente.",
-        );
-        setVerdictMeta(res.txHash ? `Hash: ${abbreviateHex(res.txHash)}` : `Chave: ${idempotencyKey}`);
-      }
-    } catch {
-      setVerdictKind("pending");
-      setVerdictTitle("Confirmação pendente.");
-      setVerdictDesc(
-        "Não foi possível verificar a resposta do envio. A tentativa e sua chave de idempotência foram preservadas.",
-      );
-      setVerdictMeta(`Chave: ${idempotencyKey}`);
+  async function handleRecoverMarketAttempt() {
+    if (!attempt || attempt.txHash || !attempt.recoverable || !attempt.actionPayload || lockRef.current) {
+      return;
+    }
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      await submitWithKey(attempt.actionPayload, attempt.summary, attempt.idempotencyKey, true);
     } finally {
       lockRef.current = false;
       setBusy(false);
@@ -335,11 +505,49 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
     setBusy(true);
     try {
       if (!attempt.txHash) {
+        const res = await reconcileMarketAttempt(attempt.idempotencyKey);
+        if (res.state === "mined") {
+          writeSavedMarketAttempt(null);
+          setVerdictKind(res.status === "success" ? "confirmed" : "reverted");
+          setVerdictTitle(
+            res.status === "success" ? "Operação confirmada." : "Operação recusada pelo contrato.",
+          );
+          setVerdictDesc(
+            `Recibo canônico no bloco ${res.blockNumber}. O estado das ofertas e propostas foi atualizado.`,
+          );
+          setVerdictMeta(`Bloco ${res.blockNumber} · ${abbreviateHex(res.txHash)}`);
+          await loadBook();
+          return;
+        }
+
+        if (res.state === "pending" && res.txHash) {
+          writeSavedMarketAttempt({
+            ...attempt,
+            txHash: res.txHash,
+            recoverable: false,
+          });
+          setVerdictKind("pending");
+          setVerdictTitle("Confirmação pendente.");
+          setVerdictDesc("Hash localizado para esta chave. Consulte o recibo canônico.");
+          setVerdictMeta(`Hash: ${abbreviateHex(res.txHash)}`);
+          return;
+        }
+
+        const isCreated = res.state === "pending" && res.statusLabel === "CREATED";
+        const isRecoverable404 = res.state === "not-found";
+        const canRecover = (isCreated || isRecoverable404) && Boolean(attempt.actionPayload);
+
+        writeSavedMarketAttempt({
+          ...attempt,
+          recoverable: canRecover,
+        });
         await loadBook();
         setVerdictKind("pending");
-        setVerdictTitle("Confirmação pendente.");
+        setVerdictTitle(res.state === "not-found" ? "Recibo ainda indisponível." : "Confirmação pendente.");
         setVerdictDesc(
-          "Sem hash confirmado para consultar /api/transactions. O livro foi recarregado mantendo a chave preservada.",
+          canRecover
+            ? "Tentativa sem assinatura concluída neste contexto. Retome explicitamente com a mesma chave ou consulte novamente."
+            : "Confirmação ainda não localizada. O livro foi atualizado mantendo a chave original preservada.",
         );
         return;
       }
@@ -356,7 +564,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       if (rec.state === "mined") {
         writeSavedMarketAttempt(null);
         setVerdictKind(rec.status === "success" ? "confirmed" : "reverted");
-        setVerdictTitle(rec.status === "success" ? "Operação confirmada." : "Operação revertida.");
+        setVerdictTitle(
+          rec.status === "success" ? "Operação confirmada." : "Operação recusada pelo contrato.",
+        );
         setVerdictDesc(
           `Recibo canônico no bloco ${rec.blockNumber}. O estado das ofertas e propostas foi atualizado.`,
         );
@@ -402,8 +612,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         summary: `Criar oferta integral de ${formatAtomsParts(parsed.atoms).compact} EURf`,
         asset: "EURf",
         amountAtoms: parsed.atoms,
-        senderDisplay: "Vendedor (sessão ativa)",
-        recipientDisplay: "Livro de ofertas (sem escrow)",
+        senderDisplay: "Vendedor (sessão de demonstração)",
+        recipientDisplay: "Livro de ofertas (sem custódia prévia)",
       },
     );
   }
@@ -429,7 +639,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         summary: `Enviar proposta integral na oferta #${selectedOffer.id}`,
         asset: "EURf",
         amountAtoms: selectedOffer.baseAmountAtoms,
-        senderDisplay: "Comprador (sessão ativa)",
+        senderDisplay: "Comprador (sessão de demonstração)",
         recipientDisplay: `Oferta #${selectedOffer.id} · taxa ${formatAtomsParts(parsedRate.atoms).full} USDf/EURf`,
       },
     );
@@ -449,11 +659,11 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         args: { asset, amountAtoms: parsed.atoms },
       },
       {
-        summary: `Aprovar gasto (allowance) de ${formatAtomsParts(parsed.atoms).compact} ${asset}`,
+        summary: `Conceder autorização de gasto de ${formatAtomsParts(parsed.atoms).compact} ${asset}`,
         asset,
         amountAtoms: parsed.atoms,
         senderDisplay: role === "seller" ? "Vendedor" : "Comprador",
-        recipientDisplay: "Contrato MarketBook (somente allowance ERC-20)",
+        recipientDisplay: "Contrato de mercado (somente autorização ERC-20)",
       },
     );
   }
@@ -466,12 +676,21 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         ? "Sepolia (11155111)"
         : "Rede não conectada";
 
+  const roleLockedByAdmission = admittedSession !== null;
+
   return (
     <section className={styles.section} aria-label="Mercado secundário" data-testid="market-section">
       <div className={styles.headerRow}>
         <div>
           <p className={styles.kicker}>Mercado secundário · EURf / USDf</p>
           <h1 className={styles.title}>Mercado.</h1>
+          {admittedSession ? (
+            <p className={styles.sessionMeta} data-testid="market-admission-active">
+              Sessão de demonstração ativa ({admittedSession.role === "seller" ? "Vendedor" : "Comprador"})
+              {" · expira em "}
+              {formatBrasiliaTimestamp(admittedSession.expiresAt)}
+            </p>
+          ) : null}
         </div>
 
         <div className={styles.headerControls}>
@@ -481,6 +700,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 type="button"
                 className={`${styles.roleBtn} ${role === "seller" ? styles.roleBtnActive : ""}`}
                 aria-pressed={role === "seller"}
+                disabled={roleLockedByAdmission && admittedSession.role !== "seller"}
                 onClick={() => setRole("seller")}
                 data-testid="market-role-seller"
               >
@@ -490,6 +710,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 type="button"
                 className={`${styles.roleBtn} ${role === "buyer" ? styles.roleBtnActive : ""}`}
                 aria-pressed={role === "buyer"}
+                disabled={roleLockedByAdmission && admittedSession.role !== "buyer"}
                 onClick={() => setRole("buyer")}
                 data-testid="market-role-buyer"
               >
@@ -514,20 +735,77 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       {loading && !book ? (
         <div className={styles.unavailableBox} role="status">
           <h2 className={styles.unavailableTitle}>Carregando livro de ofertas…</h2>
-          <p className={styles.unavailableDesc}>Consultando snapshot canônico em /api/offers.</p>
+          <p className={styles.unavailableDesc}>Consultando snapshot canônico do mercado.</p>
         </div>
       ) : unavailable || !book ? (
         <div className={styles.unavailableBox} data-testid="market-unavailable" role="status">
-          <h2 className={styles.unavailableTitle}>Mercado indisponível nesta sessão.</h2>
+          <h2 className={styles.unavailableTitle}>
+            {unavailable?.code === "NOT_AUTHORIZED"
+              ? "Entre com um papel para negociar."
+              : "Mercado indisponível nesta sessão."}
+          </h2>
           <p className={styles.unavailableDesc}>
-            {unavailable?.message ?? "O backend de mercado não está ativo neste ambiente."} Nenhuma
+            {unavailable?.message ?? "O livro de ofertas não está acessível sem sessão ativa."} Nenhuma
             oferta, cotação ou liquidação fictícia é exibida sem resposta real de{" "}
             <code>/api/offers</code>.
           </p>
+
+          <div className={styles.admissionPanel} data-testid="market-admission-panel">
+            <div className={styles.admissionHeader}>
+              <strong className={styles.subTitle}>Admissão anônima por papel</strong>
+              <span className={styles.metaText}>
+                {admissionState.kind === "occupied"
+                  ? "Papel ocupado nesta janela"
+                  : admissionState.kind === "quota"
+                    ? "Quota atingida"
+                    : admissionState.kind === "expired"
+                      ? "Sessão ou desafio expirado"
+                      : admissionState.kind === "ambiguous"
+                        ? "Admissão interrompida"
+                        : "Disponível sob demanda (5 min por janela)"}
+              </span>
+            </div>
+            <p className={styles.admissionMessage} data-testid="market-admission-status">
+              {admissionState.message}
+            </p>
+            <div className={styles.unavailableActions}>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                disabled={busy}
+                onClick={() => void handleStartAdmission("seller")}
+                data-testid="market-admit-seller"
+              >
+                Entrar como Vendedor (EURf)
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={busy}
+                onClick={() => void handleStartAdmission("buyer")}
+                data-testid="market-admit-buyer"
+              >
+                Entrar como Comprador (USDf)
+              </button>
+              {admissionState.kind === "ambiguous" && admissionState.role && admissionState.challengeReady ? (
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  disabled={busy}
+                  onClick={() => void handleStartAdmission(admissionState.role!, true)}
+                  data-testid="market-recover-admission-btn"
+                >
+                  Retomar admissão pendente
+                </button>
+              ) : null}
+            </div>
+          </div>
+
           <div className={styles.unavailableActions}>
             <button
               type="button"
-              className={styles.primaryBtn}
+              className={styles.secondaryBtn}
+              disabled={busy}
               onClick={() => void loadBook()}
               data-testid="market-retry-btn"
             >
@@ -553,7 +831,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                   </strong>
                 </div>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Allowance EURf</span>
+                  <span className={styles.balanceLabel}>Autorização EURf</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
                     {formatAtomsParts(activeBalances.EURf.allowanceAtoms).compact}
                     <span className={styles.balanceUnit}>EURf</span>
@@ -567,7 +845,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                   </strong>
                 </div>
                 <div className={styles.balanceItem}>
-                  <span className={styles.balanceLabel}>Allowance USDf</span>
+                  <span className={styles.balanceLabel}>Autorização USDf</span>
                   <strong className={`${styles.balanceValue} tabular-nums`}>
                     {formatAtomsParts(activeBalances.USDf.allowanceAtoms).compact}
                     <span className={styles.balanceUnit}>USDf</span>
@@ -575,8 +853,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 </div>
               </div>
               <p className={styles.invariantNote}>
-                Sem escrow e sem preenchimento parcial. Allowance autoriza gasto; elegibilidade vem
-                do registro.
+                Sem custódia prévia e sem preenchimento parcial. Autorização de gasto permite movimentar
+                o token; elegibilidade continua restrita ao registro.
               </p>
             </div>
           ) : null}
@@ -584,21 +862,42 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           <div className={styles.workspace}>
             <div className={styles.bookColumn}>
               <div className={styles.columnHeading}>
-                <h2 className={styles.subTitle}>Livro de ofertas ({book.offers.length})</h2>
+                <h2 className={styles.subTitle}>Livro de ofertas ({filteredOffers.length})</h2>
                 <span className={`${styles.metaText} tabular-nums`}>
                   Bloco {book.snapshot.blockNumber} · {book.pagesLoaded}{" "}
                   {book.pagesLoaded === 1 ? "página" : "páginas"}
                 </span>
               </div>
 
-              {book.offers.length === 0 ? (
+              <div className={styles.filterBar} role="group" aria-label="Filtrar ofertas">
+                {(
+                  [
+                    { id: "all", label: "Todas" },
+                    { id: "OPEN", label: "Abertas" },
+                    { id: "SETTLED", label: "Liquidadas" },
+                    { id: "closed", label: "Encerradas" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`${styles.filterChip} ${offerFilter === item.id ? styles.filterChipActive : ""}`}
+                    aria-pressed={offerFilter === item.id}
+                    onClick={() => setOfferFilter(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredOffers.length === 0 ? (
                 <p className={styles.metaText}>
-                  Nenhuma oferta aberta no snapshot atual.{" "}
+                  Nenhuma oferta neste recorte no snapshot atual.{" "}
                   {role === "seller" ? "Crie uma oferta integral abaixo." : "Aguardando ofertas."}
                 </p>
               ) : (
                 <div className={styles.offerList} role="list">
-                  {book.offers.map((offer) => {
+                  {filteredOffers.map((offer) => {
                     const isSelected = selectedOffer?.id === offer.id;
                     const stateClass =
                       offer.state === "OPEN" || offer.state === "SETTLED"
@@ -667,6 +966,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                   ) : (
                     offerProposals.map((proposal) => {
                       const rateParts = formatAtomsParts(proposal.bidRateMicros);
+                      const refRate = selectedOffer.referenceRateMicros
+                        ? formatAtomsParts(selectedOffer.referenceRateMicros).full
+                        : null;
                       return (
                         <article
                           key={`${proposal.offerId}:${proposal.id}`}
@@ -695,7 +997,19 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
 
                           <dl className={styles.breakdownList}>
                             <div className={styles.breakdownRow}>
-                              <dt>Valor bruto</dt>
+                              <dt>Quantidade</dt>
+                              <dd className="tabular-nums">
+                                {formatAtomsParts(selectedOffer.baseAmountAtoms).compact} EURf
+                              </dd>
+                            </div>
+                            {refRate ? (
+                              <div className={styles.breakdownRow}>
+                                <dt>Cotação de referência</dt>
+                                <dd className="tabular-nums">{refRate} USDf/EURf</dd>
+                              </div>
+                            ) : null}
+                            <div className={styles.breakdownRow}>
+                              <dt>Pagamento bruto</dt>
                               <dd className="tabular-nums">
                                 {formatAtomsParts(proposal.terms.grossQuoteAtoms).full} USDf
                               </dd>
@@ -707,13 +1021,13 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                               </dd>
                             </div>
                             <div className={styles.breakdownRow}>
-                              <dt>Penalidade comercial</dt>
+                              <dt>Penalidade comercial (taxa)</dt>
                               <dd className="tabular-nums">
                                 {formatAtomsParts(proposal.terms.penaltyAtoms).full} USDf
                               </dd>
                             </div>
                             <div className={`${styles.breakdownRow} ${styles.breakdownHighlight}`}>
-                              <dt>Líquido do vendedor</dt>
+                              <dt>Recebimento líquido do vendedor</dt>
                               <dd className="tabular-nums">
                                 {formatAtomsParts(proposal.terms.sellerNetAtoms).full} USDf
                               </dd>
@@ -724,11 +1038,29 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                 {formatAtomsParts(proposal.terms.totalBuyerAtoms).full} USDf
                               </dd>
                             </div>
+                            <div className={styles.breakdownRow}>
+                              <dt>Receita fictícia da estrutura</dt>
+                              <dd className="tabular-nums">
+                                {formatAtomsParts(proposal.terms.treasuryAtoms).full} USDf
+                              </dd>
+                            </div>
                           </dl>
 
-                          <p className={styles.termsHashLine}>
-                            termsHash: {abbreviateHex(proposal.terms.termsHash, 12, 10)}
-                          </p>
+                          <div className={styles.proposalFooter}>
+                            <p className={styles.termsHashLine}>
+                              termsHash: {abbreviateHex(proposal.terms.termsHash, 12, 10)}
+                            </p>
+                            <button
+                              type="button"
+                              className={styles.evidenceLinkBtn}
+                              onClick={() =>
+                                setSelectedEvidence(buildProposalEvidence(selectedOffer, proposal, book))
+                              }
+                            >
+                              <FileSearchIcon size={14} />
+                              <span>Evidência da proposta</span>
+                            </button>
+                          </div>
 
                           {proposal.state === "LIVE" ? (
                             <div className={styles.inlineActions}>
@@ -755,6 +1087,29 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                                           amountAtoms: proposal.terms.sellerNetAtoms,
                                           senderDisplay: "Vendedor (envia EURf integral)",
                                           recipientDisplay: `Comprador ${abbreviateHex(proposal.buyer, 6, 4)} (paga ${formatAtomsParts(proposal.terms.totalBuyerAtoms).compact} USDf)`,
+                                          extraRows: [
+                                            {
+                                              label: "Pagamento bruto",
+                                              value: `${formatAtomsParts(proposal.terms.grossQuoteAtoms).full} USDf`,
+                                            },
+                                            {
+                                              label: "Spread",
+                                              value: `${formatAtomsParts(proposal.terms.spreadAtoms).full} USDf`,
+                                            },
+                                            {
+                                              label: "Penalidade comercial",
+                                              value: `${formatAtomsParts(proposal.terms.penaltyAtoms).full} USDf`,
+                                            },
+                                            {
+                                              label: "Recebimento líquido",
+                                              value: `${formatAtomsParts(proposal.terms.sellerNetAtoms).full} USDf`,
+                                            },
+                                            {
+                                              label: "Receita fictícia da estrutura",
+                                              value: `${formatAtomsParts(proposal.terms.treasuryAtoms).full} USDf`,
+                                            },
+                                          ],
+                                          technicalDetail: `termsHash: ${proposal.terms.termsHash}`,
                                         },
                                       )
                                     }
@@ -868,7 +1223,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                     </h3>
                     <div className={styles.formRow}>
                       <div className={styles.field}>
-                        <label htmlFor="market-bid-rate">Cotação (USDf / EURf)</label>
+                        <label htmlFor="market-bid-rate">Cotação proposta (USDf / EURf)</label>
                         <input
                           id="market-bid-rate"
                           type="text"
@@ -881,7 +1236,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         />
                       </div>
                       <div className={styles.field}>
-                        <label htmlFor="market-allowance-input">Allowance USDf</label>
+                        <label htmlFor="market-allowance-input">Autorização de gasto USDf</label>
                         <input
                           id="market-allowance-input"
                           type="text"
@@ -913,7 +1268,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                         onClick={handleApproveSpend}
                         data-testid="market-approve-spend-btn"
                       >
-                        Aprovar allowance USDf
+                        Autorizar gasto USDf
                       </button>
                     </div>
                   </>
@@ -922,7 +1277,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 {role === "seller" ? (
                   <div className={styles.inlineActions}>
                     <div className={styles.field}>
-                      <label htmlFor="market-seller-allowance">Allowance EURf</label>
+                      <label htmlFor="market-seller-allowance">Autorização de gasto EURf</label>
                       <input
                         id="market-seller-allowance"
                         type="text"
@@ -938,7 +1293,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                       onClick={handleApproveSpend}
                       data-testid="market-approve-spend-btn"
                     >
-                      Aprovar allowance EURf
+                      Autorizar gasto EURf
                     </button>
                   </div>
                 ) : null}
@@ -954,7 +1309,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             <RuleVerdict
               kind={attempt && verdictKind === "idle" ? "pending" : verdictKind}
               headingLeft="Verificação de mercado"
-              headingRight={`${networkLabel} · época ${book.policyRef.activationEpoch}`}
+              headingRight={`${networkLabel} · versão ${book.policyRef.activationEpoch}`}
               title={attempt && verdictKind === "idle" ? "Confirmação pendente." : verdictTitle}
               description={
                 attempt && verdictKind === "idle"
@@ -970,6 +1325,16 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                       onClick: () => void handleReconcile(),
                       disabled: busy,
                       testId: "market-reconcile-btn",
+                    }
+                  : null
+              }
+              secondaryAction={
+                attempt && !attempt.txHash && attempt.recoverable && attempt.actionPayload
+                  ? {
+                      label: "Retomar ação com a mesma chave",
+                      onClick: () => void handleRecoverMarketAttempt(),
+                      disabled: busy,
+                      testId: "market-recover-btn",
                     }
                   : null
               }
@@ -991,9 +1356,47 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
                 {book.history.slice(0, 12).map((item) => (
                   <li key={item.key} className={styles.historyItem}>
                     <span>{item.event}</span>
-                    <span className={`${styles.mono} tabular-nums`}>
-                      Bloco {item.blockNumber} · log {item.logIndex} · {abbreviateHex(item.txHash, 8, 6)}
-                    </span>
+                    <div className={styles.historyRight}>
+                      <span className={`${styles.mono} tabular-nums`}>
+                        Bloco {item.blockNumber} · log {item.logIndex} · {abbreviateHex(item.txHash, 8, 6)}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.evidenceLinkBtn}
+                        onClick={() =>
+                          setSelectedEvidence({
+                            kicker: "Evento do livro",
+                            title: `${item.event} (bloco ${item.blockNumber}).`,
+                            outcomeLabel: "Evento canônico confirmado",
+                            outcomeTone: "ok",
+                            asset: "EURf",
+                            amountAtoms: "0",
+                            senderDisplay: "Contrato de mercado",
+                            recipientDisplay: `Log #${item.logIndex}`,
+                            timestampDisplay: `Bloco ${item.blockNumber}`,
+                            sourceLabel: "Log confirmado em bloco (receipt)",
+                            networkLabel,
+                            note: "Registro imutável retornado na paginação canônica de eventos do mercado.",
+                            explorerUrl:
+                              book.chainId === "11155111"
+                                ? `${SEPOLIA_EXPLORER_TX_BASE}${item.txHash}`
+                                : undefined,
+                            explorerLabel:
+                              book.chainId === "11155111" ? "Ver transação na Sepolia" : undefined,
+                            technicalFields: [
+                              { label: "Evento", value: item.event },
+                              { label: "Bloco", value: item.blockNumber },
+                              { label: "Hash do bloco", value: item.blockHash },
+                              { label: "Hash da transação", value: item.txHash },
+                              { label: "logIndex", value: item.logIndex },
+                            ],
+                            rawPayload: item.details,
+                          })
+                        }
+                      >
+                        Ver prova
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1010,16 +1413,24 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         recipientDisplay={pendingReview?.recipientDisplay ?? ""}
         policyContext={
           pendingReview
-            ? `Época ${pendingReview.preflight.policyRef.activationEpoch} · bloco ${pendingReview.preflight.snapshot.blockNumber}`
+            ? `Versão ${pendingReview.preflight.policyRef.activationEpoch} · bloco ${pendingReview.preflight.snapshot.blockNumber}`
             : ""
         }
         sourceLabel="Consulta on-chain (eth_call)"
         networkLabel={networkLabel}
         confirmLabel="Confirmar ação"
-        note="Aceite e liquidação ocorrem juntos em transação atômica. Qualquer regra violada reverte o estado inteiro."
+        note="Aceite e liquidação ocorrem juntos em transação atômica. Qualquer regra violada recusa a operação por inteiro."
         submitting={busy}
+        extraRows={pendingReview?.extraRows}
+        technicalDetail={pendingReview?.technicalDetail}
         onCancel={() => setPendingReview(null)}
         onConfirm={() => void executePendingReview()}
+      />
+
+      <EvidenceDrawer
+        open={selectedEvidence !== null}
+        evidence={selectedEvidence}
+        onClose={() => setSelectedEvidence(null)}
       />
     </section>
   );

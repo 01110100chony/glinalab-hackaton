@@ -4,12 +4,16 @@ import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 
 import type { Asset, PolicyConfigJson, RecipientRole } from "@lapllace/contracts-api";
 import { EditorialOpening } from "../assembly/EditorialOpening";
 import { LapLaceAssembly, type LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
+import { EconomicsLab } from "../economics/EconomicsLab";
+import { EvidenceCenter } from "../evidence/EvidenceCenter";
 import { MarketWorkspace } from "../market/MarketWorkspace";
+import { PolicyStudio } from "../policy/PolicyStudio";
+import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
-import { ActivePolicyView } from "../transfer/ActivePolicyView";
 import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
 import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDrawer";
 import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
+import { LifecycleStepper, type LifecycleStepItem } from "../transfer/LifecycleStepper";
 import { SessionActivityTable, type ActivityRowItem } from "../transfer/SessionActivityTable";
 import { ArrowRightIcon, ArrowUpRightIcon, LockIcon, RotateCcwIcon } from "../ui/Icons";
 import { abbreviateHex, formatAtomsParts, formatBrasiliaTimestamp } from "./atoms";
@@ -26,6 +30,9 @@ import {
   SEPOLIA_EXPLORER_TX_BASE,
   SEPOLIA_POLICY_DEPLOY_TX,
   SEPOLIA_REGISTRY_DEPLOY_TX,
+  TRANSFER_ACTION_SCOPE,
+  TRANSFER_SCOPE_HEADER,
+  type ParsedReceiptResult,
   type ParsedTransferRead,
   type PublicAttemptRecord,
 } from "./publicTransferClient";
@@ -112,13 +119,17 @@ function parseSavedAttempt(raw: string | null): PublicAttemptRecord | null {
   try {
     const parsed = JSON.parse(raw) as Partial<PublicAttemptRecord>;
     if (typeof parsed.id !== "string" || parsed.id.length === 0) return null;
+    if (parsed.scope && parsed.scope !== TRANSFER_ACTION_SCOPE) return null;
     return {
       id: parsed.id,
+      scope: TRANSFER_ACTION_SCOPE,
       txHash: isValidHexHash(parsed.txHash) ? parsed.txHash : undefined,
       asset: parsed.asset === "EURf" || parsed.asset === "USDf" ? parsed.asset : undefined,
       recipientRole: parsed.recipientRole,
       amountAtoms: parsed.amountAtoms,
       createdAtEpoch: parsed.createdAtEpoch,
+      lastStatus: parsed.lastStatus,
+      recoverable: parsed.recoverable === true && !isValidHexHash(parsed.txHash),
     };
   } catch {
     return null;
@@ -415,9 +426,11 @@ export function PublicTransfer({
         : `tx-${Date.now()}`;
     const attemptRecord: PublicAttemptRecord = {
       id,
+      scope: TRANSFER_ACTION_SCOPE,
       asset,
       recipientRole: role,
       amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+      recoverable: false,
     };
     persistAttempt(attemptRecord);
 
@@ -438,7 +451,7 @@ export function PublicTransfer({
       status?: string;
       code?: string;
       requestId?: string;
-      details?: { txHash?: string };
+      details?: { txHash?: string; status?: string };
     };
 
     if (response.status === 422) {
@@ -453,75 +466,44 @@ export function PublicTransfer({
     const foundHash = data.txHash ?? data.details?.txHash;
     if (isValidHexHash(foundHash)) {
       attemptRecord.txHash = foundHash;
+      attemptRecord.recoverable = false;
       persistAttempt(attemptRecord);
       setVerdictKind("pending");
       setVerdictTitle("Tentativa registrada.");
       setVerdictDesc("Envio submetido à Sepolia. Consulte o recibo para confirmar o bloco.");
       setStatusMeta(`Tentativa registrada (${abbreviateHex(foundHash)}). Consulte o recibo.`);
     } else {
+      attemptRecord.lastStatus = data.status === "CREATED" ? "CREATED" : "UNKNOWN";
+      attemptRecord.recoverable = false;
+      persistAttempt(attemptRecord);
       setVerdictKind("pending");
       setVerdictTitle("Confirmação pendente.");
-      setVerdictDesc("Tentativa sem hash confirmado. A reconciliação da sessão está pendente.");
+      setVerdictDesc("Confirmação ainda não localizada. Consulte o estado pela mesma chave sem reenviar.");
       setStatusMeta("Tentativa sem hash confirmado. A reconciliação da sessão está pendente.");
     }
   }
 
-  async function handleCheckReceipt() {
-    if (!savedAttempt) return;
-    const response = txHash
-      ? await fetch(`/api/transactions/${txHash}`, { cache: "no-store" })
-      : await fetch("/api/demo-actions", {
-        cache: "no-store",
-        headers: { "Idempotency-Key": savedAttempt.id },
-      });
-
-    if (!response.ok) {
-      // Isolated 404 or transient failure MUST preserve attempt & Idempotency-Key!
-      setVerdictKind("pending");
-      setVerdictTitle("Recibo indisponível.");
-      setVerdictDesc(
-        "Recibo indisponível para esta sessão no momento. A tentativa e a chave foram preservadas.",
-      );
-      setStatusMeta("Recibo indisponível para esta sessão.");
-      return;
-    }
-
-    const raw: unknown = await response.json();
-    const parsed = parseReceiptResponse(raw, txHash);
-
-    if (parsed.state === "pending") {
-      if (!txHash && parsed.txHash) {
-        persistAttempt({ ...savedAttempt, txHash: parsed.txHash });
-      }
-      setVerdictKind("pending");
-      setVerdictTitle("Confirmação pendente.");
-      setVerdictDesc("Aguardando recibo canônico desta tentativa na Sepolia.");
-      setStatusMeta("Aguardando recibo canônico.");
-      return;
-    }
-
-    if (parsed.state === "invalid") {
-      setVerdictKind("pending");
-      setVerdictTitle("Confirmação pendente.");
-      setVerdictDesc("Aguardando recibo canônico compatível com esta tentativa.");
-      setStatusMeta("Aguardando recibo canônico.");
-      return;
-    }
-
-    if (!txHash) {
-      persistAttempt({ ...savedAttempt, txHash: parsed.txHash });
-    }
+  function applyTerminalReceipt(
+    attemptItem: PublicAttemptRecord,
+    parsed: Extract<ParsedReceiptResult, { state: "mined" }>,
+  ) {
+    persistAttempt({
+      ...attemptItem,
+      txHash: parsed.txHash,
+      lastStatus: parsed.status === "success" ? "MINED_SUCCESS" : "MINED_REVERT",
+      recoverable: false,
+    });
 
     const succeeded = parsed.status === "success";
-    const resolvedAsset = savedAttempt.asset ?? asset;
-    const resolvedRole = savedAttempt.recipientRole ?? role;
+    const resolvedAsset = attemptItem.asset ?? asset;
+    const resolvedRole = attemptItem.recipientRole ?? role;
 
     setVerdictKind(succeeded ? "confirmed" : "reverted");
     setVerdictTitle(succeeded ? "Transferência confirmada." : "Transferência revertida.");
     setVerdictDesc(
       succeeded
         ? `Liquidação confirmada no bloco ${parsed.blockNumber} da Sepolia.`
-        : `Transação revertida no bloco ${parsed.blockNumber}. Os saldos foram preservados.`,
+        : `Operação recusada pelo contrato no bloco ${parsed.blockNumber}. Os saldos foram preservados.`,
     );
     setStatusMeta(
       `Recibo no bloco ${parsed.blockNumber} · ${succeeded ? "transferência confirmada" : "transferência revertida"}.`,
@@ -533,7 +515,7 @@ export function PublicTransfer({
       outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
       outcomeTone: succeeded ? "ok" : "danger",
       asset: resolvedAsset,
-      amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+      amountAtoms: attemptItem.amountAtoms ?? PUBLIC_DEMO_AMOUNT_ATOMS,
       senderDisplay: "Instância reservada (Sepolia)",
       recipientDisplay: RECIPIENT_META[resolvedRole].label,
       timestampDisplay: `Bloco ${parsed.blockNumber}`,
@@ -545,13 +527,14 @@ export function PublicTransfer({
       explorerUrl: `${SEPOLIA_EXPLORER_TX_BASE}${parsed.txHash}`,
       explorerLabel: "Ver transação na Sepolia",
       technicalFields: [
-        { label: "Quantidade em atoms (10^-6)", value: PUBLIC_DEMO_AMOUNT_ATOMS },
+        { label: "Quantidade em atoms (10^-6)", value: attemptItem.amountAtoms ?? PUBLIC_DEMO_AMOUNT_ATOMS },
         { label: "Origem técnica", value: "receipt" },
+        { label: "Escopo da leitura", value: TRANSFER_ACTION_SCOPE },
         { label: "Status do recibo", value: parsed.status },
         { label: "Bloco", value: parsed.blockNumber },
         { label: "Hash do bloco", value: parsed.blockHash },
         { label: "Hash da transação", value: parsed.txHash },
-        { label: "Chave de idempotência", value: savedAttempt.id },
+        { label: "Chave de idempotência", value: attemptItem.id },
       ],
       rawPayload: parsed.raw,
     };
@@ -564,7 +547,7 @@ export function PublicTransfer({
           kind: "TRANSFER",
           timestampDisplay: `Bloco ${parsed.blockNumber}`,
           asset: resolvedAsset,
-          amountAtoms: PUBLIC_DEMO_AMOUNT_ATOMS,
+          amountAtoms: attemptItem.amountAtoms ?? PUBLIC_DEMO_AMOUNT_ATOMS,
           counterparty: RECIPIENT_META[resolvedRole].label,
           outcomeLabel: succeeded ? "Transferência confirmada" : "Transferência revertida",
           tone: succeeded ? "ok" : "danger",
@@ -574,6 +557,159 @@ export function PublicTransfer({
         ...prev,
       ];
     });
+  }
+
+  async function handleCheckReceipt() {
+    if (!savedAttempt) return;
+    const response = txHash
+      ? await fetch(`/api/transactions/${txHash}`, {
+        cache: "no-store",
+        headers: { [TRANSFER_SCOPE_HEADER]: TRANSFER_ACTION_SCOPE },
+      })
+      : await fetch("/api/demo-actions", {
+        cache: "no-store",
+        headers: {
+          "Idempotency-Key": savedAttempt.id,
+          [TRANSFER_SCOPE_HEADER]: TRANSFER_ACTION_SCOPE,
+        },
+      });
+
+    if (!response.ok) {
+      // Only a hashless own-session GET /api/demo-actions returning 404 may offer explicit recovery.
+      const canRecover =
+        !txHash &&
+        response.status === 404 &&
+        savedAttempt.scope === TRANSFER_ACTION_SCOPE &&
+        Boolean(savedAttempt.asset && savedAttempt.recipientRole && savedAttempt.amountAtoms);
+      persistAttempt({
+        ...savedAttempt,
+        recoverable: canRecover,
+      });
+      setVerdictKind("pending");
+      setVerdictTitle("Recibo indisponível.");
+      setVerdictDesc(
+        canRecover
+          ? "Recibo indisponível para esta chave sem hash. Retome o mesmo envio explicitamente ou consulte novamente."
+          : "Recibo indisponível para esta sessão de demonstração no momento. A tentativa e a chave foram preservadas.",
+      );
+      setStatusMeta("Recibo indisponível para esta sessão.");
+      return;
+    }
+
+    const raw: unknown = await response.json();
+    const parsed = parseReceiptResponse(raw, txHash);
+
+    if (parsed.state === "pending") {
+      const discoveredHash = !txHash && parsed.txHash ? parsed.txHash : undefined;
+      const canRecover =
+        !txHash && !discoveredHash && parsed.statusLabel === "CREATED" &&
+        Boolean(savedAttempt.asset && savedAttempt.recipientRole && savedAttempt.amountAtoms);
+      persistAttempt({
+        ...savedAttempt,
+        ...(discoveredHash ? { txHash: discoveredHash } : {}),
+        recoverable: canRecover,
+      });
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc(
+        canRecover
+          ? "A intenção permanece registrada sem assinatura concluída. Você pode retomar o envio com a mesma chave ou consultar novamente."
+          : "Confirmação ainda não localizada. Aguarde o recibo canônico desta tentativa na Sepolia sem reenviar.",
+      );
+      setStatusMeta(
+        parsed.statusLabel
+          ? `Estado ${parsed.statusLabel} · aguardando recibo canônico.`
+          : "Aguardando recibo canônico.",
+      );
+      return;
+    }
+
+    if (parsed.state === "invalid") {
+      setVerdictKind("pending");
+      setVerdictTitle("Confirmação pendente.");
+      setVerdictDesc("Aguardando recibo canônico compatível com esta tentativa.");
+      setStatusMeta("Aguardando recibo canônico.");
+      return;
+    }
+
+    applyTerminalReceipt(savedAttempt, parsed);
+  }
+
+  async function handleRecoverAction() {
+    if (
+      !savedAttempt ||
+      savedAttempt.txHash ||
+      !savedAttempt.recoverable ||
+      !savedAttempt.asset ||
+      !savedAttempt.recipientRole ||
+      !savedAttempt.amountAtoms
+    ) {
+      return;
+    }
+
+    const response = await fetch("/api/demo-actions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": savedAttempt.id,
+        "X-Lapllace-Intent": "recover-action",
+      },
+      body: JSON.stringify({
+        action: "TRANSFER",
+        args: {
+          asset: savedAttempt.asset,
+          recipientRole: savedAttempt.recipientRole,
+          amountAtoms: savedAttempt.amountAtoms,
+        },
+      }),
+    });
+
+    const raw: unknown = await response.json().catch(() => null);
+    if (response.status === 422) {
+      persistAttempt(null);
+      setVerdictKind("blocked");
+      setVerdictTitle("Operação negada na revalidação.");
+      setVerdictDesc("Na retomada, a política vigente recusou a operação. Realize uma nova consulta.");
+      setStatusMeta("Retomada recusada na revalidação (422).");
+      return;
+    }
+    if (!response.ok) {
+      persistAttempt({ ...savedAttempt, recoverable: false });
+      setVerdictKind("pending");
+      setVerdictTitle(response.status === 401 || response.status === 403 ? "Sessão expirada ou não autorizada." : "Confirmação pendente.");
+      setVerdictDesc(
+        response.status === 401 || response.status === 403
+          ? "A sessão de demonstração não autoriza retomar esta chave agora. Inicie nova consulta se necessário."
+          : "A retomada explícita não concluiu. Consulte o estado antes de qualquer outra ação.",
+      );
+      setStatusMeta(`Retomada retornou HTTP ${response.status}; chave preservada.`);
+      return;
+    }
+
+    const parsed = parseReceiptResponse(raw, null);
+    if (parsed.state === "mined") {
+      applyTerminalReceipt(savedAttempt, parsed);
+      return;
+    }
+
+    if (parsed.state === "pending" && parsed.txHash) {
+      persistAttempt({
+        ...savedAttempt,
+        txHash: parsed.txHash,
+        recoverable: false,
+      });
+      setVerdictKind("pending");
+      setVerdictTitle("Tentativa registrada.");
+      setVerdictDesc("Retomada registrada na Sepolia com a mesma chave. Consulte o recibo.");
+      setStatusMeta(`Tentativa retomada (${abbreviateHex(parsed.txHash)}). Consulte o recibo.`);
+      return;
+    }
+
+    persistAttempt({ ...savedAttempt, recoverable: false });
+    setVerdictKind("pending");
+    setVerdictTitle("Confirmação pendente.");
+    setVerdictDesc("Retomada em processamento. Acompanhe pelo botão Verificar recibo sem reenviar.");
+    setStatusMeta("Retomada enviada com a chave original.");
   }
 
   function handleQuerySubmit(event: FormEvent) {
@@ -610,6 +746,71 @@ export function PublicTransfer({
   const senderBalanceText = lastRead?.sender?.balanceAtoms
     ? `${formatAtomsParts(lastRead.sender.balanceAtoms).compact} ${lastRead.asset}`
     : null;
+
+  const lifecycleSteps: LifecycleStepItem[] = [
+    {
+      id: "consult",
+      label: "1. Consultar regras",
+      stateLabel:
+        savedAttempt || (lastRead && !isStale && lastRead.allowed)
+          ? "Elegível"
+          : lastRead && !isStale && !lastRead.allowed
+            ? "Restrição encontrada"
+            : isStale
+              ? "Requer nova consulta"
+              : "Leitura sem reserva",
+      tone:
+        savedAttempt || (lastRead && !isStale && lastRead.allowed)
+          ? "done"
+          : lastRead && !isStale && !lastRead.allowed
+            ? "danger"
+            : isStale || effectiveVerdictKind === "unavailable"
+              ? "warn"
+              : "active",
+    },
+    {
+      id: "confirm",
+      label: "2. Confirmar operação",
+      stateLabel: savedAttempt
+        ? savedAttempt.recoverable
+          ? "Retomada disponível"
+          : "Intenção registrada"
+        : lease && confirmation
+          ? "Pronto para envio"
+          : lease
+            ? "Sessão ativa"
+            : "Aguarda sessão",
+      tone: savedAttempt
+        ? savedAttempt.recoverable
+          ? "warn"
+          : "done"
+        : lease && confirmation
+          ? "active"
+          : "idle",
+    },
+    {
+      id: "receipt",
+      label: "3. Recibo verificável",
+      stateLabel:
+        effectiveVerdictKind === "confirmed"
+          ? "Confirmado na rede"
+          : effectiveVerdictKind === "reverted"
+            ? "Recusado em bloco"
+            : savedAttempt
+              ? txHash
+                ? "Aguardando bloco"
+                : "Sem hash confirmado"
+              : "Prova on-chain",
+      tone:
+        effectiveVerdictKind === "confirmed"
+          ? "done"
+          : effectiveVerdictKind === "reverted"
+            ? "danger"
+            : savedAttempt
+              ? "warn"
+              : "idle",
+    },
+  ];
 
   return (
     <AppShell
@@ -895,6 +1096,16 @@ export function PublicTransfer({
                   }
                   : null
               }
+              secondaryAction={
+                savedAttempt?.recoverable && !txHash
+                  ? {
+                    label: "Retomar envio com a mesma chave",
+                    onClick: () => void runExclusive(handleRecoverAction),
+                    disabled: busy,
+                    testId: "public-recover-action-btn",
+                  }
+                  : null
+              }
               secondaryLink={
                 txHash
                   ? {
@@ -915,6 +1126,8 @@ export function PublicTransfer({
               buildLayers={true}
             />
           </div>
+
+          <LifecycleStepper steps={lifecycleSteps} ariaLabel="Etapas da transferência na Sepolia" />
 
           <section className={styles.proofStrip} aria-label="Política e evidência pública na Sepolia">
             <span>
@@ -958,19 +1171,27 @@ export function PublicTransfer({
         />
       ) : null}
 
-      {activeSection === "rules" ? (
-        <ActivePolicyView
-          policyConfig={SEPOLIA_INITIAL_POLICY}
+      {activeSection === "policies" ? (
+        <PolicyStudio
+          activePolicy={SEPOLIA_INITIAL_POLICY}
           activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
           configHash={lastRead?.policyRef.configHash ?? null}
           sourceLabel={
             lastRead
-              ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Época ${lastRead.policyRef.activationEpoch}`
+              ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Versão ${lastRead.policyRef.activationEpoch}`
               : "Sepolia · Referência bloco 12.242.515"
           }
           footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
           deployedLinks={SEPOLIA_DEPLOY_LINKS}
         />
+      ) : null}
+
+      {activeSection === "reserve" ? <ReserveMonitor /> : null}
+
+      {activeSection === "economics" ? <EconomicsLab /> : null}
+
+      {activeSection === "evidence" ? (
+        <EvidenceCenter sessionRows={activity} onSelectEvidence={setSelectedEvidence} />
       ) : null}
     </AppShell>
   );

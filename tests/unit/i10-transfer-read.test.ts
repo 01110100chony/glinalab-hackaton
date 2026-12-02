@@ -14,8 +14,14 @@ import {
 } from "../../apps/web/src/components/integration/publicTransferClient.ts";
 import {
   mergeOffersPages,
+  parseMarketAdmissionResponse,
   parseOffersPage,
 } from "../../apps/web/src/components/market/MarketGateway.ts";
+import {
+  parsePolicyImpactResponse,
+  simulateLocalPolicyScenario,
+} from "../../apps/web/src/components/policy/policyImpactClient.ts";
+import { parseReservePilotResponse } from "../../apps/web/src/components/reserve/reserveClient.ts";
 
 const HASH_A = `0x${"aa".repeat(32)}`;
 const HASH_B = `0x${"bb".repeat(32)}`;
@@ -220,4 +226,144 @@ test("parseOffersPage e mergeOffersPages consolidam páginas do mesmo snapshot e
   });
   assert.ok(stalePage);
   assert.equal(mergeOffersPages([page1, stalePage]), null);
+});
+
+test("parseMarketAdmissionResponse aceita somente source=real com role valido e expiresAt", () => {
+  const buyer = parseMarketAdmissionResponse({
+    role: "buyer",
+    expiresAt: "1893456000",
+    source: "real",
+  });
+  assert.deepEqual(buyer, { role: "buyer", expiresAt: "1893456000", source: "real" });
+  assert.equal(parseMarketAdmissionResponse({ role: "admin", expiresAt: "100", source: "real" }), null);
+  assert.equal(parseMarketAdmissionResponse({ role: "seller", expiresAt: "100", source: "synthetic" }), null);
+});
+
+test("parsePolicyImpactResponse e simulateLocalPolicyScenario separam elegibilidade material de reconsentimento", () => {
+  const raw = {
+    schemaVersion: "1",
+    requestId: "req-p11",
+    origin: "eth_call",
+    chainId: "31337",
+    snapshot: { blockNumber: "148", blockHash: HASH_A, blockTimestamp: "1796016000", manifestHash: HASH_B },
+    policyRef: { configHash: HASH_C, activationEpoch: "1" },
+    candidateHash: HASH_B,
+    cases: [
+      {
+        offerId: "1",
+        proposalId: "1",
+        steps: [{ asset: 0, from: ADDR_1, to: ADDR_2, amountAtoms: "5000000" }],
+        active: {
+          material: {
+            allowed: true,
+            code: null,
+            failedStep: null,
+            availableAtoms: "40000000",
+            requiredAtoms: "5000000",
+            failureMask: "0",
+            primaryFailure: 0,
+            availableAt: "0",
+            maxIncomingAtoms: "40000000",
+          },
+          administrative: { code: null, requiresReconsent: false },
+        },
+        candidate: {
+          material: {
+            allowed: true,
+            code: null,
+            failedStep: null,
+            availableAtoms: "10000000",
+            requiredAtoms: "5000000",
+            failureMask: "0",
+            primaryFailure: 0,
+            availableAt: "0",
+            maxIncomingAtoms: "10000000",
+          },
+          administrative: { code: "POLICY_CHANGED", requiresReconsent: true },
+        },
+        materialChanged: false,
+      },
+      {
+        offerId: "2",
+        proposalId: "2",
+        steps: [{ asset: 0, from: ADDR_1, to: ADDR_2, amountAtoms: "30000000" }],
+        active: {
+          material: {
+            allowed: true,
+            code: null,
+            failedStep: null,
+            availableAtoms: "40000000",
+            requiredAtoms: "30000000",
+            failureMask: "0",
+            primaryFailure: 0,
+            availableAt: "0",
+            maxIncomingAtoms: "40000000",
+          },
+          administrative: { code: null, requiresReconsent: false },
+        },
+        candidate: {
+          material: {
+            allowed: false,
+            code: "TRANSFER_RESTRICTED",
+            failedStep: 0,
+            availableAtoms: "10000000",
+            requiredAtoms: "30000000",
+            failureMask: "64",
+            primaryFailure: 6,
+            availableAt: "0",
+            maxIncomingAtoms: "10000000",
+          },
+          administrative: { code: "POLICY_CHANGED", requiresReconsent: true },
+        },
+        materialChanged: true,
+      },
+    ],
+    affectedOfferIds: ["2"],
+    reconsentOfferIds: ["1", "2"],
+    humanReviewRequired: true,
+  };
+
+  const parsed = parsePolicyImpactResponse(raw);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.affectedOfferIds, ["2"]);
+  assert.deepEqual(parsed.reconsentOfferIds, ["1", "2"]);
+
+  const local = simulateLocalPolicyScenario(
+    {
+      formatVersion: "1",
+      eur: { capBps: "2500", lockDurationSeconds: "604800" },
+      usd: { capBps: "2500", lockDurationSeconds: "604800" },
+      pairsMask: "1632",
+    },
+    {
+      formatVersion: "1",
+      eur: { capBps: "1000", lockDurationSeconds: "604800" },
+      usd: { capBps: "2500", lockDurationSeconds: "604800" },
+      pairsMask: "1632",
+    },
+  );
+  assert.equal(local.sourceKind, "local-reference");
+  assert.deepEqual(local.affectedOfferIds, ["2"]);
+  assert.deepEqual(local.reconsentOfferIds, ["1", "2"]);
+});
+
+test("parseReservePilotResponse valida snapshot unico do piloto e distingue attestation nula", () => {
+  const parsed = parseReservePilotResponse({
+    origin: "eth_call",
+    chainId: "31337",
+    target: ADDR_1,
+    snapshot: { blockNumber: "210", blockHash: HASH_A, blockTimestamp: "1796016000" },
+    custodian: ADDR_2,
+    minter: `0x${"33".repeat(20)}`,
+    attestation: null,
+    totalSupplyAtoms: "0",
+    coverageAtoms: null,
+    headroomAtoms: "0",
+    mintCapacityAtoms: "0",
+    manualPause: false,
+    automaticGuard: "MISSING",
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.attestation, null);
+  assert.equal(parsed.automaticGuard, "MISSING");
 });

@@ -143,6 +143,7 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
       }
 
       if (url.pathname === `/api/transactions/${HASH_2}`) {
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("market");
         settled = true;
         await route.fulfill({
           json: {
@@ -180,5 +181,147 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
     await expect(page.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
     await expect(page.getByTestId("market-offer-1")).toContainText("Liquidada");
     expect(submitCount).toBe(1);
+  });
+
+  test("executa admissão anônima em dois contextos independentes com 409/429, recuperação e isolamento", async ({
+    browser,
+  }) => {
+    let sellerAdmitted = false;
+    let sellerChallengeCount = 0;
+    let sellerAdmissionAttempts = 0;
+    let attemptKey: string | undefined;
+
+    const sellerContext = await browser.newContext();
+    const buyerContext = await browser.newContext();
+    const sellerPage = await sellerContext.newPage();
+    const buyerPage = await buyerContext.newPage();
+
+    await sellerPage.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+
+      if (url.pathname === "/api/offers") {
+        if (!sellerAdmitted) {
+          await route.fulfill({ status: 401, json: { code: "NOT_AUTHORIZED" } });
+          return;
+        }
+        await route.fulfill({
+          json: {
+            ...makeMarketSnapshot(false),
+            offers: [{ id: "2", state: "OPEN", data: { id: "2", seller: SELLER, baseAmountAtoms: "30000000", expiresAt: "1796102400" } }],
+            proposals: [],
+            history: [],
+            nextCursor: null,
+          },
+        });
+        return;
+      }
+      if (url.pathname === "/api/market-sessions" && method === "GET") {
+        sellerChallengeCount += 1;
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      if (url.pathname === "/api/market-sessions" && method === "POST") {
+        expect(route.request().headers()["x-lapllace-intent"]).toBe("start-transaction");
+        sellerAdmissionAttempts += 1;
+        if (sellerAdmissionAttempts === 1) {
+          await route.abort("connectionreset");
+          return;
+        }
+        sellerAdmitted = true;
+        await route.fulfill({ status: 201, json: { role: "seller", expiresAt: "1893456000", source: "real" } });
+        return;
+      }
+      if (url.pathname === "/api/preflight" && method === "POST") {
+        await route.fulfill({
+          json: {
+            schemaVersion: "1",
+            requestId: "seller-pre-1",
+            action: "CREATE_OFFER",
+            origin: "eth_call",
+            chainId: "31337",
+            snapshot: makeMarketSnapshot(false).snapshot,
+            policyRef: makeMarketSnapshot(false).policyRef,
+            administrativeResult: { allowed: true, code: null },
+          },
+        });
+        return;
+      }
+      if (url.pathname === "/api/demo-actions" && method === "POST") {
+        attemptKey = route.request().headers()["idempotency-key"];
+        const intent = route.request().headers()["x-lapllace-intent"];
+        if (!intent) {
+          await route.abort("connectionreset");
+          return;
+        }
+        expect(intent).toBe("recover-action");
+        await route.fulfill({
+          status: 200,
+          json: { requestId: "seller-act-1", status: "MINED_SUCCESS", txHash: HASH_1 },
+        });
+        return;
+      }
+      if (url.pathname === "/api/demo-actions" && method === "GET") {
+        expect(route.request().headers()["x-lapllace-action-scope"]).toBe("market");
+        expect(route.request().headers()["idempotency-key"]).toBe(attemptKey);
+        await route.fulfill({ status: 404, json: { code: "NOT_AUTHORIZED" } });
+        return;
+      }
+      await route.abort();
+    });
+
+    await buyerPage.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+      if (url.pathname === "/api/offers") {
+        await route.fulfill({ status: 401, json: { code: "NOT_AUTHORIZED" } });
+        return;
+      }
+      if (url.pathname === "/api/market-sessions" && method === "GET") {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      if (url.pathname === "/api/market-sessions" && method === "POST") {
+        const body = route.request().postDataJSON() as { role: string };
+        if (body.role === "seller") {
+          await route.fulfill({ status: 409, json: { code: "NOT_AUTHORIZED" } });
+          return;
+        }
+        await route.fulfill({ status: 429, json: { code: "SNAPSHOT_UNAVAILABLE" } });
+        return;
+      }
+      await route.abort();
+    });
+
+    // Vendedor abre /mercado sem consumir vaga, tenta admissão (falha ambígua) e retoma sem novo GET
+    await sellerPage.goto("/mercado");
+    expect(sellerChallengeCount).toBe(0);
+    await expect(sellerPage.getByTestId("market-admit-seller")).toBeVisible();
+    await sellerPage.getByTestId("market-admit-seller").click();
+    await expect(sellerPage.getByTestId("market-recover-admission-btn")).toBeVisible();
+    expect(sellerChallengeCount).toBe(1);
+
+    await sellerPage.getByTestId("market-recover-admission-btn").click();
+    expect(sellerChallengeCount).toBe(1);
+    await expect(sellerPage.getByTestId("market-admission-active")).toContainText("Vendedor");
+    await expect(sellerPage.getByTestId("market-offer-2")).toBeVisible();
+
+    // Contexto comprador independente observa 409 (papel ocupado) e 429 (quota atingida)
+    await buyerPage.goto("/mercado");
+    await buyerPage.getByTestId("market-admit-seller").click();
+    await expect(buyerPage.getByTestId("market-admission-status")).toContainText("já está ocupado");
+    await buyerPage.getByTestId("market-admit-buyer").click();
+    await expect(buyerPage.getByTestId("market-admission-status")).toContainText("Quota de admissões atingida");
+
+    // Vendedor cria oferta, sofre falha de rede, verifica via GET scoped=market e retoma explicitamente
+    await sellerPage.getByTestId("market-create-offer-btn").click();
+    await sellerPage.getByTestId("confirm-submit-btn").click();
+    await sellerPage.getByTestId("market-reconcile-btn").click();
+    await expect(sellerPage.getByTestId("market-recover-btn")).toBeVisible();
+    await sellerPage.getByTestId("market-recover-btn").click();
+    await expect(sellerPage.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
+
+    await sellerContext.close();
+    await buyerContext.close();
   });
 });
