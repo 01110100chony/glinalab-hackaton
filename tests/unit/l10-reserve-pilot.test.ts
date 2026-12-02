@@ -87,6 +87,9 @@ test("local custodian compares without writes and passes only a current draft to
   assert.throws(() => createLocalCustodianService(monitor, { ...operator, account: binding.minter }));
   assert.throws(() => createLocalCustodianService(createReserveMonitor({ ...binding, chainId: 11155111 }, reader), operator));
   const service = createLocalCustodianService(monitor, operator);
+  const repeatedObservation = { ...next, observedAt: first.observedAt };
+  await assert.rejects(service.prepare(repeatedObservation));
+  await assert.rejects(service.publish(repeatedObservation, hash(4)));
   const draft = await service.prepare(next);
   assert.equal(draft.before.mintCapacityAtoms, "25");
   assert.equal(draft.proposed.mintCapacityAtoms, "50");

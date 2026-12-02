@@ -101,7 +101,7 @@ export function createLocalCustodianService(monitor: ReturnType<typeof createRes
   async function compare(input: ReserveAttestation) {
     const candidate = Object.freeze({ ...input });
     const { head, state } = await monitor.observe();
-    if (!validAttestation(candidate) || candidate.observedAt < (state.attestation?.observedAt ?? 0n) ||
+    if (!validAttestation(candidate) || candidate.observedAt <= (state.attestation?.observedAt ?? 0n) ||
         candidate.observedAt > head.timestamp || candidate.validUntil <= head.timestamp ||
         candidate.nonce !== (state.attestation?.nonce ?? 0n) + 1n) throw invalid();
     return { candidate, head, state };
