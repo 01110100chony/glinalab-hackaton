@@ -18,3 +18,8 @@ Os IDs V01–V17 vêm da [matriz de validação](../../LapLlace_Execucao_v2/06_V
 | V17 · Validação humana | [Roteiro, link e formulário Q21](../operations/Q21.md). | Registrar participantes efetivos, origens por tarefa e dificuldades observadas na janela de 02/12. |
 
 Para F11, A4 prepara o roteiro e as capturas no [bloco manual](../handoff/A4-G1-G2-G3.md). Reserve a janela entre o freeze de 03/12 às 12h BRT e a meta interna de 04/12 às 18h BRT para o ensaio, a revisão do material e a conferência do acesso anônimo. F12 permanece com o proprietário.
+
+## Evidências locais do nível difícil
+
+- **Reserve Monitor.** O piloto isolado `2e2f5bf` exige cobertura para o supply após o mint, atestação vigente e observação estritamente posterior a cada atualização. A2 simulou em Anvil 31337 uma emissão de 60 PILOT, queda da cobertura e revert de novo mint com zero logs e supply preservado. Nova observação permitiu chegar a 90 PILOT. O ensaio mediu 3.968.913 gas para o lote do piloto e seus contratos auxiliares. O bootstrap usa um registry próprio com teto inicial de 100% no ativo piloto. [Contrato](../../contracts/src/token/BackedPilotToken.sol) · [Testes reproduzíveis](../../contracts/test/unit/BackedPilotToken.t.sol)
+- **Policy Studio.** No cenário Anvil do piloto, a revisão por papel separado antecipou a política candidata e a ativação passou do epoch 1 ao 2. A proposta de 5 EURf continuou materialmente elegível, mas o aceite antigo retornou `PolicyChanged`. A proposta de 30 EURf ficou inelegível no comparativo. [Caso de referência](../handoff/A4-G1-G2-G3.md#cenário-g3-para-validar-no-navegador-local) · [Testes de governança](../../contracts/test/unit/PolicyChange.t.sol)
