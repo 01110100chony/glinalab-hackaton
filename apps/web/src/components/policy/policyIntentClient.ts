@@ -1,5 +1,6 @@
-import type { PolicyConfigJson, PolicyRefJson, SnapshotRefJson, UIntDec } from "@lapllace/contracts-api";
-import type { PolicyImpactCaseResult, PolicyImpactResult } from "./policyImpactClient.ts";
+import type { DecisionResult, PolicyConfigJson, PolicyRefJson, SnapshotRefJson, UIntDec } from "@lapllace/contracts-api";
+import { isValidHexHash } from "../integration/publicTransferClient.ts";
+import { parsePolicyImpactResponse, type PolicyImpactResult } from "./policyImpactClient.ts";
 
 export type PolicyIntentAlertCode =
   | "GENERATION_UNAVAILABLE"
@@ -21,23 +22,11 @@ export interface PolicyIntentAlert {
   operation?: number;
 }
 
-export interface PolicyIntentProvenance {
-  provider: string;
-  model: string;
-  mode?: string;
-}
+export type PolicyIntentProvenance = DecisionResult["provenance"];
 
 export interface PolicyIntentGeneration {
   status: string;
   provenance?: PolicyIntentProvenance;
-}
-
-export interface PolicyIntentAssessment {
-  status: string;
-  route: string | null;
-  confidence?: number;
-  provenance?: PolicyIntentProvenance;
-  rationale?: string;
 }
 
 export interface PolicyIntentCandidate {
@@ -56,7 +45,7 @@ export interface PolicyIntentStudy {
   humanReviewRequired: true;
   stage: "manual" | "analysis" | "reviewed";
   generation?: PolicyIntentGeneration | null;
-  assessment?: PolicyIntentAssessment | null;
+  assessment?: Pick<DecisionResult, "status" | "route" | "provenance"> | null;
   generatedFingerprint?: string | null;
   assessedFingerprint?: string | null;
   candidate: PolicyIntentCandidate | null;
@@ -141,6 +130,43 @@ export function samePolicyConfig(a: PolicyConfigJson, b: PolicyConfigJson): bool
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const decimal = (value: unknown, digits: number) =>
+  typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value) && value.length <= digits;
+
+function validConfig(value: unknown): value is PolicyConfigJson {
+  if (!isRecord(value) || value.formatVersion !== "1" || !decimal(value.pairsMask, 5) ||
+      BigInt(String(value.pairsMask)) > 0xffffn || (BigInt(String(value.pairsMask)) & 0x111fn) !== 0n) return false;
+  return [value.eur, value.usd].every((asset) => isRecord(asset) &&
+    decimal(asset.capBps, 5) && Number(asset.capBps) >= 1 && Number(asset.capBps) <= 10_000 &&
+    decimal(asset.lockDurationSeconds, 20) && BigInt(String(asset.lockDurationSeconds)) < 1n << 64n);
+}
+
+function validReference(reference: unknown): reference is PolicyIntentReference {
+  if (!isRecord(reference)) return false;
+  const { snapshot, policyRef } = reference;
+  return reference.origin === "eth_call" && decimal(reference.chainId, 20) &&
+    isRecord(snapshot) && decimal(snapshot.blockNumber, 20) && decimal(snapshot.blockTimestamp, 20) &&
+    isValidHexHash(snapshot.blockHash) && isValidHexHash(snapshot.manifestHash) &&
+    isRecord(policyRef) && isValidHexHash(policyRef.configHash) && decimal(policyRef.activationEpoch, 20);
+}
+
+function readStudy(body: unknown): PolicyIntentStudyEntry | null {
+  if (!isRecord(body) || !validReference(body.reference) || !isRecord(body.intent)) return null;
+  const { reference, intent } = body;
+  if (intent.version !== "1" || typeof intent.analysisId !== "string" || !/^[0-9a-f-]{36}$/i.test(intent.analysisId) ||
+      typeof intent.revision !== "number" || !Number.isSafeInteger(intent.revision) || intent.revision < 0 ||
+      intent.humanReviewRequired !== true || !["analysis", "reviewed", "manual"].includes(String(intent.stage)) ||
+      !validConfig(intent.baseline) || !Array.isArray(intent.alerts) || !intent.alerts.every((alert) =>
+        isRecord(alert) && typeof alert.code === "string")) return null;
+  if (intent.candidate !== null) {
+    const candidate = intent.candidate;
+    if (!isRecord(candidate) || !validConfig(candidate.config) || typeof candidate.fingerprint !== "string" ||
+        (candidate.source !== "suggested" && candidate.source !== "manual") ||
+        !Array.isArray(candidate.diff) || !Array.isArray(candidate.directions)) return null;
+  }
+  return { reference, intent: intent as unknown as PolicyIntentStudy };
 }
 
 function mapHttpError(status: number, body: unknown): PolicyIntentError {
@@ -246,12 +272,14 @@ function mapHttpError(status: number, body: unknown): PolicyIntentError {
 async function sendPolicyIntent(
   payload: Record<string, unknown>,
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<{ ok: true; body: unknown } | PolicyIntentError> {
   try {
     const response = await fetcher("/api/policy-intent", {
       method: "POST",
       credentials: "same-origin",
       redirect: "error",
+      signal,
       headers: {
         "Content-Type": "application/json",
         "X-Lapllace-Intent": "policy-advisory",
@@ -264,6 +292,7 @@ async function sendPolicyIntent(
     }
     return { ok: true, body };
   } catch {
+    if (signal?.aborted) throw signal.reason;
     return {
       ok: false,
       status: 0,
@@ -278,17 +307,12 @@ async function sendPolicyIntent(
 export async function postPolicyIntentAnalyze(
   text: string,
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<PolicyIntentStudyOutcome> {
-  const res = await sendPolicyIntent({ action: "analyze", text }, fetcher);
+  const res = await sendPolicyIntent({ action: "analyze", text }, fetcher, signal);
   if (!res.ok) return res;
-  if (!isRecord(res.body) || !isRecord(res.body.reference) || !isRecord(res.body.intent)) {
-    return mapHttpError(502, null);
-  }
-  return {
-    ok: true,
-    reference: res.body.reference as unknown as PolicyIntentReference,
-    intent: res.body.intent as unknown as PolicyIntentStudy,
-  };
+  const entry = isRecord(res.body) && res.body.schemaVersion === "1" && readStudy(res.body);
+  return entry ? { ok: true, ...entry } : mapHttpError(502, null);
 }
 
 export async function postPolicyIntentReview(
@@ -307,14 +331,8 @@ export async function postPolicyIntentReview(
 
   const res = await sendPolicyIntent(payload, fetcher);
   if (!res.ok) return res;
-  if (!isRecord(res.body) || !isRecord(res.body.reference) || !isRecord(res.body.intent)) {
-    return mapHttpError(502, null);
-  }
-  return {
-    ok: true,
-    reference: res.body.reference as unknown as PolicyIntentReference,
-    intent: res.body.intent as unknown as PolicyIntentStudy,
-  };
+  const entry = isRecord(res.body) && res.body.schemaVersion === "1" && readStudy(res.body);
+  return entry ? { ok: true, ...entry } : mapHttpError(502, null);
 }
 
 export async function postPolicyIntentCompare(
@@ -328,37 +346,8 @@ export async function postPolicyIntentCompare(
     fetcher,
   );
   if (!res.ok) return res;
-  if (
-    !isRecord(res.body) ||
-    !Array.isArray(res.body.cases) ||
-    !isRecord(res.body.snapshot) ||
-    !isRecord(res.body.policyRef)
-  ) {
-    return mapHttpError(502, null);
-  }
-
-  return {
-    ok: true,
-    result: {
-      sourceKind: "eth_call",
-      originLabel: "Comparação revisada via Policy Studio (eth_call)",
-      requestId: typeof res.body.requestId === "string" ? res.body.requestId : `intent-${analysisId}`,
-      chainId: String(res.body.chainId ?? "31337"),
-      snapshot: res.body.snapshot as unknown as SnapshotRefJson,
-      policyRef: res.body.policyRef as unknown as PolicyRefJson,
-      candidateHash: typeof res.body.candidateHash === "string" ? res.body.candidateHash : "",
-      cases: res.body.cases as PolicyImpactCaseResult[],
-      affectedOfferIds: Array.isArray(res.body.affectedOfferIds)
-        ? res.body.affectedOfferIds.map(String)
-        : [],
-      reconsentOfferIds: Array.isArray(res.body.reconsentOfferIds)
-        ? res.body.reconsentOfferIds.map(String)
-        : [],
-      humanReviewRequired: true,
-      postActivationNote:
-        "Propostas elegíveis na nova política continuam exigindo novo consentimento após ativação revisada.",
-    },
-  };
+  const result = parsePolicyImpactResponse(res.body);
+  return result ? { ok: true, result } : mapHttpError(502, null);
 }
 
 export async function postPolicyIntentHistory(
@@ -369,8 +358,13 @@ export async function postPolicyIntentHistory(
   if (!isRecord(res.body) || !Array.isArray(res.body.studies)) {
     return mapHttpError(502, null);
   }
-  return {
-    ok: true,
-    studies: res.body.studies as PolicyIntentStudyEntry[],
-  };
+  const studies = res.body.studies.map(readStudy);
+  return studies.every((entry) => entry !== null) ? { ok: true, studies } : mapHttpError(502, null);
+}
+
+export async function postPolicyReference(signal: AbortSignal) {
+  const res = await sendPolicyIntent({ action: "reference" }, fetch, signal);
+  if (!res.ok || !isRecord(res.body) || res.body.schemaVersion !== "1" ||
+      !validReference(res.body.reference) || !validConfig(res.body.baseline)) return null;
+  return { reference: res.body.reference, baseline: res.body.baseline };
 }

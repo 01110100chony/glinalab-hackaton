@@ -26,8 +26,8 @@ const CANDIDATE_10: PolicyConfigJson = {
 };
 
 
-test("ASSEMBLY_PRESETS define todas as 8 abas dentro do teto de 1800ms e 2-3 cursores desktop", () => {
-  const expected = ["intro", "transfer", "market", "activity", "policies", "reserve", "economics", "evidence"] as const;
+test("ASSEMBLY_PRESETS define todas as 9 seções dentro do teto de 1800ms e 2-3 cursores desktop", () => {
+  const expected = ["intro", "home", "transfer", "market", "activity", "policies", "reserve", "economics", "evidence"] as const;
   for (const section of expected) {
     const preset = ASSEMBLY_PRESETS[section];
     assert.ok(preset, `preset ausente para ${section}`);
@@ -71,8 +71,8 @@ test("policyIntentClient executa analyze, review, compare e history sem vazar cr
           baseline: BASE_POLICY,
           humanReviewRequired: true,
           stage: "analysis",
-          generation: { status: "needs_review", provenance: { provider: "azure-openai-luna", model: "gpt-6-luna" } },
-          assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", model: "Decision-1.1" } },
+          generation: { status: "needs_review", provenance: { provider: "azure-openai-policy-draft", requested_model: "gpt-6-luna", returned_model: null, source_mode: "replay" } },
+          assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", requested_model: "Decision-1.1", returned_model: null, source_mode: "replay" } },
           candidate: { config: CANDIDATE_10, source: "suggested", fingerprint: "fp-1", diff: [], directions: [] },
           alerts: [],
         },
@@ -97,6 +97,9 @@ test("policyIntentClient executa analyze, review, compare e history sem vazar cr
     if (body.action === "compare") {
       return Response.json({
         ...reference,
+        schemaVersion: "1",
+        candidateHash: `0x${"dd".repeat(32)}`,
+        humanReviewRequired: true,
         cases: [],
         affectedOfferIds: ["2"],
         reconsentOfferIds: ["1", "2"],

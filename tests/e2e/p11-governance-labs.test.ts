@@ -114,7 +114,8 @@ test.describe("LapLlace · Policy Studio, Reserve Monitor, Economics Lab e Evide
     });
 
     await page.goto("/?view=policies");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Regras claras.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Políticas");
+    await page.getByTestId("policy-mode-manual").click();
 
     await page.getByTestId("policy-preset-mixed").click();
     expect(policyCalls).toBe(0);

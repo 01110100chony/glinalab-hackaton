@@ -14,6 +14,26 @@ const BASE = {
   "aria-hidden": true as const,
 };
 
+export function HomeIcon({ size = 16, ...props }: IconProps) {
+  return <svg width={size} height={size} {...BASE} {...props}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>;
+}
+
+export function ConversationIcon({ size = 16, ...props }: IconProps) {
+  return <svg width={size} height={size} {...BASE} {...props}><path d="M12 14H6l-3 3V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3" /><path d="M11 10h8a2 2 0 0 1 2 2v8l-3-3h-7a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z" /></svg>;
+}
+
+export function BookOpenIcon({ size = 16, ...props }: IconProps) {
+  return <svg width={size} height={size} {...BASE} {...props}><path d="M12 6v15M12 6c-2.5-2-6-3-10-2v14c4-1 7.5 0 10 3 2.5-3 6-4 10-3V4c-4-1-7.5 0-10 2Z" /></svg>;
+}
+
+export function ArrowUpIcon({ size = 16, ...props }: IconProps) {
+  return <svg width={size} height={size} {...BASE} {...props}><path d="M12 19V5m-6 6 6-6 6 6" /></svg>;
+}
+
+export function StopIcon({ size = 16, ...props }: IconProps) {
+  return <svg width={size} height={size} {...BASE} {...props}><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" /></svg>;
+}
+
 export function CheckCircleIcon({ size = 16, ...props }: IconProps) {
   return (
     <svg width={size} height={size} {...BASE} {...props}>

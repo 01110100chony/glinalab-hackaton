@@ -19,6 +19,7 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     // Página inicial abre diretamente na landing 3D interativa
     await expect(page.getByTestId("editorial-opening")).toBeVisible();
     await page.getByTestId("opening-enter-btn").click();
+    await page.getByRole("button", { name: "Transferir", exact: true }).click();
 
     await expect(page.getByTestId("env-indicator")).toContainText("Simulação local · Ativos fictícios");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
@@ -171,7 +172,7 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
 
     // Entrar na operação
     await page.getByTestId("opening-enter-btn").click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Entenda o projeto.");
 
     // Atividade vazia
     await page.getByRole("button", { name: "Atividade" }).click();
@@ -180,9 +181,10 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     await page.getByTestId("empty-new-transfer-btn").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
 
-    // Políticas vigentes (Policy Studio) com matriz 4x4 e parâmetros técnicos recolhíveis
+    // Policy Studio com matriz direcional e parâmetros técnicos recolhíveis
     await page.getByRole("button", { name: "Políticas", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Regras claras.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Políticas");
+    await page.getByTestId("policy-mode-manual").click();
     await expect(page.getByTestId("jurisdiction-matrix")).toContainText("Jurisdição C");
     await page.getByTestId("policy-technical-disclosure").locator("summary").click();
     await expect(page.getByTestId("policy-section")).toContainText("1632");

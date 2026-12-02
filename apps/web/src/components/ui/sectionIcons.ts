@@ -4,6 +4,7 @@ import {
   BarChart3Icon,
   FileCheck2Icon,
   HistoryIcon,
+  HomeIcon,
   LayoutDashboardIcon,
   RepeatIcon,
   SendHorizontalIcon,
@@ -26,6 +27,11 @@ export const SECTION_ICON_MAP: Record<SectionIconKey, SectionIconMeta> = {
     Icon: LayoutDashboardIcon,
     label: "Apresentação",
     meaning: "Visão geral do produto",
+  },
+  home: {
+    Icon: HomeIcon,
+    label: "Início",
+    meaning: "Conversa, políticas e fontes do projeto",
   },
   transfer: {
     Icon: SendHorizontalIcon,

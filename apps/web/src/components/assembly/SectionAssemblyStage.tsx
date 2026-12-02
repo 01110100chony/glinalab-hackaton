@@ -7,12 +7,14 @@ import { LapLaceAssembly, type LapLaceAssemblyHandle } from "./LapLaceAssembly";
 interface SectionAssemblyStageProps {
   section: WorkspaceSection;
   active?: boolean;
+  onceKey?: string;
+  quiet?: boolean;
   className?: string;
   children: ReactNode;
 }
 
 export const SectionAssemblyStage = forwardRef<LapLaceAssemblyHandle, SectionAssemblyStageProps>(
-  function SectionAssemblyStage({ section, active = true, className, children }, ref) {
+  function SectionAssemblyStage({ section, active = true, onceKey, quiet = false, className, children }, ref) {
     const stageRef = useRef<HTMLDivElement | null>(null);
     const assemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
 
@@ -33,12 +35,15 @@ export const SectionAssemblyStage = forwardRef<LapLaceAssemblyHandle, SectionAss
         data-section-stage={section}
       >
         {children}
-        <LapLaceAssembly
+        {active && <LapLaceAssembly
           ref={assemblyRef}
           rootRef={stageRef}
           section={section}
           active={active}
-        />
+          onceKey={onceKey}
+          quiet={quiet}
+          showRulers={!quiet}
+        />}
       </div>
     );
   },

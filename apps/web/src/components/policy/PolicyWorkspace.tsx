@@ -1,0 +1,185 @@
+"use client";
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from "react";
+import type { PolicyConfigJson, UIntDec } from "@lapllace/contracts-api";
+import { fetchFullMarketBook } from "../market/MarketGateway";
+import { postPolicyImpact, simulateLocalPolicyScenario, type PolicyImpactResult } from "./policyImpactClient";
+import {
+  postPolicyIntentAnalyze, postPolicyIntentCompare, postPolicyIntentHistory, postPolicyIntentReview, samePolicyConfig,
+  type PolicyIntentReference, type PolicyIntentStudyEntry,
+} from "./policyIntentClient";
+
+export const policyExamples = [
+  "Reduzir o teto de concentração de EURf para 10%",
+  "Aumentar a carência de EURf para 14 dias",
+  "Autorizar transferências da jurisdição A para a jurisdição C",
+] as const;
+
+type Operation = "analyze" | "review" | "compare" | "history";
+type Witness = { offerId: UIntDec; proposalId: UIntDec };
+type Issue = { message: string; operation: Operation; stale?: boolean };
+
+function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witness[]) {
+  const [mode, setMode] = useState<"manual" | "intelligent">("intelligent");
+  const [intent, setIntent] = useState("");
+  const [studyText, setStudyText] = useState("");
+  const [entry, setEntry] = useState<PolicyIntentStudyEntry | null>(null);
+  const [canonical, setCanonical] = useState<{ reference: PolicyIntentReference; baseline: PolicyConfigJson } | null>(null);
+  const [override, setOverride] = useState<PolicyConfigJson | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [impact, setImpact] = useState<PolicyImpactResult | null>(null);
+  const [error, setError] = useState<Issue | null>(null);
+  const [stale, setStale] = useState(false);
+  const [busy, setBusy] = useState<Operation | null>(null);
+  const [history, setHistory] = useState<readonly PolicyIntentStudyEntry[] | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const baseline = entry?.intent.baseline ?? canonical?.baseline ?? fallback;
+  const original = entry?.intent.candidate?.config;
+  const candidate = override ?? original ?? baseline;
+  const edited = Boolean(original && override);
+  const reviewed = entry?.intent.stage === "reviewed" && Boolean(original) && !edited && !stale;
+
+  function selectStudy(value: PolicyIntentStudyEntry, text = "") {
+    setEntry(value);
+    setStudyText(text);
+    setIntent(text);
+    setOverride(null);
+    setEditing(false);
+    setImpact(null);
+    setError(null);
+    setStale(false);
+    setMode("intelligent");
+  }
+
+  function editCandidate(change: SetStateAction<PolicyConfigJson>) {
+    if (request.current) return;
+    const next = typeof change === "function" ? change(candidate) : change;
+    if (samePolicyConfig(next, candidate)) return;
+    setOverride(next);
+    setImpact(null);
+    setError(null);
+  }
+
+  async function run<T>(operation: Operation, action: (signal: AbortSignal) => Promise<T>, cancel?: AbortSignal) {
+    if (request.current) return;
+    const controller = new AbortController();
+    const signal = cancel ? AbortSignal.any([cancel, controller.signal]) : controller.signal;
+    request.current = controller;
+    setBusy(operation);
+    setError(null);
+    try {
+      return await action(signal);
+    } catch {
+      if (!signal.aborted) setError({ operation, message: "A consulta não foi concluída. Tente novamente." });
+    } finally {
+      request.current = null;
+      setBusy(null);
+    }
+  }
+
+  function stopAnalysis() {
+    if (busy === "analyze") request.current?.abort();
+  }
+
+  function analyze(text: string, cancel?: AbortSignal) {
+    return run("analyze", async (signal) => {
+      const outcome = await postPolicyIntentAnalyze(text, fetch, signal);
+      signal.throwIfAborted();
+      if (!outcome.ok) {
+        setError({ operation: "analyze", message: outcome.message });
+        return outcome;
+      }
+      selectStudy(outcome, text);
+      return outcome;
+    }, cancel);
+  }
+
+  function review() {
+    if (stale) return;
+    const previous = entry ? { analysisId: entry.intent.analysisId, revision: entry.intent.revision } : undefined;
+    return run("review", async () => {
+      const outcome = await postPolicyIntentReview(candidate, previous);
+      if (!outcome.ok) {
+        const changed = outcome.kind === "policy-changed" || outcome.kind === "review-mismatch";
+        setStale(changed);
+        setError({ operation: "review", message: outcome.message, stale: changed });
+        return;
+      }
+      selectStudy(outcome, studyText || intent);
+    });
+  }
+
+  function compare() {
+    if (entry && !reviewed) return;
+    return run("compare", async (signal) => {
+      let cases = fixtureCases;
+      if (!cases) {
+        const outcome = await fetchFullMarketBook(fetch, { signal });
+        if (!outcome.ok || !outcome.book.session) {
+          setError({ operation: "compare", message: !outcome.ok && outcome.status !== 401
+            ? outcome.message : "A comparação on-chain precisa de um papel no Mercado neste navegador. Você também pode usar o cenário local." });
+          return;
+        }
+        const book = outcome.book;
+        if (entry && (entry.reference.policyRef.configHash !== book.policyRef.configHash ||
+            entry.reference.policyRef.activationEpoch !== book.policyRef.activationEpoch ||
+            entry.reference.snapshot.manifestHash !== book.snapshot.manifestHash)) {
+          setError({ operation: "compare", message: "O livro usa outra referência. Analise de novo com esta sessão de Mercado ou explore a candidata no cenário local." });
+          return;
+        }
+        const open = new Set(book.offers.filter(({ state }) => state === "OPEN").map(({ id }) => id));
+        cases = book.proposals.filter(({ state, offerId }) => state === "LIVE" && open.has(offerId))
+          .slice(0, 12).map(({ offerId, id }) => ({ offerId, proposalId: id }));
+      }
+      if (!cases.length) {
+        setError({ operation: "compare", message: "O livro desta sessão não tem propostas abertas para comparar. Use o cenário local para conferir o exemplo." });
+        return;
+      }
+      const outcome = entry
+        ? await postPolicyIntentCompare(entry.intent.analysisId, entry.intent.revision, cases)
+        : await postPolicyImpact(candidate, cases);
+      if (outcome.ok) setImpact(outcome.result);
+      else {
+        const changed = "kind" in outcome && (outcome.kind === "policy-changed" || outcome.kind === "review-mismatch");
+        setStale(changed);
+        setError({ operation: "compare", message: outcome.message, stale: changed });
+      }
+    });
+  }
+
+  function simulate() {
+    if (request.current || (entry && !reviewed)) return;
+    setError(null);
+    setImpact(simulateLocalPolicyScenario(baseline, candidate));
+  }
+
+  function loadHistory() {
+    return run("history", async () => {
+      const outcome = await postPolicyIntentHistory();
+      if (outcome.ok) setHistory(outcome.studies);
+      else setError({ operation: "history", message: outcome.message });
+    });
+  }
+
+  return {
+    mode, setMode, intent, setIntent, studyText, entry, selectStudy, baseline, candidate, editCandidate, canonical, setCanonical,
+    editing, setEditing, edited, reviewed, stale, error, busy, impact, history,
+    analyze, stopAnalysis, review, compare, simulate, loadHistory,
+  };
+}
+
+const PolicyWorkspaceContext = createContext<ReturnType<typeof usePolicyState> | null>(null);
+
+export function PolicyWorkspaceProvider({ baseline, fixtureCases, children }: {
+  baseline: PolicyConfigJson; fixtureCases?: readonly Witness[]; children: ReactNode;
+}) {
+  return <PolicyWorkspaceContext.Provider value={usePolicyState(baseline, fixtureCases)}>{children}</PolicyWorkspaceContext.Provider>;
+}
+
+export function usePolicyWorkspace() {
+  const workspace = useContext(PolicyWorkspaceContext);
+  if (!workspace) throw new Error("Policy workspace provider is required");
+  return workspace;
+}

@@ -7,6 +7,7 @@ import styles from "./AppShell.module.css";
 
 export type WorkspaceSection =
   | "intro"
+  | "home"
   | "transfer"
   | "market"
   | "activity"
@@ -61,6 +62,7 @@ export function AppShell({
   const isIntro = activeSection === "intro";
 
   const navGroups: NavGroup[] = [
+    { id: "start", label: "", items: [{ id: "home", label: "Início" }] },
     {
       id: "operations",
       label: "Operações",
@@ -97,7 +99,7 @@ export function AppShell({
 
   return (
     <div
-      className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail}`}
+      className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail} ${activeSection === "home" ? styles.shellHome : ""}`}
     >
       <a href="#conteudo-principal" className="skip-link">
         Ir para o conteúdo principal
@@ -137,7 +139,7 @@ export function AppShell({
           <div className={styles.railNavInner}>
             {navGroups.map((group) => (
               <div key={group.id} className={styles.navGroup}>
-                <span className={styles.navGroupLabel}>{group.label}</span>
+                {group.label && <span className={styles.navGroupLabel}>{group.label}</span>}
                 <ul className={styles.navList}>
                   {group.items.map((item) => {
                     const isActive = activeSection === item.id;

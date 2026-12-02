@@ -1,0 +1,51 @@
+import { normalizeQuestion } from "../../../../../packages/decision/project-assistant-contract.ts";
+
+const verb = "(?:reduz(?:a|ir)|diminu(?:a|ir)|aument(?:e|ar)|ampli(?:e|ar)|alter(?:e|ar)|mud(?:e|ar)|defin(?:a|ir)|ajust(?:e|ar)|limit(?:e|ar)|baix(?:e|ar)|sub(?:a|ir)|estabelec(?:a|er)|autoriz(?:e|ar)|permit(?:a|ir)|bloquei(?:e|ar)|bloquear|proib(?:a|ir)|restrinj[ao]|restringir|liber(?:e|ar)|remov(?:a|er))";
+const command = new RegExp("^(?:(?:por favor|eu quero|quero que|quero|gostaria de|preciso|pode|poderia|vamos)\\b[ ,]*)*" + verb + "\\b");
+const nextCommand = new RegExp("[,;]\\s*(?=" + verb + "\\b)|\\s+e\\s+(?=" + verb + "\\b)");
+const explanation = /^(?:e\s+)?(?:o que|por que|qual|quais|quanto|quantas|como|me explique|explique|quando|quem|onde|mostre|o lapllace)\b/;
+const asset = /\b(?:eurf|usdf|euros?|dolares?)\b/;
+const cap = /\b(?:concentracao|teto (?:de |do )?(?:eurf|usdf))\b/;
+const lock = /\b(?:carencia|duracao|prazo de bloqueio)\b/;
+const route = /\b(?:autoriza[er]|autorize|permita|permitir|bloqueie|bloquear|proib[ai]|restrinj[ao]|restringir|liber[ea]|liberar|jurisdic\w+|rotas?)\b|→|->/;
+const percentage = /\d+(?:[.,]\d+)?\s*(?:%|por cento\b|bps\b|pontos[ -]base\b)/;
+const duration = /\d+\s*(?:dias?|segundos?|s)\b/;
+const direction = /(?:\b(?:jurisdicao\s+)?[abc123])\s*(?:→|->|\bpara\b|\ba\b)\s*(?:(?:a\s+)?jurisdicao\s+)?[abc123]\b/;
+
+function clarification(text: string) {
+  const clauses = text.split(nextCommand);
+  for (const clause of clauses) {
+    if (cap.test(clause)) {
+      if (!asset.test(clause) || !percentage.test(clause)) {
+        return "Qual ativo e qual deve ser o novo teto por grupo? Por exemplo, “EURf para 10%”.";
+      }
+    } else if (lock.test(clause)) {
+      if (!asset.test(clause) || !duration.test(clause)) {
+        return "Para qual ativo e por quanto tempo? Por exemplo, “EURf por 14 dias”.";
+      }
+    } else if (route.test(clause)) {
+      if (!direction.test(clause)) {
+        return "Qual é a origem e qual é o destino? Por exemplo, “A para C”. O sentido inverso é uma regra separada.";
+      }
+    } else {
+      return "Qual regra você quer mudar: concentração por grupo, carência ou uma rota de jurisdição? Informe também o ativo e o novo valor, se aplicável.";
+    }
+  }
+  return null;
+}
+
+export function resolveAssistantTurn(message: string, pendingPolicy: string | null) {
+  const text = message.trim();
+  const normalized = normalizeQuestion(text);
+  const continuation = pendingPolicy && !explanation.test(normalized) &&
+    (asset.test(normalized) || percentage.test(normalized) || duration.test(normalized) ||
+      direction.test(normalized) || cap.test(normalized) || lock.test(normalized));
+  const isCommand = command.test(normalized) && !explanation.test(normalized);
+  if (!isCommand && !continuation) return { kind: "question" as const };
+  const intent = continuation && !isCommand ? `${pendingPolicy} — esclarecimento: ${text}` : text;
+  if (new TextEncoder().encode(intent).length > 2_000) {
+    return { kind: "clarify" as const, intent: null, text: "Envie a mudança completa em uma única mensagem mais curta." };
+  }
+  const missing = clarification(normalizeQuestion(intent));
+  return missing ? { kind: "clarify" as const, intent, text: missing } : { kind: "policy" as const, intent };
+}

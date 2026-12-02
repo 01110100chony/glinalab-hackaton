@@ -240,20 +240,9 @@ export function simulateLocalPolicyScenario(
   activePolicy: PolicyConfigJson,
   candidateConfig: PolicyConfigJson,
 ): PolicyImpactResult {
-  // Reference mixed scenario: supply = 200 EURf, buyer existing group = 10 EURf
-  // -> At 25% (2500 bps): limit 50 EURf, margin = 40 EURf
-  // -> At 10% (1000 bps): limit 20 EURf, margin = 10 EURf
+  // Fixed local witnesses: EURf supply 200, buyer holds 10 and the sender has waited 7 days.
   const refSupplyAtoms = 200_000_000n;
   const buyerHeldAtoms = 10_000_000n;
-
-  const eurCapBps = BigInt(candidateConfig.eur.capBps);
-  const candidateLimitAtoms = (refSupplyAtoms * eurCapBps) / 10_000n;
-  const candidateMarginAtoms =
-    candidateLimitAtoms > buyerHeldAtoms ? candidateLimitAtoms - buyerHeldAtoms : 0n;
-
-  const maskNum = BigInt(candidateConfig.pairsMask);
-  // Route A (1) <-> B (2): bit (1*4+2)=6 and bit (2*4+1)=9
-  const pairABAllowed = ((maskNum >> 6n) & 1n) === 1n && ((maskNum >> 9n) & 1n) === 1n;
 
   const activeHash = `0x${"1a".repeat(32)}` as `0x${string}`;
   const candBytesChanged =
@@ -269,16 +258,30 @@ export function simulateLocalPolicyScenario(
     { offerId: "2", proposalId: "2", amountAtoms: 30_000_000n, amountLabel: "30,00 EURf", quoteAtoms: "32340000" },
   ] as const;
 
-  const cases: PolicyImpactCaseResult[] = witnessOffers.map((item) => {
-    const exceedsConcentration = buyerHeldAtoms + item.amountAtoms > candidateLimitAtoms;
-    const lockChanged = candidateConfig.eur.lockDurationSeconds !== activePolicy.eur.lockDurationSeconds && BigInt(candidateConfig.eur.lockDurationSeconds) > 604_800n;
+  function evaluate(policy: PolicyConfigJson, amount: bigint, requiresReconsent: boolean): PolicySideOutcome {
+    const limit = refSupplyAtoms * BigInt(policy.eur.capBps) / 10_000n;
+    const margin = limit > buyerHeldAtoms ? limit - buyerHeldAtoms : 0n;
+    const routeBits = 1n << 6n | 1n << 9n;
+    const pairABAllowed = (BigInt(policy.pairsMask) & routeBits) === routeBits;
+    const lock = BigInt(policy.eur.lockDurationSeconds) > 604_800n;
+    const exceedsConcentration = buyerHeldAtoms + amount > limit;
     const mask =
       (pairABAllowed ? 0 : 16) +
-      (lockChanged ? 32 : 0) +
+      (lock ? 32 : 0) +
       (exceedsConcentration ? 64 : 0);
     const allowed = mask === 0;
-    const primaryFailure = !pairABAllowed ? 4 : lockChanged ? 5 : exceedsConcentration ? 6 : 0;
-
+    const primaryFailure = !pairABAllowed ? 4 : lock ? 5 : exceedsConcentration ? 6 : 0;
+    return {
+      material: { allowed, code: allowed ? null : "TRANSFER_RESTRICTED", failedStep: allowed ? null : 0,
+        availableAtoms: margin.toString(), requiredAtoms: amount.toString(), failureMask: String(mask), primaryFailure,
+        availableAt: lock ? (1796016000n - 604_800n + BigInt(policy.eur.lockDurationSeconds)).toString() : "0",
+        maxIncomingAtoms: margin.toString() },
+      administrative: { code: requiresReconsent ? "POLICY_CHANGED" : null, requiresReconsent },
+    };
+  }
+  const cases: PolicyImpactCaseResult[] = witnessOffers.map((item) => {
+    const active = evaluate(activePolicy, item.amountAtoms, false);
+    const candidate = evaluate(candidateConfig, item.amountAtoms, candBytesChanged);
     return {
       offerId: item.offerId,
       proposalId: item.proposalId,
@@ -288,38 +291,9 @@ export function simulateLocalPolicyScenario(
         { asset: 0, from: "0x1111...vendedor", to: "0x2222...comprador", amountAtoms: item.amountAtoms.toString() },
         { asset: 1, from: "0x2222...comprador", to: "0x1111...vendedor", amountAtoms: item.quoteAtoms },
       ],
-      active: {
-        material: {
-          allowed: true,
-          code: null,
-          failedStep: null,
-          availableAtoms: "40000000",
-          requiredAtoms: item.amountAtoms.toString(),
-          failureMask: "0",
-          primaryFailure: 0,
-          availableAt: "0",
-          maxIncomingAtoms: "40000000",
-        },
-        administrative: { code: null, requiresReconsent: false },
-      },
-      candidate: {
-        material: {
-          allowed,
-          code: allowed ? null : "TRANSFER_RESTRICTED",
-          failedStep: allowed ? null : 0,
-          availableAtoms: candidateMarginAtoms.toString(),
-          requiredAtoms: item.amountAtoms.toString(),
-          failureMask: String(mask),
-          primaryFailure,
-          availableAt: lockChanged ? "1797225600" : "0",
-          maxIncomingAtoms: candidateMarginAtoms.toString(),
-        },
-        administrative: {
-          code: candBytesChanged ? "POLICY_CHANGED" : null,
-          requiresReconsent: candBytesChanged,
-        },
-      },
-      materialChanged: !allowed,
+      active,
+      candidate,
+      materialChanged: active.material.allowed !== candidate.material.allowed,
     };
   });
 
@@ -340,12 +314,12 @@ export function simulateLocalPolicyScenario(
     },
     candidateHash: `0x${candHexSuffix}`,
     cases,
-    affectedOfferIds: cases.filter((c) => c.materialChanged).map((c) => c.offerId),
+    affectedOfferIds: cases.filter((c) => c.active.material.allowed && !c.candidate.material.allowed).map((c) => c.offerId),
     reconsentOfferIds: cases
       .filter((c) => c.candidate.administrative.requiresReconsent)
       .map((c) => c.offerId),
     humanReviewRequired: true,
     postActivationNote:
-      "Se esta candidata for ativada após revisão, a proposta antiga de 5 EURf permanece elegível na nova versão da política, mas exige consentimento renovado antes de liquidar.",
+      "Uma mudança de versão invalida o consentimento anterior. Uma proposta que continuar elegível pode ser refeita após uma ativação separada.",
   };
 }

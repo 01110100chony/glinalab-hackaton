@@ -10,6 +10,7 @@ interface HomeProps {
 function parseInitialSection(value: string | string[] | undefined): WorkspaceSection {
   if (
     value === "intro" ||
+    value === "home" ||
     value === "transfer" ||
     value === "market" ||
     value === "activity" ||

@@ -4,7 +4,7 @@ Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do H
 
 [Abrir demonstração](https://glinalab-hackaton-production.up.railway.app/) · [Guia de avaliação e pitch](docs/demo/submissao-d09.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Estado da prévia](docs/evidence/preview-07-12.md)
 
-A demonstração usa a Sepolia e dados sintéticos. Em **Transferir**, consulte o resultado antes de reservar uma sessão. Em **Mercado**, consulte o histórico verificado do piloto e seus cinco recibos. As experiências transacionais dependem de vagas temporárias. O Copiloto usa os providers da equipe, com cota de demonstração e revisão humana das propostas.
+A demonstração usa a Sepolia e dados sintéticos. Depois da apresentação, **Início** permite perguntar sobre o projeto, abrir as fontes e revisar uma candidata de política na conversa. O estudo segue para **Políticas** com a mesma referência e revisão. Em **Transferir**, consulte as regras antes de reservar uma sessão. Em **Mercado**, confira o histórico verificado e os recibos. As experiências transacionais dependem de vagas temporárias. A assistência usa os provedores da equipe. [Base, contratos e cotas](packages/decision/README.md#perguntas-sobre-o-projeto)
 
 ## Bootstrap local
 

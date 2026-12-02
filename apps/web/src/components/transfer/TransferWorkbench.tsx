@@ -9,6 +9,7 @@ import {
 import { EditorialOpening } from "../assembly/EditorialOpening";
 import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
 import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
+import { ProjectAssistant } from "../assistant/ProjectAssistant";
 import {
   ExecutionInspectorDrawer,
   type ExecutionInspectorData,
@@ -33,6 +34,7 @@ import { EconomicsLab } from "../economics/EconomicsLab";
 import { EvidenceCenter } from "../evidence/EvidenceCenter";
 import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
+import { PolicyWorkspaceProvider } from "../policy/PolicyWorkspace";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
 import { ActivityIcon, RotateCcwIcon } from "../ui/Icons";
@@ -752,6 +754,10 @@ export function TransferWorkbench({
   ];
 
   return (
+    <PolicyWorkspaceProvider baseline={session.policy.config} fixtureCases={[
+      { offerId: "1", proposalId: "1" },
+      { offerId: "2", proposalId: "2" },
+    ]}>
     <AppShell
       activeSection={activeSection}
       onSelectSection={setActiveSection}
@@ -834,11 +840,16 @@ export function TransferWorkbench({
       {activeSection === "intro" ? (
         <EditorialOpening
           active={activeSection === "intro"}
-          onEnterWorkspace={() => setActiveSection("transfer")}
+          onEnterWorkspace={() => setActiveSection("home")}
           onNavigateSection={setActiveSection}
           environmentFootNote="Simulação local · ativos fictícios"
         />
       ) : null}
+
+      <ProjectAssistant active={activeSection === "home"} onNavigate={(section) => {
+        setActiveSection(section);
+        requestAnimationFrame(() => document.getElementById("conteudo-principal")?.focus());
+      }} />
 
       {activeSection === "transfer" ? (
         <SectionAssemblyStage
@@ -970,15 +981,14 @@ export function TransferWorkbench({
       ) : null}
 
       {activeSection === "policies" ? (
-        <div className="panel-enter">
+        <SectionAssemblyStage section="policies" quiet>
           <PolicyStudio
-            activePolicy={session.policy.config}
             activationEpoch={session.policy.activationEpoch}
             configHash={session.policy.configHash}
             sourceLabel="Política v1 · Simulação local"
             footnote="Os parâmetros acima refletem a política vigente na simulação local."
           />
-        </div>
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "reserve" ? (
@@ -1002,5 +1012,6 @@ export function TransferWorkbench({
         </div>
       ) : null}
     </AppShell>
+    </PolicyWorkspaceProvider>
   );
 }

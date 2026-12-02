@@ -37,6 +37,7 @@ test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interc
     await page.keyboard.press("Escape");
     await page.getByTestId("opening-enter-btn").click();
 
+    await page.getByRole("button", { name: "Transferir", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
     await expect(page.getByTestId("public-demo-amount")).toContainText("30,00");
     await expect(page.getByRole("link", { name: "Ver implantação da política" })).toBeVisible();

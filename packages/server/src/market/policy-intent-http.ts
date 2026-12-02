@@ -24,7 +24,7 @@ type Config = {
 };
 type Witness = Parameters<typeof reviewedPolicyImpactInput>[2][number];
 type Input = { action: "analyze"; text: string } |
-  { action: "history" } |
+  { action: "history" } | { action: "reference" } |
   { action: "review"; candidateConfig: PolicyConfigJson; analysisId?: string; revision?: number } |
   { action: "compare"; analysisId: string; revision: number; cases: Witness[] };
 
@@ -85,6 +85,7 @@ async function readInput(request: Request): Promise<Input | null> {
     if (!record(body)) return null;
     const count = Object.keys(body).length;
     if (body.action === "history" && count === 1) return { action: "history" };
+    if (body.action === "reference" && count === 1) return { action: "reference" };
     if (body.action === "analyze" && count === 2 && typeof body.text === "string" &&
         body.text.trim() && Buffer.byteLength(body.text) <= textLimit) return { action: "analyze", text: body.text };
     const { analysisId, revision: expectedRevision } = body;
@@ -141,6 +142,9 @@ export function createPolicyIntentPost(config: Config) {
       const active = useMarket && scoped ? scoped : await config.reference(null);
       if (!active.ok) return active.code === "NOT_AUTHORIZED" ? unauthorized() :
         error(503, active.code, "Referência vigente indisponível.");
+      if (input.action === "reference") {
+        return json({ schemaVersion: "1", reference: active.reference, baseline: active.baseline });
+      }
       const scope = browser ? sha(JSON.stringify([advisoryCookie, browser.id])) : sha(JSON.stringify([config.evaluatorSha256, token]));
       const store = openPolicyIntentStore(active.storage());
       try {

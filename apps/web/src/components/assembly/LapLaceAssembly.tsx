@@ -26,6 +26,7 @@ interface LapLaceAssemblyProps {
   active?: boolean;
   onceKey?: string;
   showRulers?: boolean;
+  quiet?: boolean;
   onPhaseChange?: (phase: AssemblyPhase) => void;
 }
 
@@ -157,7 +158,7 @@ function traceArrowPath(ctx: CanvasRenderingContext2D): void {
 
 export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssemblyProps>(
   function LapLaceAssembly(
-    { rootRef, section = "transfer", active = true, onceKey, showRulers = true, onPhaseChange },
+    { rootRef, section = "transfer", active = true, onceKey, showRulers = true, quiet = false, onPhaseChange },
     ref,
   ) {
     const preset = ASSEMBLY_PRESETS[section];
@@ -253,7 +254,8 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
           return;
         }
 
-        const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-build-layer]"));
+        const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-build-layer]"))
+          .sort((a, b) => Number(a.dataset.buildPriority ?? 0) - Number(b.dataset.buildPriority ?? 0));
         const layerMap = new Map<HTMLElement, BuildLayer>();
         const allLayers: BuildLayer[] = [];
 
@@ -852,7 +854,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
       const root = rootRef.current;
 
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (!playingRef.current) return;
+        if (!playingRef.current && !autoTimerRef.current) return;
         if (event.key === "Escape") {
           settle();
           return;
@@ -865,7 +867,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
       };
 
       const handlePointerCapture = (event: PointerEvent) => {
-        if (!playingRef.current) return;
+        if (!playingRef.current && !autoTimerRef.current) return;
         const target = event.target instanceof Element ? event.target : null;
         if (target && hudRef.current?.contains(target)) return;
         if (target?.closest("button, a, input, select, textarea, summary")) {
@@ -874,10 +876,10 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
       };
 
       const handleFocusIn = (event: FocusEvent) => {
-        if (!playingRef.current) return;
+        if (!playingRef.current && !autoTimerRef.current) return;
         const target = event.target instanceof Element ? event.target : null;
         if (target && hudRef.current?.contains(target)) return;
-        if (target?.closest("input, select, textarea")) {
+        if (target?.closest("button, a, input, select, textarea, summary")) {
           settle();
         }
       };
@@ -960,7 +962,7 @@ export const LapLaceAssembly = forwardRef<LapLaceAssemblyHandle, LapLaceAssembly
           data-assembly-phase={active ? phase : "settled"}
           data-assembly-section={section}
         />
-        {isAssembling ? (
+        {isAssembling && !quiet ? (
           <div ref={hudRef} className={styles.hud} data-testid="assembly-hud">
             <span className={styles.agentDots} aria-hidden="true">
               {preset.agents.map((item) => (

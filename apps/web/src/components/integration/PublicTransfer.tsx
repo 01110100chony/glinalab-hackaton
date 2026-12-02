@@ -10,6 +10,7 @@ import {
 import { EditorialOpening } from "../assembly/EditorialOpening";
 import type { LapLaceAssemblyHandle } from "../assembly/LapLaceAssembly";
 import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
+import { ProjectAssistant } from "../assistant/ProjectAssistant";
 import { EconomicsLab } from "../economics/EconomicsLab";
 import { EvidenceCenter } from "../evidence/EvidenceCenter";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../inspector/ExecutionInspectorDrawer";
 import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
+import { PolicyWorkspaceProvider } from "../policy/PolicyWorkspace";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
 import { ConfirmTransferDialog } from "../transfer/ConfirmTransferDialog";
@@ -911,6 +913,7 @@ export function PublicTransfer({
   ];
 
   return (
+    <PolicyWorkspaceProvider baseline={SEPOLIA_INITIAL_POLICY}>
     <AppShell
       activeSection={activeSection}
       onSelectSection={setActiveSection}
@@ -985,11 +988,16 @@ export function PublicTransfer({
       {activeSection === "intro" ? (
         <EditorialOpening
           active={activeSection === "intro"}
-          onEnterWorkspace={() => setActiveSection("transfer")}
+          onEnterWorkspace={() => setActiveSection("home")}
           onNavigateSection={setActiveSection}
           environmentFootNote="Sepolia · ativos fictícios"
         />
       ) : null}
+
+      <ProjectAssistant active={activeSection === "home"} onNavigate={(section) => {
+        setActiveSection(section);
+        requestAnimationFrame(() => document.getElementById("conteudo-principal")?.focus());
+      }} />
 
       {activeSection === "transfer" ? (
         <SectionAssemblyStage
@@ -1279,20 +1287,15 @@ export function PublicTransfer({
       ) : null}
 
       {activeSection === "policies" ? (
-        <div className="panel-enter">
+        <SectionAssemblyStage section="policies" quiet>
           <PolicyStudio
-            activePolicy={SEPOLIA_INITIAL_POLICY}
-            activationEpoch={lastRead?.policyRef.activationEpoch ?? "1"}
-            configHash={lastRead?.policyRef.configHash ?? null}
-            sourceLabel={
-              lastRead
-                ? `Sepolia · Bloco ${lastRead.snapshot.blockNumber} · Versão ${lastRead.policyRef.activationEpoch}`
-                : "Sepolia · Referência bloco 12.242.515"
-            }
+            activationEpoch="1"
+            configHash={null}
+            sourceLabel="Sepolia · Referência documentada no bloco 12.242.515"
             footnote="As implantações acima são verificáveis diretamente na testnet Sepolia."
             deployedLinks={SEPOLIA_DEPLOY_LINKS}
           />
-        </div>
+        </SectionAssemblyStage>
       ) : null}
 
       {activeSection === "reserve" ? (
@@ -1313,5 +1316,6 @@ export function PublicTransfer({
         </div>
       ) : null}
     </AppShell>
+    </PolicyWorkspaceProvider>
   );
 }

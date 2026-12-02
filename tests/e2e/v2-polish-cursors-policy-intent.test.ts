@@ -8,7 +8,7 @@ const ADDR_2 = `0x${"22".repeat(20)}`;
 
 
 test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação Visual e Policy Inteligente", () => {
-  test("mantém cursores apenas na Apresentação e em Transferir, interrompe ao interagir e respeita reduced motion", async ({
+  test("montagem de Transferir interrompe ao interagir e respeita reduced motion", async ({
     page,
     context,
   }) => {
@@ -29,7 +29,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
 
     await page.goto("/?view=transfer");
     // Navegação possui ícones em todas as seções
-    for (const sec of ["transfer", "market", "activity", "policies", "reserve", "economics", "evidence"]) {
+    for (const sec of ["home", "transfer", "market", "activity", "policies", "reserve", "economics", "evidence"]) {
       await expect(page.locator(`[data-nav-section="${sec}"] svg`)).toHaveCount(1);
     }
 
@@ -44,7 +44,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await expect(page.locator("[data-swarm-building]")).toHaveCount(0);
     await expect(page.getByTestId("asset-USDf")).toHaveAttribute("aria-pressed", "true");
 
-    // Outras abas não montam cursores construtores
+    // Atividade não monta cursores construtores
     await page.getByRole("button", { name: "Atividade" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Atividade.");
     await expect(page.locator("canvas[data-assembly-section]")).toHaveCount(0);
@@ -134,8 +134,8 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
               baseline: { formatVersion: "1", eur: { capBps: "2500", lockDurationSeconds: "604800" }, usd: { capBps: "2500", lockDurationSeconds: "604800" }, pairsMask: "1632" },
               humanReviewRequired: true,
               stage: "analysis",
-              generation: { status: "needs_review", provenance: { provider: "azure-openai-luna", model: "gpt-6-luna" } },
-              assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", model: "Decision-1.1" } },
+              generation: { status: "needs_review", provenance: { provider: "azure-openai-policy-draft", requested_model: "luna-deployment", returned_model: "gpt-6-luna", source_mode: "live" } },
+              assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", requested_model: "Decision-1.1", returned_model: null, source_mode: "live" } },
               candidate: {
                 config: { formatVersion: "1", eur: { capBps: "1000", lockDurationSeconds: "604800" }, usd: { capBps: "2500", lockDurationSeconds: "604800" }, pairsMask: "1632" },
                 source: "suggested",
@@ -162,8 +162,8 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
               baseline: { formatVersion: "1", eur: { capBps: "2500", lockDurationSeconds: "604800" }, usd: { capBps: "2500", lockDurationSeconds: "604800" }, pairsMask: "1632" },
               humanReviewRequired: true,
               stage: "reviewed",
-              generation: { status: "needs_review", provenance: { provider: "azure-openai-luna", model: "gpt-6-luna" } },
-              assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", model: "Decision-1.1" } },
+              generation: { status: "needs_review", provenance: { provider: "azure-openai-policy-draft", requested_model: "gpt-6-luna", returned_model: null, source_mode: "live" } },
+              assessment: { status: "assessed", route: "no_flag", provenance: { provider: "azure-microsoft-decision", requested_model: "Decision-1.1", returned_model: null, source_mode: "live" } },
               candidate: {
                 config: body.candidateConfig,
                 source: "manual",
@@ -182,6 +182,9 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
         await route.fulfill({
           json: {
             ...reference,
+            schemaVersion: "1",
+            candidateHash: HASH_A,
+            humanReviewRequired: true,
             cases: [
               {
                 offerId: "2",
@@ -232,14 +235,16 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
     await expect(page.getByTestId("policy-intelligent-panel")).toBeVisible();
 
     await expect(page.getByTestId("policy-intent-token")).toHaveCount(0);
+    await page.getByTestId("policy-intent-example-0").click();
     await page.getByTestId("policy-intent-analyze-btn").click();
+    await page.getByTestId("policy-intent-study-meta").locator("summary").click();
     await expect(page.getByTestId("policy-intent-study-meta")).toContainText("gpt-6-luna");
     await expect(page.getByTestId("policy-intent-study-meta")).toContainText("Decision-1.1");
 
-    // Editar manualmente no mesmo formulário dispara aviso stale e exige nova revisão
+    await page.getByTestId("policy-review-expand").click();
     await page.getByTestId("policy-eur-cap-slider").fill("12");
     await expect(page.getByTestId("policy-intent-stale-warning")).toBeVisible();
-    await expect(page.getByTestId("policy-intent-compare-btn")).toBeDisabled();
+    await expect(page.getByTestId("policy-intent-compare-btn")).toHaveCount(0);
 
     // Revisão humana explícita libera comparação
     await page.getByTestId("policy-intent-review-btn").click();
@@ -255,6 +260,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
 
     // 429 e 503 mostram feedback claro mantendo modo Manual operável
     phase = "429-busy";
+    await page.getByRole("button", { name: "Analisar outra mudança" }).click();
     await page.getByTestId("policy-intent-analyze-btn").click();
     await expect(page.getByTestId("policy-intent-error")).toContainText("análise em andamento");
 

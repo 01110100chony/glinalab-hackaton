@@ -25,6 +25,7 @@ interface EditorialOpeningProps {
 }
 
 const MENU_SECTIONS: ReadonlyArray<{ id: Exclude<WorkspaceSection, "intro">; label: string }> = [
+  { id: "home", label: "Início" },
   { id: "transfer", label: "Transferir" },
   { id: "market", label: "Mercado" },
   { id: "activity", label: "Atividade" },

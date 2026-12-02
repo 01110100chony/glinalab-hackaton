@@ -429,3 +429,38 @@
   gap: 0;
   min-block-size: 100dvh;
 }
+
+.shellHome .main {
+  background:
+    radial-gradient(ellipse at 84% 2%, color-mix(in srgb, #2473a3 18%, transparent), transparent 56%),
+    radial-gradient(ellipse at 42% 96%, color-mix(in srgb, var(--accent-text) 11%, transparent), transparent 60%),
+    var(--bg-canvas);
+}
+
+.shellHome .mainInner {
+  padding-block: clamp(1rem, 4vh, 2.9rem);
+}
+
+:global([data-theme="alabaster-mono"]) .shellHome .main {
+  background: radial-gradient(ellipse at 80% 3%, #e1edf2, transparent 58%),
+    radial-gradient(ellipse at 40% 100%, #e1ede4, transparent 62%), var(--bg-canvas);
+}
+
+@media (max-width: 67.99rem) {
+  .shellHome .railNav {
+    min-inline-size: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .shellHome .railNavInner, .shellHome .navGroup, .shellHome .navList {
+    display: flex;
+    inline-size: max-content;
+    flex-wrap: nowrap;
+    gap: 0.2rem;
+  }
+
+  .shellHome .railNavInner { gap: 0.4rem; }
+  .shellHome .navGroupLabel { display: none; }
+  .shellHome .navLink { inline-size: auto; min-block-size: 2.5rem; padding-inline: 0.65rem; }
+}
