@@ -1117,7 +1117,7 @@ export function PublicTransfer({
                       <p className={styles.stepNote}>
                         <LockIcon size={13} />
                         <span>
-                          Ocupa uma instância exclusiva por 5 minutos. O envio exige uma confirmação separada.
+                          Reserva uma instância exclusiva por tempo limitado. O envio exige confirmação.
                         </span>
                       </p>
                     </>

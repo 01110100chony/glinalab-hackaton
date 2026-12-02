@@ -153,6 +153,7 @@ function createSingleMarketHost(env: Environment, deps: Dependencies, pool?: {
     const runtime = createLocalMarketRuntime({
       binding, databasePath: volume.databasePath, transport, assertStorage, limits: config.fees,
       lens, rehearsal, evaluation,
+      extendedLogWindows: Boolean(evaluation && !deps.transport && env.LAPLACE_SEPOLIA_READ_FALLBACK_URL),
       executionReady: () => Boolean(execution),
       capacity: { maxAmountAtoms: config.maxAmountAtoms, maxBidRateMicros, maxActions: config.maxActions, windowMs: config.windowMs },
       prepare: (role, draft, limits, beforeSign) => {

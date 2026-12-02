@@ -56,7 +56,7 @@ export function createTransferPreflight(transport: Transport, environment: Envir
   const authorized = environment.kind === "anvil" || (environment.kind === "sepolia" && environment.authorized === true);
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
 
-  return async (input: unknown, blockNumber?: bigint) => {
+  async function read(input: unknown, blockNumber?: bigint) {
     try {
       if (!isDemoAction(input) || input.action !== "TRANSFER") throw new PreflightError("INVALID_INPUT");
       if (!authorized || await client.getChainId() !== chainId) throw new PreflightError("NOT_AUTHORIZED");
@@ -143,6 +143,14 @@ export function createTransferPreflight(transport: Transport, environment: Envir
     } catch (error) {
       return { ok: false as const, code: classifyReadError(error) };
     }
+  }
+
+  return async (input: unknown, blockNumber?: bigint) => {
+    const result = await read(input, blockNumber);
+    if (!result.ok && result.code === "RPC_UNAVAILABLE" && environment.kind === "sepolia" && blockNumber === undefined) {
+      return read(input);
+    }
+    return result;
   };
 }
 

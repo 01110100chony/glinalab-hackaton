@@ -1,8 +1,10 @@
 # LapLlace
 
-Mercado fictício de EURf e USDf para o Desafio 09 do Hacklab Glina 2026. Quatro regras de transferência são aplicadas no contrato. A demonstração acompanha a consulta permitida e bloqueada, oferta, proposta, composição do preço e liquidação. Consulte o estado de cada percurso e a origem de suas provas. [Estado da entrega](STATUS.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Pacote original](LapLlace_Execucao_v2/README_EXECUCAO.md)
+Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do Hacklab Glina 2026. A interface explica as quatro regras de transferência, decompõe o preço de uma proposta e mostra as três parcelas da liquidação atômica. O Policy Studio permite comparar políticas e revisar candidatas elaboradas com assistência do Copiloto.
 
-A operação usa A1/A2/A3/A5 no Orca e A4 no Antigravity oficial sob operação manual do proprietário. Consulte [ownership e worktrees](docs/operations/OWNERSHIP.md), [orquestração e handoff](docs/operations/ORCHESTRATION.md) e [custódia do holdout](evals/README.md).
+[Abrir demonstração](https://glinalab-hackaton-production.up.railway.app/) · [Guia de avaliação e pitch](docs/demo/submissao-d09.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Estado da prévia](docs/evidence/preview-07-12.md)
+
+A demonstração usa a Sepolia e dados sintéticos. Em **Transferir**, consulte o resultado antes de reservar uma sessão. Em **Mercado**, consulte o histórico verificado do piloto e seus cinco recibos. As experiências transacionais dependem de vagas temporárias. O Copiloto usa credencial de avaliador e as suas propostas passam por revisão humana.
 
 ## Bootstrap local
 

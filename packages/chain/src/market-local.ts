@@ -39,7 +39,6 @@ export type MarketBinding = LocalMarketBinding | SepoliaMarketBinding;
 export type MarketPosition = Readonly<{ blockNumber: bigint; logIndex: number }>;
 export type MarketCursor = Readonly<{ blockNumber: bigint; blockHash: Hex; position: MarketPosition }>;
 const pageSize = 20;
-const scanBlocks = 32n;
 const windowsPerBatch = 4;
 const batchesPerPage = 4;
 const bookMemoTtlMs = 60_000;
@@ -89,7 +88,7 @@ function jsonValue(value: unknown): unknown {
 }
 const unavailable = () => new Error("Local Market snapshot unavailable");
 
-export function createLocalMarketAdapter(transport: Transport, input: MarketBinding) {
+export function createLocalMarketAdapter(transport: Transport, input: MarketBinding, scanBlocks: 32n | 512n = 32n) {
   const binding = structuredClone(input);
   const abi: Abi = marketAbi;
   const assets = [binding.tokens.EURf, binding.tokens.USDf];

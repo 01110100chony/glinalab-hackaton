@@ -2,7 +2,11 @@
 
 ## Delivery First · 02/12/2026
 
-- **Prévia até 07/12, 23h59 BRT.** Proprietário aprovou 6 G1 e 6 G2 com teto global de 120864223785377472 wei Sepolia. Por tipo são três vagas públicas, duas exclusivas da banca e uma de contingência. Provisionamento aguarda os keystores dedicados e a vinculação dos envelopes ao inventário. [Orçamento aprovado](docs/operations/preview-07-12.json) · [Criação local das carteiras](docs/operations/criar-carteiras-previa.ps1)
+- **Prévia até 07/12, 23h59 BRT.** Provisionamento confirmado para 6 G1 e 6 G2. Perfis G1 e G2 ativos com sessões de até 20 minutos, duas vagas por modalidade reservadas à banca e uma contingência local. O diário e as verificações do host estão reunidos nas evidências da prévia. [Prévia e evidências](docs/evidence/preview-07-12.md) · [Orçamento aprovado](docs/operations/preview-07-12.json)
+
+- **Fechamento.** O Copiloto hospedado confirmou geração e revisão com Luna e Decision 1.1. A comparação P11 no host e o aceite transacional público exigem evidências próprias. O pacote reúne a matriz D09, o guia da banca e o pitch de 175 segundos. [Guia e submissão](docs/demo/submissao-d09.md)
+
+### Checkpoints anteriores
 
 - **I10/U11 e módulos.** O corte local A4 `aefd0c4` entrou em `15696fa`; o consumidor integrado passou 11 testes Chromium com respostas interceptadas, incluindo papel após refresh, prazos exatos e distinção entre approval, evento e recibo. Q11/Q12 passaram 13 casos locais. [Próximo handoff manual de A4](docs/handoff/A4-G1-G2-G3.md)
 - **Candidatos Linux.** `b4ddd48` e `0e37581` passaram Bootstrap e Q10 com `eligible: true`. Os contextos Railway dos dois tar foram verificados separadamente. O tar `0e37581` incorpora a correção de idempotência e tem SHA-256 `26ec0ad6c364ebdc13d49713997ab5522d5768f1af9535d320f2e4ef63b67f80`. [Q10 b4ddd48](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46807736983) · [Q10 0e37581](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46809055072)

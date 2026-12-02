@@ -33,6 +33,7 @@ type Config = Readonly<{
   lens?: LensTarget;
   rehearsal?: Rehearsal;
   evaluation?: EvaluationProfile;
+  extendedLogWindows?: boolean;
   executionReady?: () => boolean;
 }>;
 
@@ -46,7 +47,7 @@ function unavailable(error: unknown) {
  */
 export function createLocalMarketRuntime({
   databasePath, binding: input, transport, prepare, submit, limits, capacity, assertStorage, lens, rehearsal, evaluation,
-  executionReady = () => true,
+  executionReady = () => true, extendedLogWindows = false,
 }: Config) {
   if (!databasePath.trim() || databasePath === ":memory:") throw new Error("Persistent fixture database required");
   const binding = structuredClone(input);
@@ -59,7 +60,7 @@ export function createLocalMarketRuntime({
     return openLocalMarketStore(databasePath, binding, capacity, readOnly, rehearsal, evaluation);
   };
   const fees = Object.freeze({ ...limits });
-  const adapter = createLocalMarketAdapter(transport, binding);
+  const adapter = createLocalMarketAdapter(transport, binding, extendedLogWindows ? 512n : 32n);
   const observe = createCallReceiptReader(transport, binding.chainId);
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   if (rehearsal) {

@@ -40,9 +40,10 @@ const deployment = {
 };
 const { sender, recipients, targets } = deployment;
 
-function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolean; wrongNetwork?: boolean; wrongCode?: boolean; sepolia?: boolean; expired?: boolean; wrongGroup?: boolean; inconsistent?: boolean } = {}) {
+function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolean; wrongNetwork?: boolean; wrongCode?: boolean; sepolia?: boolean; expired?: boolean; wrongGroup?: boolean; inconsistent?: boolean; transientCode?: boolean } = {}) {
   let observedHeaders = 0;
   let calls = 0;
+  let unstableCode = options.transientCode;
   const transport = custom({
     async request({ method, params }) {
       calls++;
@@ -54,7 +55,13 @@ function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolea
         return { number: "0x2a", hash: options.reorg && observedHeaders++ > 0 ? hex32(9) : hash, timestamp: "0x100" };
       }
       assert.deepEqual(params?.[1], { blockHash: hash, requireCanonical: true });
-      if (method === "eth_getCode") return options.wrongCode ? "0x6001" : bytecode;
+      if (method === "eth_getCode") {
+        if (unstableCode) {
+          unstableCode = false;
+          throw new RpcRequestError({ url: "http://127.0.0.1", body: { method, params }, error: { code: -32000, message: "RPC temporarily unavailable" } });
+        }
+        return options.wrongCode ? "0x6001" : bytecode;
+      }
       assert.equal(method, "eth_call");
       const call = params?.[0] as { to: Address; from?: Address; data: Hex };
       const currency = call.to === targets.EURf.address ? 0 : call.to === targets.USDf.address ? 1 : undefined;
@@ -106,6 +113,15 @@ function fixture(options: { reorg?: boolean; missing?: boolean; offline?: boolea
 function transfer(asset = "EURf", recipientRole = "approved", amountAtoms = "1") {
   return { action: "TRANSFER", args: { asset, recipientRole, amountAtoms } };
 }
+
+test("restarts a live Sepolia preflight once after a transient provider error", async () => {
+  const { transport } = fixture({ sepolia: true, transientCode: true });
+  const preflight = createTransferPreflight(transport, { kind: "sepolia", authorized: true }, deployment);
+  const result = await preflight(transfer());
+  assert.ok(result.ok);
+  assert.equal(result.snapshot.blockHash, hash);
+  assert.equal(result.execution.allowed, true);
+});
 
 test("reports allowed EURf and denied USDf from the same canonical snapshot", async () => {
   const { run } = fixture();
