@@ -71,6 +71,14 @@ O volume está disponível no runtime do serviço. Execute a verificação de di
 
 Os [templates de runtime](../../packages/server/examples/README.md) documentam configuração offline inicial e perfis autenticados de ensaio. O harness aceita o diretório de stage pelo `LAPLACE_TEST_STANDALONE_ROOT` e usa o launcher da própria extração. No Windows Turbopack com Anvil, os sete casos de G1/G2/G3 passaram. O ensaio com atores e signers aprovados fica para o host promovido.
 
+### Promoção observada de b4ddd48
+
+Em 02/12, Railway registrou o deploy `96be202b-4c51-4495-b9db-36421861a841` em `production` como `SUCCESS`. O tar autorizado de `b4ddd488466ca80b603b34e6585d8e4796809d89` teve SHA-256 `e3ee28e735d984f42e4f3709afaf01a0a5eba7c6f3b0cb29695a8ce847014a53`. Os SHA-256 dos membros `server.js` e `BUILD_ID` conferiram por SSH antes e após o reinício do mesmo deploy. [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46807736983) · [Deploy Railway](https://railway.com/project/49a82319-688d-487b-82ca-acfe0bd0ceb5/service/5a2f5880-d91f-42da-8410-3cd6d7c26b7b?id=96be202b-4c51-4495-b9db-36421861a841)
+
+O volume `glinalab-hackaton-volume` manteve a identidade observada no runtime, `4d0c84e5-5828-458c-8380-09d0b542c30f`, em `/data`. O UID/GID `65534:65534` gravou o SQLite descartável às 04:30:07Z e reabriu o mesmo marcador às 04:31:07Z. O início do PID 1 mudou de `903522445` para `903531029` ticks. O SHA-256 do marcador conferiu nas duas leituras, `52644b0b18b4d57c2b7325960960127290a0dc11edef7786fb167dd747995e81`. A limpeza removeu somente o arquivo e sua pasta descartável.
+
+Health, home, Mercado e um asset do tar responderam HTTP 200 após o reinício. O navegador abriu a home e o Mercado, que renderizou em 390 px sem overflow horizontal. As duas páginas responderam sem `Set-Cookie`, os signers G1/G2 permaneceram desativados e `/api/offers` retornou 503 com o runtime transacional fechado. [Demo pública](https://glinalab-hackaton-production.up.railway.app/) · [Q21](Q21.md)
+
 ### Promoção observada de 10816ab
 
 Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `production` como SUCCESS, com imagem `sha256:52627c288e1ddaf32f242abbaed1249dcb31b23601979a5ce48b4cb636e20f9a`. Os SHA-256 do `server.js` e do `BUILD_ID` em execução conferiram com o tar Q10. O processo executou Node 24.14.1 com UID/GID 65534. Health, página e um asset retornaram HTTP 200 no loopback do serviço. [Parecer Q10](../../infra/q10/release-review-10816ab.md)
