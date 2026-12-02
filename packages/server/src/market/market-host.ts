@@ -22,6 +22,7 @@ type Dependencies = Readonly<{ transport?: Transport; provider?: G1SignerProvide
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
 type Configured = {
   status: "ready";
+  instanceId: string;
   runtime: Runtime;
   http: ReturnType<typeof createMarketHttp>;
   provisionExecution: () => Promise<boolean>;
@@ -135,23 +136,39 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
         return execution.provider.submit(bytes);
       },
     });
-    async function provisionExecution() {
-      if (rehearsal && !rehearsal.open()) return false;
-      const provider = deps.provider ?? (env.LAPLACE_G2_SIGNERS_PATH ?
-        createLocalG1SignerProvider(env.LAPLACE_G2_SIGNERS_PATH, transport, config.fees.maxCostWei) : undefined);
-      if (!provider || typeof provider.submit !== "function") return false;
+    let provisioning: Promise<boolean> | undefined;
+    function provisionExecution() {
+      // A closed window defers the shared attempt until an authorized admission.
+      if (rehearsal && !rehearsal.open()) return Promise.resolve(false);
+      return provisioning ??= bindExecution();
+    }
+
+    async function bindExecution() {
       try {
+        assertStorage();
+        let provider = deps.provider;
+        const signerPath = env.LAPLACE_G2_SIGNERS_PATH;
+        if (!provider && signerPath) {
+          const budget = rehearsal ? runtime.remainingRehearsalBudget() : undefined;
+          provider = createLocalG1SignerProvider(signerPath, transport, budget ? (address) => {
+            const role = roles.find((role) => binding.actors[role].toLowerCase() === address.toLowerCase());
+            if (!role) throw new Error("Market signer is outside the catalog");
+            return budget[role];
+          } : config.fees.maxCostWei);
+        }
+        if (!provider || typeof provider.submit !== "function") return false;
         const signers = await resolveSigners(provider, roles.map((role) => ({
           chainId: binding.chainId, instanceId: binding.instanceId, address: binding.actors[role], keyRef: refs[role],
         })));
         if (signers.some((signer, index) => signer.address.toLowerCase() !== binding.actors[roles[index]].toLowerCase())) return false;
+        assertStorage();
         execution = { signers, provider };
         return true;
       } catch {
         return false;
       }
     }
-    return { status: "ready", runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
+    return { status: "ready", instanceId: binding.instanceId, runtime, http: createMarketHttp({ runtime, cursorKey, recoveryOrigin: origin }),
       provisionExecution, rehearsal: Boolean(rehearsal), hasLens: Boolean(lens), origin };
   }
 
@@ -204,7 +221,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   return {
     sessions: createMarketSessionHttp(admission, async (...args) => {
       const host = await state();
-      return host.status === "ready" ? host.runtime.acquirePublic(...args) : { kind: "unavailable" };
+      return host.status === "ready" && host.instanceId === args[0] && await host.provisionExecution() ?
+        host.runtime.acquirePublic(...args) : { kind: "unavailable" };
     }),
     http: {
       async policyImpact(request: Request) {
@@ -225,12 +243,12 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     async checkRehearsalAdmission() {
       if (!env.LAPLACE_G2_REHEARSAL_PATH || !env.LAPLACE_G2_REHEARSAL_SHA256) return null;
       const host = await state();
-      return host.status === "ready" && host.runtime.canIssueRehearsal() ? host.origin : null;
+      return host.status === "ready" && await host.provisionExecution() && host.runtime.canIssueRehearsal() ? host.origin : null;
     },
     // The operator can issue a pair to separate private contexts before anonymous admission.
     async issue(ttlMs?: number) {
       const host = await state();
-      return host.status === "ready" ? host.runtime.issue(ttlMs) : null;
+      return host.status === "ready" && await host.provisionExecution() ? host.runtime.issue(ttlMs) : null;
     },
     reconcileOnce,
     stop: () => scheduler.stop(),

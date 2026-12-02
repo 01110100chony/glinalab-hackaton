@@ -79,6 +79,22 @@ export function createLocalMarketRuntime({
       }
     },
 
+    remainingRehearsalBudget() {
+      if (!rehearsal) throw new Error("Market rehearsal required");
+      const store = openStore(true);
+      try {
+        const remaining = { seller: 0n, buyer: 0n };
+        for (const step of rehearsal.steps) {
+          if (step.role !== "sender" && !store.rehearsalEvidence(step.number)) {
+            remaining[step.role] += rehearsalLimits(step, fees).maxCostWei;
+          }
+        }
+        return remaining;
+      } finally {
+        store.close();
+      }
+    },
+
     authorize(token: string) {
       const store = openStore(true);
       try {
