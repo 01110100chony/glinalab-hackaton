@@ -408,7 +408,7 @@ export function PublicTransfer({
           ? "Limite de admissões atingido. Continue explorando em modo de leitura."
           : "Nenhuma sessão disponível. As consultas públicas continuam acessíveis.";
       setVerdictDesc(desc);
-      setStatusMeta(desc);
+      setStatusMeta(response.status === 403 && code ? "Acesso reservado recusado." : desc);
       return;
     }
 

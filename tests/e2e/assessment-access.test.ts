@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 const code = "synthetic-assessment-code";
 
 for (const scenario of [
-  { page: "/?surface=public&view=transfer", path: "demo-sessions", button: "start-session-btn" },
-  { page: "/mercado", path: "market-sessions", button: "market-admit-seller" },
+  { page: "/?surface=public&view=transfer", path: "demo-sessions", button: "start-session-btn", feedback: "verdict-description" },
+  { page: "/mercado", path: "market-sessions", button: "market-admit-seller", feedback: "market-admission-status" },
 ]) {
   test(`envia o código da banca somente na admissão ${scenario.path}`, async ({ page }) => {
     await page.route("**/api/offers", (route) => route.fulfill({
@@ -28,6 +28,6 @@ for (const scenario of [
     await expect(field).toHaveAttribute("type", "password");
     await field.fill(code);
     await page.getByTestId(scenario.button).click();
-    await expect(page.getByText("Confira o código de acesso da banca e tente novamente.")).toBeVisible();
+    await expect(page.getByTestId(scenario.feedback)).toHaveText("Confira o código de acesso da banca e tente novamente.");
   });
 }
