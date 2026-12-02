@@ -17,6 +17,7 @@ import {
   mergeOffersPages,
   parseMarketAdmissionResponse,
   parseOffersPage,
+  submitMarketAction,
 } from "../../apps/web/src/components/market/MarketGateway.ts";
 import {
   parsePolicyImpactResponse,
@@ -255,6 +256,17 @@ test("parseMarketAdmissionResponse aceita somente source=real com role valido e 
   assert.deepEqual(buyer, { role: "buyer", expiresAt: "1893456000", source: "real" });
   assert.equal(parseMarketAdmissionResponse({ role: "admin", expiresAt: "100", source: "real" }), null);
   assert.equal(parseMarketAdmissionResponse({ role: "seller", expiresAt: "100", source: "synthetic" }), null);
+});
+
+test("só o UNKNOWN 202 vincula a confirmação pendente à tentativa atual", async () => {
+  const input = { action: "APPROVE_SPEND", args: { asset: "EURf", amountAtoms: "1" } } as const;
+  const body = { code: "TX_STATUS_UNKNOWN", requestId: "request-123" };
+  const busy = await submitMarketAction(input, "key", async () => Response.json(body, { status: 409 }));
+  assert.equal(busy.ok, false);
+  if (!busy.ok) assert.equal(busy.preserveAttempt, false);
+
+  const pending = await submitMarketAction(input, "key", async () => Response.json(body, { status: 202 }));
+  assert.deepEqual(pending, { ok: true, status: "UNKNOWN", txHash: null, requestId: body.requestId });
 });
 
 test("parsePolicyImpactResponse e simulateLocalPolicyScenario separam elegibilidade material de reconsentimento", () => {

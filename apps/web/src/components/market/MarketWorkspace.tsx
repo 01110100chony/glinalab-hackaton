@@ -423,7 +423,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         }
         const entry = getErrorCatalogEntry(res.code);
         setVerdictKind(res.preserveAttempt ? "pending" : "blocked");
-        setVerdictTitle(res.preserveAttempt ? "Confirmação pendente." : entry.title);
+        setVerdictTitle(res.preserveAttempt ? "Confirmação pendente." :
+          res.status === 409 && res.code === "TX_STATUS_UNKNOWN" ? "Outra operação em andamento." : entry.title);
         setVerdictDesc(res.message);
         setVerdictMeta(`Código: ${res.code}`);
         await loadBook();

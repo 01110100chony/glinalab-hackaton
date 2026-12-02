@@ -702,7 +702,14 @@ export async function submitMarketAction(
     return { ok: false, status: 422, code, message, preserveAttempt: false };
   }
 
-  if (response.status === 202 || (isRecord(body) && body.code === "TX_STATUS_UNKNOWN")) {
+  if (response.status === 409 && isRecord(body) && body.code === "TX_STATUS_UNKNOWN") {
+    return {
+      ok: false, status: 409, code: "TX_STATUS_UNKNOWN", preserveAttempt: false,
+      message: "Outra operação do mercado aguarda reconciliação. A ação atual não foi reservada.",
+    };
+  }
+
+  if (response.status === 202) {
     const details = isRecord(body) && isRecord(body.details) ? body.details : null;
     const txHash =
       (isRecord(body) && isValidHexHash(body.txHash) ? body.txHash : null) ??
