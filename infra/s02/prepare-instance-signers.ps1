@@ -18,7 +18,7 @@ foreach ($id in $WithMarket) {
 # Never write a keystore in a Git worktree, including other repositories.
 & git -C $parent rev-parse --is-inside-work-tree 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) { throw 'Escolha um diretório privado fora de Git.' }
-$cast = (Get-Command cast -CommandType Application -ErrorAction Stop).Source
+$cast = (Get-Command cast -CommandType Application -TotalCount 1 -ErrorAction Stop).Source
 if ($env:CAST_PASSWORD) { throw 'Remova CAST_PASSWORD para usar o prompt interativo do keystore.' }
 foreach ($id in $InstanceId) {
     $roles = @('sender')
@@ -34,11 +34,22 @@ foreach ($id in $InstanceId) {
         $file = Get-Item -LiteralPath $path
         if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Keystore irregular.' }
         $meta = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-        if ($meta.version -ne 3 -or !$meta.crypto.ciphertext -or $meta.address -notmatch '^[a-f0-9]{40}$' -or
+        if ($meta.version -ne 3 -or !$meta.crypto.ciphertext -or
             $meta.id -notmatch '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$') {
             throw "Keystore incompatível: $name."
         }
-        [pscustomobject]@{ instanceId=$id; role=$role; address="0x$($meta.address.ToLowerInvariant())"; keyRef="key:$($meta.id.ToLowerInvariant())" }
+        $address = [string]$meta.address
+        if (!$meta.PSObject.Properties['address']) {
+            if ($WhatIfPreference) { continue }
+            Write-Host "Desbloqueie $name no prompt mascarado para identificar o endereço público."
+            $derived = & $cast wallet address --keystore $path
+            if ($LASTEXITCODE -ne 0 -or "$derived".Trim() -notmatch '^0x[a-f0-9]{40}$') {
+                throw "Foundry não confirmou o endereço de $name."
+            }
+            $address = "$derived".Trim().Substring(2)
+        }
+        if ($address -notmatch '^[a-f0-9]{40}$') { throw "Endereço inválido em $name." }
+        [pscustomobject]@{ instanceId=$id; role=$role; address="0x$($address.ToLowerInvariant())"; keyRef="key:$($meta.id.ToLowerInvariant())" }
     }
     $rows
 }

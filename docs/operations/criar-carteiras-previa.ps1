@@ -16,5 +16,7 @@ if ($WhatIfPreference) { return }
 if ($inventory.Count -ne 18 -or @($inventory.address | Sort-Object -Unique).Count -ne 18) {
     throw 'Inventario incompleto ou enderecos repetidos.'
 }
-$inventory | ConvertTo-Json
+$inventoryPath = Join-Path (Split-Path $privateDir) 'lapllace-0712-inventario-publico.json'
+$inventory | ConvertTo-Json | Set-Content -LiteralPath $inventoryPath -Encoding utf8
+Write-Host "Inventário público salvo em $inventoryPath"
 Write-Host 'INVENTARIO_0712_PRONTO'
