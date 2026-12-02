@@ -23,6 +23,8 @@ import { createG1Host } from "../../packages/server/src/session/g1-host.ts";
 import { createLocalG1SignerProvider } from "../../packages/server/src/session/g1-signer-provider.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
 import { runMarketAdmission } from "../../packages/server/src/market/market-admission.ts";
+import { createLocalCustodianService, createReserveMonitor } from "../../packages/server/src/reserve/pilot.ts";
+import { createViemReserveReader } from "../../packages/server/src/reserve/pilot-reader.ts";
 import { fixtureAdmissionEnv, fixtureAdmissionHeaders } from "../fixtures/g1-admission.ts";
 
 const artifacts = process.env.LAPLACE_G1_ANVIL_ARTIFACT_ROOT;
@@ -49,13 +51,13 @@ function close(server: Server) {
   return new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 
-async function anvil(t: TestContext) {
+async function anvil(t: TestContext, networkId = chainId) {
   const probe = createServer();
   const port = await bind(probe);
   await close(probe);
   // Match the production chain ID without using any public network.
   const process = spawn("anvil", [
-    "--quiet", "--host", "127.0.0.1", "--port", String(port), "--chain-id", String(chainId),
+    "--quiet", "--host", "127.0.0.1", "--port", String(port), "--chain-id", String(networkId),
     "--hardfork", "cancun", "--accounts", "6", "--mnemonic-random",
   ], { stdio: "ignore", windowsHide: true });
   let failed: Error | undefined;
@@ -72,7 +74,7 @@ async function anvil(t: TestContext) {
     if (process.exitCode !== null) throw new Error("Anvil exited before setup");
     const observed = await client.getChainId().catch(() => null);
     if (observed !== null) {
-      assert.equal(observed, chainId);
+      assert.equal(observed, networkId);
       return { client, transport, url: `http://127.0.0.1:${port}` };
     }
     await delay(100);
@@ -396,6 +398,69 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
   t.diagnostic("I20 operator driver: two private Playwright states, two isolated browser contexts, no action reservations or submissions");
 }
 
+test("Reserve Monitor reads the BackedPilotToken ABI and leaves issuance to the local minter", {
+  skip: (!artifacts || process.env.LAPLACE_TEST_RESERVE_ANVIL !== "1") && "Set BackedPilotToken artifacts and opt into the 31337 fixture",
+  timeout: 60_000,
+}, async (t) => {
+  const { client, transport } = await anvil(t, 31337);
+  const [administrator, custodian, minter, recipient] = await client.transport.request({ method: "eth_accounts" }) as Address[];
+  assert.equal(new Set([administrator, custodian, minter, recipient]).size, 4);
+  const wallet = (account: Address) => createWalletClient({ transport, account });
+  const mined = (hash: Hash) => client.waitForTransactionReceipt({ hash, pollingInterval: 25 });
+  const deploy = async (name: string, args: readonly unknown[]) => {
+    const { abi, bytecode } = JSON.parse(readFileSync(join(artifacts!, `${name}.sol`, `${name}.json`), "utf8")) as
+      { abi: Abi; bytecode: { object: Hex } };
+    const receipt = await mined(await wallet(administrator).deployContract({ abi, bytecode: bytecode.object, args, chain: null }));
+    assert.equal(receipt.status, "success");
+    assert.ok(receipt.contractAddress);
+    return { abi, address: receipt.contractAddress };
+  };
+  const write = (actor: Address, contract: Awaited<ReturnType<typeof deploy>>, functionName: string, args: readonly unknown[]) =>
+    wallet(actor).writeContract({ ...contract, functionName, args, chain: null });
+  const registry = await deploy("EligibilityRegistry", [administrator]);
+  const group = stringToHex("reserve-pilot", { size: 32 });
+  for (const [name, args] of [
+    ["registerGroup", [group, 1n, 1n]], ["configureGroup", [group, true, 1, 4_000_000_000n]], ["linkWallet", [recipient, group]],
+  ] as const) assert.equal((await mined(await write(administrator, registry, name, args))).status, "success");
+  const asset = { maxConcentrationBps: 10000, lockDurationSeconds: 0n };
+  const policy = await deploy("PolicyRegistry", [administrator, { formatVersion: 1, eur: asset, usd: asset, allowedPairsMask: 1632 }]);
+  const pilot = await deploy("BackedPilotToken", [registry.address, policy.address, 0, custodian, minter]);
+  const code = await client.getCode({ address: pilot.address });
+  assert.ok(code);
+  const binding = { chainId: 31337, target: pilot.address, custodian, minter };
+  const monitor = createReserveMonitor(binding, createViemReserveReader(client, keccak256(code)));
+  await assert.rejects(createReserveMonitor(binding, createViemReserveReader(client, keccak256("0x01"))).snapshot());
+  const before = await monitor.snapshot();
+  assert.equal(before.automaticGuard, "MISSING");
+  const publisher = createLocalCustodianService(monitor, {
+    account: custodian,
+    async submit({ candidate, expectedBlockHash }) {
+      const args = [candidate.coverageAtoms, candidate.observedAt, candidate.validUntil, candidate.nonce];
+      await client.simulateContract({ ...pilot, account: custodian, functionName: "attest", args,
+        blockHash: expectedBlockHash, requireCanonical: true });
+      return write(custodian, pilot, "attest", args);
+    },
+  });
+  const observedAt = BigInt(before.snapshot.blockTimestamp);
+  const draft = await publisher.prepare({ coverageAtoms: 125n, observedAt, validUntil: observedAt + 3600n, nonce: 1n });
+  assert.equal(draft.proposed.mintCapacityAtoms, "125");
+  assert.equal((await monitor.snapshot()).automaticGuard, "MISSING");
+  const submitted = await publisher.publish(draft.candidate, draft.expectedBlockHash);
+  const receipt = await mined(submitted.txHash);
+  assert.equal(receipt.status, "success");
+  assert.equal((await monitor.snapshot()).snapshot.blockHash, receipt.blockHash);
+  await assert.rejects(client.simulateContract({ ...pilot, account: custodian, functionName: "mint", args: [recipient, 100n] }));
+  assert.equal((await mined(await write(minter, pilot, "mint", [recipient, 100n]))).status, "success");
+  const after = await monitor.snapshot();
+  assert.equal(after.totalSupplyAtoms, "100");
+  assert.equal(after.mintCapacityAtoms, "25");
+  assert.equal((await mined(await write(administrator, pilot, "setMintPaused", [true]))).status, "success");
+  const paused = await monitor.snapshot();
+  assert.equal(paused.manualPause, true);
+  assert.equal(paused.automaticGuard, "CLEAR");
+  assert.equal(paused.mintCapacityAtoms, "0");
+});
+
 test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in a fresh process", {
   skip: !artifacts && "Set LAPLACE_G1_ANVIL_ARTIFACT_ROOT to a local Foundry contracts/out build",
   timeout: packagedApp ? 180_000 : 90_000,
@@ -636,10 +701,15 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
           chain: null, functionName, args }))).status, "success");
       }
     }
-    const marketPolicy = await deploy("PolicyRegistry", policyRegistryAbi, [operator, {
+    const initialPolicy = {
       formatVersion: 1, eur: { maxConcentrationBps: 2500, lockDurationSeconds: 0n },
       usd: { maxConcentrationBps: 2500, lockDurationSeconds: 0n }, allowedPairsMask: 1632,
-    }]);
+    };
+    const reviewedAbi = mixedPolicy ? (JSON.parse(readFileSync(join(artifacts!,
+      "ReviewedPolicyRegistry.sol", "ReviewedPolicyRegistry.json"), "utf8")) as { abi: Abi }).abi : undefined;
+    const marketPolicy = reviewedAbi
+      ? await deploy("ReviewedPolicyRegistry", reviewedAbi, [operator, approved, reserve, initialPolicy])
+      : await deploy("PolicyRegistry", policyRegistryAbi, [operator, initialPolicy]);
     await Promise.all([seller, buyer].map((address) =>
       rpc({ method: "anvil_setBalance", params: [address, toHex(gasBudget * 10n)] })));
     const allocate = (amounts: bigint[]) => [seller, buyer, treasury, marketReserve].map((wallet, i) => ({ wallet, amount: amounts[i] }));
@@ -721,6 +791,7 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
     const capabilities = driverMode || marketProfile ? undefined : await operatorHost.issue();
     const lensConfig = { schemaVersion: "1", chainId: "11155111", marketManifestHash: "0x" + manifestSha256, market, lens: await target(lens) };
     return { environment, dependencies, actors, capabilities, market, eur, usd, treasury, policyRef, clock, marketRegistry, groups,
+      marketPolicy, reviewedAbi, initialPolicy,
       lensConfig, unrelatedLens: await target(unrelatedLens) };
   };
   const market = convergence || driverMode ? await setupMarket() : undefined;
@@ -1047,6 +1118,51 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
       assert.equal(large.candidate.material.maxIncomingAtoms, "10000000");
       const evidence = process.env.LAPLACE_TEST_P11_EVIDENCE_PATH;
       if (evidence) writeFileSync(evidence, JSON.stringify({ source: "anvil-loopback", request: policyInput("1000"), response: report }, null, 2) + "\n", { flag: "wx" });
+
+      await t.test("Reviewed pilot reports stale consent through HTTP after restricted activation", async () => {
+        const pilotState = await rpc({ method: "evm_snapshot", params: [] });
+        try {
+          assert.ok(market.reviewedAbi);
+          const abi = market.reviewedAbi;
+          const draft = { ...market.initialPolicy, eur: { ...market.initialPolicy.eur, maxConcentrationBps: 1000 } };
+          const previous = { ...expectedPolicy, activationEpoch: BigInt(expectedPolicy.activationEpoch) };
+          const contract = { address: market.marketPolicy, abi } as const;
+          const registryAction = async (actor: Address, functionName: string, args: readonly unknown[]) => {
+            const signer = createWalletClient({ transport, account: actor });
+            assert.equal((await mined(await signer.writeContract({ ...contract, chain: null, functionName, args }))).status, "success");
+          };
+          await registryAction(operator, "proposePolicy", [draft, previous]);
+          const witness = { ...report.snapshot, blockNumber: BigInt(report.snapshot.blockNumber), blockTimestamp: BigInt(report.snapshot.blockTimestamp) };
+          const review = [1n, keccak256(toHex(JSON.stringify(report))), witness, previous];
+          await assert.rejects(client.simulateContract({ ...contract, account: operator, functionName: "reviewPolicy", args: review }));
+          await registryAction(approved, "reviewPolicy", review);
+          const activation = [1n, 1n, previous];
+          await assert.rejects(client.simulateContract({ ...contract, account: approved, functionName: "activatePolicy", args: activation }));
+          await registryAction(reserve, "activatePolicy", activation);
+
+          const observed = await policyImpact("1000");
+          assert.deepEqual(observed.policyRef, { configHash: report.candidateHash, activationEpoch: "2" });
+          assert.deepEqual(observed.affectedOfferIds, []);
+          assert.equal(observed.cases[0].active.material.allowed, true);
+          assert.equal(observed.cases[0].active.administrative.requiresReconsent, true);
+          const renewedPolicy = observed.policyRef;
+          const outdated = await post("preflight", "seller", { action: "ACCEPT_PROPOSAL", args: {
+            offerId: "1", proposalId: "1", expectedPolicy: renewedPolicy, expectedTermsHash: proposals[0].data.terms.termsHash,
+          } }, "stale-accept");
+          assert.equal(outdated.status, 200);
+          assert.deepEqual((await outdated.json()).administrativeResult, { allowed: false, code: "POLICY_CHANGED" });
+          const oldOffer = await post("preflight", "buyer", { ...proposal, args: { ...proposal.args, expectedPolicy: renewedPolicy } }, "stale-offer");
+          assert.equal(oldOffer.status, 200);
+          assert.deepEqual((await oldOffer.json()).administrativeResult, { allowed: false, code: "POLICY_CHANGED" });
+          const freshOffer = await post("preflight", "seller", { ...offer, args: { ...offer.args, baseAmountAtoms: "5000000",
+            expectedPolicy: renewedPolicy } }, "fresh-offer");
+          assert.equal(freshOffer.status, 200);
+          assert.deepEqual((await freshOffer.json()).administrativeResult, { allowed: true, code: null });
+          assert.equal(marketSubmissions, actionsBeforeAccept);
+        } finally {
+          assert.equal(await rpc({ method: "evm_revert", params: [pilotState] }), true);
+        }
+      });
     }
     const unavailableAction = await fetch(reader + "demo-actions", {
       method: "POST", body: JSON.stringify(offer), headers: { cookie: marketCookie("seller"), "Idempotency-Key": "reader-action",

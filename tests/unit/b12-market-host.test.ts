@@ -16,6 +16,9 @@ import { eligibilityRegistryAbi, policyRegistryAbi, restrictedCurrencyAbi } from
 import { openDatabase } from "../../packages/server/src/database.ts";
 import { createMarketHost } from "../../packages/server/src/market/market-host.ts";
 import { runMarketAdmission } from "../../packages/server/src/market/market-admission.ts";
+import { createMarketSessionHttp } from "../../packages/server/src/market/market-http.ts";
+import { parseMarketManifest } from "../../packages/server/src/market/market-manifest.ts";
+import { openLocalMarketStore } from "../../packages/server/src/market/market-store.ts";
 import { createG1Admission } from "../../packages/server/src/session/g1-admission.ts";
 import type { G1SignerProvider } from "../../packages/server/src/session/g1-host.ts";
 
@@ -307,6 +310,53 @@ test("anonymous Market grants isolated seats atomically and replays only the ori
   assert.equal((await submit(host(env), "seller", winning)).status, 409);
   assert.equal((await submit(host(env), "buyer", challenge())).status, 503);
   assert.equal(switches.sends, 0);
+});
+
+test("G2 assessment admission uses a disjoint partition and rejects cross-profile capabilities and resource aliases", async (t) => {
+  const { host, files, environment, config } = scenario(t);
+  const publicHttp = host({ ...environment, ...marketAdmission }).sessions;
+  const data = JSON.parse(readFileSync(files.manifest, "utf8"));
+  const target = (address: Address) => ({ address, codeHash: keccak256(bytecode) });
+  const assessment = Buffer.from(JSON.stringify({ ...data, instanceId: "assessment-market", targets: {
+    Market: target(addr(110)), EURf: target(addr(111)), USDf: target(addr(112)),
+    eligibilityRegistry: target(addr(113)), policyRegistry: target(addr(114)),
+  }, actors: { seller: addr(115), buyer: addr(116) }, treasury: addr(117),
+  groups: { seller: digest(115), buyer: digest(116), treasury: digest(117) } }));
+  const binding = parseMarketManifest(assessment, createHash("sha256").update(assessment).digest("hex"));
+  const assessmentOrigin = "https://private-assessment.invalid";
+  const assessmentSessions = assessmentOrigin + "/api/market-sessions";
+  const admission = createG1Admission({ key: Buffer.alloc(32, 8).toString("base64url"), origin: assessmentOrigin,
+    publicInstanceIds: [binding.instanceId], maxAcquisitions: 2, windowMs: 60_000 }, "market");
+  const bankHttp = createMarketSessionHttp(admission, async (instance, role, acquisition, token) => {
+    assert.equal(instance, binding.instanceId);
+    const store = openLocalMarketStore(files.database, binding);
+    try { return store.acquirePublic(role, acquisition, token); } finally { store.close(); }
+  });
+  function claim(http: typeof publicHttp, url: string, cookie: string, body: object) {
+    return http.post(new Request(url, { method: "POST", body: JSON.stringify(body), headers: {
+      origin: new URL(url).origin, cookie, "Content-Type": "application/json", "X-Lapllace-Intent": "start-transaction",
+    } }));
+  }
+  function challenge(http: typeof publicHttp, url: string) {
+    const response = http.get(new Request(url));
+    assert.equal(response.status, 204);
+    return response.headers.get("set-cookie")!.split(";")[0];
+  }
+  const publicChallenge = challenge(publicHttp, marketSessions);
+  assert.equal((await claim(publicHttp, marketSessions, publicChallenge, { role: "seller", instanceId: binding.instanceId })).status, 400);
+  assert.equal((await claim(bankHttp, assessmentSessions, publicChallenge, { role: "seller" })).status, 403);
+  assert.equal((await claim(publicHttp, marketSessions, publicChallenge, { role: "seller" })).status, 201);
+  const testSession = await claim(bankHttp, assessmentSessions, challenge(bankHttp, assessmentSessions), { role: "buyer" });
+  assert.equal(testSession.status, 201, "public quota is independent of the assessment partition");
+  const token = testSession.headers.get("set-cookie")!.split(";")[0].split("=")[1];
+  const original = parseMarketManifest(readFileSync(files.manifest), config.manifestSha256);
+  const publicStore = openLocalMarketStore(files.database, original);
+  try { assert.equal(publicStore.authorize(token), null); } finally { publicStore.close(); }
+  const alias = openLocalMarketStore(files.database, { ...binding, instanceId: "alias-assessment" });
+  try { assert.equal(alias.issue(60_000), null); } finally { alias.close(); }
+  using db = openDatabase(files.database);
+  assert.deepEqual(db.prepare("SELECT instance_id FROM local_market_instances ORDER BY instance_id").all().map((row) => row.instance_id),
+    [binding.instanceId, instanceId]);
 });
 
 test("anonymous Market fails closed without an eligible configured instance and preserves private issuance", async (t) => {
