@@ -99,6 +99,8 @@ O ponto de partida conferido na Sepolia tem allowances zero, nonces canônico e 
 
 O lote em revisão reúne oferta, proposta, dois approvals exatos, suspensão da tesouraria, aceite revertido e restauração. O teto de referência soma **620.365.799.258.512 wei** a no máximo 100.000.016 wei/gas. A primeira oferta estimou 1.385.640 gas no snapshot, abaixo do teto de 2.084.358 gas com a margem aplicada. Reestime as ações seguintes conforme os recibos anteriores. Reserve 10.000.001.600.000 wei dentro do teto para a restauração antes de suspender. Preserve exclusão da instância, nonce, hash e provas de epoch. Após a restauração, confira se a oferta ou as allowances exigem limpeza e estime essa operação em envelope separado. [Preflight de limpeza](../../infra/s02/i20-cleanup-preflight.md)
 
+O digest de revisão somente leitura `0x34bca39c188b25d6cabf66dbd9a1942f0772be425de0d7e1791e630be9c7e808` sela a prova dos cinco recibos e o primeiro preflight no bloco canônico `0xbaff2c`. O prazo da oferta simulada é 03/12/2026 às 01h46m12s BRT, sujeito a revalidação. O envio exige um envelope executável próprio com exclusão, revalidação e autorização específica.
+
 ## Incremento de capacidade
 
 Para o próximo lote, a fixture do planejador cobre **uma instância pública G1 e duas da banca**, com 72 passos e teto indicativo de **15.379.068.816.837.840 wei**, incluindo os créditos de uso. As três instâncias têm contratos, atores e grupos próprios, independentes de I20. Para o digest de preparo, faltam vínculos de custódia dos três remetentes, endereços públicos, IDs finais e deployer G1, com saldo e nonces verificados. O catálogo só entra em serviço após a verificação dos recibos e manifestos por `pool-readiness.mjs`.

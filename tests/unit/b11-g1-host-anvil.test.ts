@@ -10,7 +10,7 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { createPublicClient, createWalletClient, custom, http, keccak256, parseTransaction, stringToHex, toHex } from "viem";
 import type { Abi, Address, Hash, Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -677,7 +677,8 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   }, { retryCount: 2 });
   const host = createG1Host(env, { volumeRoot, transport: loseAcknowledgment });
   const mixedPolicy = process.env.LAPLACE_TEST_P11_MIXED === "1";
-  const anonymousMarket = process.env.LAPLACE_TEST_G2_ANONYMOUS_NEXT === "1";
+  const visualMarket = process.env.LAPLACE_TEST_G2_VISUAL_NEXT === "1";
+  const anonymousMarket = visualMarket || process.env.LAPLACE_TEST_G2_ANONYMOUS_NEXT === "1";
   const marketProfile = anonymousMarket || process.env.LAPLACE_TEST_G2_PROFILE_NEXT === "1";
   if (marketProfile) assert.ok(packagedApp && !mixedPolicy, "G2 profile requires the staged runtime and its own fixture run");
   const convergence = mixedPolicy || marketProfile || process.env.LAPLACE_TEST_CONVERGENCE_NEXT === "1";
@@ -848,6 +849,73 @@ test("G1 HTTP uses the runtime secret on Anvil, honors quotas and reconciles in 
   let server = production ? await start() : undefined;
   let base = server?.base ?? await listen(t, host);
   const anonymous = anonymousMarket && market ? await claimAnonymousPair(t, base, market.environment.LAPLACE_G2_PUBLIC_ORIGIN, databasePath) : undefined;
+  if (visualMarket) {
+    assert.ok(market && anonymous);
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const marketUrl = new URL("/mercado", base.replace("127.0.0.1", "localhost"));
+    const openRole = async (role: "seller" | "buyer", label: string) => {
+      const context = await browser.newContext();
+      await context.addCookies([{
+        name: "lapllace_market", value: anonymous[role], domain: marketUrl.hostname, path: "/",
+        httpOnly: true, secure: true, sameSite: "Strict",
+      }]);
+      // Simulate the approved HTTPS edge for the standalone's loopback fixture.
+      await context.route("**/api/demo-actions", async (route) => {
+        const request = route.request();
+        if (request.method() !== "POST") return route.continue();
+        const response = await route.fetch({ headers: {
+          ...request.headers(), origin: market.environment.LAPLACE_G2_PUBLIC_ORIGIN,
+        } });
+        await route.fulfill({ response });
+      });
+      const page = await context.newPage();
+      assert.equal((await page.goto(marketUrl.href))?.status(), 200);
+      await expect(page.getByTestId("market-admission-active")).toContainText(label);
+      return page;
+    };
+    const sellerPage = await openRole("seller", "Vendedor");
+    const buyerPage = await openRole("buyer", "Comprador");
+    const submit = async (page: typeof sellerPage, role: "seller" | "buyer", button: string, action: string) => {
+      await page.getByTestId(button).click();
+      const response = page.waitForResponse((result) =>
+        new URL(result.url()).pathname === "/api/demo-actions" && result.request().method() === "POST");
+      await page.getByTestId("confirm-submit-btn").click();
+      const sent = await response;
+      assert.equal(sent.request().postDataJSON().action, action);
+      const result = await sent.json();
+      assert.equal(sent.status(), 202, String(result.code ?? result.status));
+      assert.equal(result.status, "BROADCAST");
+      const receipt = await mined(result.txHash);
+      assert.equal(receipt.status, "success", role + " " + action);
+      await rpc({ method: "evm_mine", params: [] });
+      await createMarketHost(market.environment, market.dependencies).reconcileOnce();
+      await page.getByTestId("market-reconcile-btn").click();
+      await expect(page.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
+      return result.txHash as Hash;
+    };
+    const refreshOffer = async (page: typeof sellerPage) => {
+      await page.getByTestId("market-refresh-btn").click();
+      await page.getByTestId("market-offer-1").click();
+    };
+    await sellerPage.locator("#market-offer-amount").fill("30,00");
+    await submit(sellerPage, "seller", "market-create-offer-btn", "CREATE_OFFER");
+    await refreshOffer(buyerPage);
+    await buyerPage.locator("#market-bid-rate").fill("1,078000");
+    await submit(buyerPage, "buyer", "market-create-proposal-btn", "CREATE_PROPOSAL");
+    await sellerPage.locator("#market-seller-allowance").fill("30,00");
+    await submit(sellerPage, "seller", "market-approve-spend-btn", "APPROVE_SPEND");
+    await buyerPage.locator("#market-allowance-input").fill("32,34");
+    await submit(buyerPage, "buyer", "market-approve-spend-btn", "APPROVE_SPEND");
+    await refreshOffer(sellerPage);
+    const settled = await submit(sellerPage, "seller", "accept-proposal-1", "ACCEPT_PROPOSAL");
+    await expect(sellerPage.getByTestId("market-offer-1")).toContainText("Liquidada");
+    await expect(sellerPage.getByTestId("market-history")).toContainText("TradeSettled");
+    assert.equal((await client.getTransactionReceipt({ hash: settled })).status, "success");
+    assert.equal(marketSubmissions, 5);
+    t.diagnostic("Chromium: five G2 writes initiated from the rendered workspaces, with the final receipt and history visible");
+    return;
+  }
   if (driverMode) {
     assert.ok(market);
     await proveAdmissionDriver(t, base, market, databasePath, file, volumeRoot, upstream);

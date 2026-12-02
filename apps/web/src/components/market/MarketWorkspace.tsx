@@ -541,7 +541,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             res.status === "success" ? "Operação confirmada." : "Operação recusada pelo contrato.",
           );
           setVerdictDesc(
-            `Recibo canônico no bloco ${res.blockNumber}. O estado das ofertas e propostas foi atualizado.`,
+            `Recibo canônico no bloco ${res.blockNumber}.`,
           );
           setVerdictMeta(`Bloco ${res.blockNumber} · ${abbreviateHex(res.txHash)}`);
           await loadBook();
@@ -596,7 +596,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           rec.status === "success" ? "Operação confirmada." : "Operação recusada pelo contrato.",
         );
         setVerdictDesc(
-          `Recibo canônico no bloco ${rec.blockNumber}. O estado das ofertas e propostas foi atualizado.`,
+          `Recibo canônico no bloco ${rec.blockNumber}.`,
         );
         setVerdictMeta(`Bloco ${rec.blockNumber} · ${abbreviateHex(rec.txHash)}`);
         await loadBook();
@@ -606,6 +606,10 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       setVerdictKind("pending");
       setVerdictTitle("Confirmação pendente.");
       setVerdictDesc("Aguardando recibo canônico desta transação.");
+    } catch {
+      setVerdictKind("pending");
+      setVerdictTitle("Recibo ainda indisponível.");
+      setVerdictDesc("A tentativa permanece preservada. Tente consultar o recibo novamente.");
     } finally {
       lockRef.current = false;
       setBusy(false);
@@ -711,6 +715,50 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
       : book?.chainId === "11155111"
         ? "Sepolia (11155111)"
         : "Rede não conectada";
+
+  const marketVerdict = (
+    <RuleVerdict
+      kind={attempt && verdictKind === "idle" ? "pending" : verdictKind}
+      headingLeft="Verificação de mercado"
+      headingRight={book ? `${networkLabel} · versão ${book.policyRef.activationEpoch}` : "Consulta do próprio recibo"}
+      title={attempt && verdictKind === "idle" ? "Confirmação pendente." : verdictTitle}
+      description={
+        attempt && verdictKind === "idle"
+          ? `Tentativa ${attempt.actionName} preservada com a mesma chave de idempotência. Consulte o recibo antes de iniciar nova ação.`
+          : verdictDesc
+      }
+      statusMeta={verdictMeta}
+      asStatusRegion={true}
+      primaryAction={
+        attempt
+          ? {
+              label: "Verificar recibo",
+              onClick: () => void handleReconcile(),
+              disabled: busy,
+              testId: "market-reconcile-btn",
+            }
+          : null
+      }
+      secondaryAction={
+        book && attempt && !attempt.txHash && attempt.recoverable && attempt.actionPayload
+          ? {
+              label: "Retomar ação com a mesma chave",
+              onClick: () => void handleRecoverMarketAttempt(),
+              disabled: busy,
+              testId: "market-recover-btn",
+            }
+          : null
+      }
+      secondaryLink={
+        attempt?.txHash && book?.chainId === "11155111"
+          ? {
+              label: "Ver tentativa na Sepolia",
+              href: `${SEPOLIA_EXPLORER_TX_BASE}${attempt.txHash}`,
+            }
+          : null
+      }
+    />
+  );
 
   return (
     <section className={styles.section} aria-label="Mercado secundário" data-testid="market-section">
@@ -1344,47 +1392,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
               </div>
             </div>
 
-            <RuleVerdict
-              kind={attempt && verdictKind === "idle" ? "pending" : verdictKind}
-              headingLeft="Verificação de mercado"
-              headingRight={`${networkLabel} · versão ${book.policyRef.activationEpoch}`}
-              title={attempt && verdictKind === "idle" ? "Confirmação pendente." : verdictTitle}
-              description={
-                attempt && verdictKind === "idle"
-                  ? `Tentativa ${attempt.actionName} preservada com a mesma chave de idempotência. Consulte o recibo antes de iniciar nova ação.`
-                  : verdictDesc
-              }
-              statusMeta={verdictMeta}
-              asStatusRegion={true}
-              primaryAction={
-                attempt
-                  ? {
-                      label: "Verificar recibo",
-                      onClick: () => void handleReconcile(),
-                      disabled: busy,
-                      testId: "market-reconcile-btn",
-                    }
-                  : null
-              }
-              secondaryAction={
-                attempt && !attempt.txHash && attempt.recoverable && attempt.actionPayload
-                  ? {
-                      label: "Retomar ação com a mesma chave",
-                      onClick: () => void handleRecoverMarketAttempt(),
-                      disabled: busy,
-                      testId: "market-recover-btn",
-                    }
-                  : null
-              }
-              secondaryLink={
-                attempt?.txHash && book.chainId === "11155111"
-                  ? {
-                      label: "Ver tentativa na Sepolia",
-                      href: `${SEPOLIA_EXPLORER_TX_BASE}${attempt.txHash}`,
-                    }
-                  : null
-              }
-            />
+            {marketVerdict}
           </div>
 
           {book.history.length > 0 ? (
@@ -1442,6 +1450,8 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           ) : null}
         </>
       )}
+
+      {!book && (attempt || verdictKind === "confirmed" || verdictKind === "reverted") ? marketVerdict : null}
 
       <ConfirmTransferDialog
         open={pendingReview !== null}

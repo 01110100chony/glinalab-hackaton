@@ -294,6 +294,43 @@ test.describe("LapLlace · Mercado secundário U11 (transporte HTTP interceptado
     expect(submitCount).toBe(1);
   });
 
+  test("mostra o próprio recibo após o lease sem reabrir a negociação", async ({ page }) => {
+    await page.addInitScript(({ txHash }) => {
+      sessionStorage.setItem("lapllace-u11-market-attempt-v1", JSON.stringify({
+        idempotencyKey: "closed-market-lease", actionName: "ACCEPT_PROPOSAL",
+        txHash, status: "UNKNOWN", recoverable: false,
+      }));
+    }, { txHash: HASH_2 });
+    let receiptReads = 0;
+    let submissions = 0;
+    await page.route("**/api/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST") submissions++;
+      if (path === "/api/offers") return route.fulfill({ status: 401, json: { code: "NOT_AUTHORIZED" } });
+      if (path === `/api/transactions/${HASH_2}`) {
+        receiptReads++;
+        expect(request.method()).toBe("GET");
+        expect(request.headers()["x-lapllace-action-scope"]).toBe("market");
+        return route.fulfill({ json: {
+          txHash: HASH_2, status: "MINED_SUCCESS",
+          receipt: { origin: "receipt", status: "success", blockNumber: "125", blockHash: HASH_3 },
+        } });
+      }
+      return route.fallback();
+    });
+
+    await page.goto("/mercado");
+    await expect(page.getByTestId("market-unavailable")).toBeVisible();
+    await page.getByTestId("market-reconcile-btn").click();
+    await expect(page.getByTestId("verdict-title")).toHaveText("Operação confirmada.");
+    await expect(page.getByText("Recibo canônico no bloco 125.")).toBeVisible();
+    await expect(page.getByTestId("market-unavailable")).toBeVisible();
+    await expect(page.getByTestId("market-recover-btn")).toHaveCount(0);
+    expect(receiptReads).toBe(1);
+    expect(submissions).toBe(0);
+  });
+
   test("executa admissão anônima em dois contextos independentes com 409/429, recuperação e isolamento", async ({
     browser,
   }) => {
