@@ -13,7 +13,7 @@ $privateDir = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.foundry/
 $operator = Join-Path $PSScriptRoot '../../infra/s02/prepare-instance-signers.ps1'
 $inventory = @(& $operator -PrivateDirectory $privateDir -InstanceId ($g1 + $g2) -WithMarket $g2 -WhatIf:$WhatIfPreference)
 if ($WhatIfPreference) { return }
-if ($inventory.Count -ne 18 -or @($inventory.address | Sort-Object -Unique).Count -ne 18) {
+if ($inventory.Count -ne 18 -or @($inventory | ForEach-Object { $_.address } | Sort-Object -Unique).Count -ne 18) {
     throw 'Inventario incompleto ou enderecos repetidos.'
 }
 $inventoryPath = Join-Path (Split-Path $privateDir) 'lapllace-0712-inventario-publico.json'
