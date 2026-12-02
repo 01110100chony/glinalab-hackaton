@@ -161,8 +161,8 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     await page.getByTestId("empty-new-transfer-btn").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Transferir.");
 
-    // Regras vigentes com matriz 4x4 e parâmetros técnicos recolhíveis
-    await page.getByRole("button", { name: "Regras", exact: true }).click();
+    // Políticas vigentes (Policy Studio) com matriz 4x4 e parâmetros técnicos recolhíveis
+    await page.getByRole("button", { name: "Políticas", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Regras claras.");
     await expect(page.getByTestId("jurisdiction-matrix")).toContainText("Jurisdição C");
     await page.getByTestId("policy-technical-disclosure").locator("summary").click();
@@ -175,6 +175,12 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "alabaster-mono");
     expect(await context.cookies()).toHaveLength(0);
+
+    // Sem identificadores internos visíveis em main
+    const policyText = await page.getByRole("main").innerText();
+    for (const token of ["U10", "U11", "S01", "P11", "G3", "I10", "MINED_SUCCESS"]) {
+      expect(policyText).not.toContain(token);
+    }
 
     // Zero overflow horizontal na abertura e na tela operacional em todos os viewports (incluindo 320px)
     for (const vp of [

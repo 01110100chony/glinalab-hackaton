@@ -12,6 +12,10 @@ import { isValidHexHash, parseReceiptResponse, type ParsedReceiptResult } from "
 import { isCanonicalUintDec } from "../integration/atoms.ts";
 
 export type MarketAction = Exclude<DemoAction, { action: "TRANSFER" }>;
+export type MarketRole = "seller" | "buyer";
+
+export const MARKET_ACTION_SCOPE = "market" as const;
+export const MARKET_SCOPE_HEADER = "X-Lapllace-Action-Scope" as const;
 
 export interface MarketTokenBalance {
   balanceAtoms: UIntDec;
@@ -95,11 +99,117 @@ export interface MarketPreflightResult {
 
 export interface MarketAttemptRecord {
   idempotencyKey: string;
+  scope?: "market";
   actionName: MarketAction["action"];
+  actionPayload?: MarketAction;
   summary: string;
   txHash?: string;
   requestId?: string;
+  lastStatus?: "CREATED" | "SIGNED" | "BROADCAST" | "MINED_SUCCESS" | "MINED_REVERT" | "UNKNOWN";
+  recoverable?: boolean;
   status: "PENDING" | "UNKNOWN" | "MINED_SUCCESS" | "MINED_REVERT";
+}
+
+export interface MarketAdmissionSession {
+  role: MarketRole;
+  expiresAt: UIntDec;
+  source: "real";
+}
+
+export type MarketAdmissionOutcome =
+  | { ok: true; session: MarketAdmissionSession }
+  | {
+      ok: false;
+      kind: "occupied" | "quota" | "expired" | "unavailable" | "ambiguous";
+      status: number;
+      message: string;
+    };
+
+export function parseMarketAdmissionResponse(raw: unknown): MarketAdmissionSession | null {
+  if (!isRecord(raw)) return null;
+  if (raw.source !== "real") return null;
+  if (raw.role !== "seller" && raw.role !== "buyer") return null;
+  const expiresAt = readUint(raw.expiresAt);
+  if (!expiresAt) return null;
+  return { role: raw.role, expiresAt, source: "real" };
+}
+
+export async function requestMarketChallenge(
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: true } | { ok: false; status: number }> {
+  try {
+    const response = await fetcher("/api/market-sessions", { cache: "no-store" });
+    if (response.ok) return { ok: true };
+    return { ok: false, status: response.status };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+export async function admitMarketRole(
+  role: MarketRole,
+  fetcher: typeof fetch = fetch,
+): Promise<MarketAdmissionOutcome> {
+  try {
+    const response = await fetcher("/api/market-sessions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Lapllace-Intent": "start-transaction",
+      },
+      body: JSON.stringify({ role }),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    if (response.status === 201) {
+      const session = parseMarketAdmissionResponse(body);
+      if (!session) {
+        return {
+          ok: false,
+          kind: "unavailable",
+          status: 502,
+          message: "Resposta de sessão de mercado fora do contrato v1.",
+        };
+      }
+      return { ok: true, session };
+    }
+    if (response.status === 409) {
+      return {
+        ok: false,
+        kind: "occupied",
+        status: 409,
+        message: `O papel ${role === "seller" ? "Vendedor" : "Comprador"} já está ocupado nesta janela. Entre pelo papel complementar ou tente em outra sessão.`,
+      };
+    }
+    if (response.status === 429) {
+      return {
+        ok: false,
+        kind: "quota",
+        status: 429,
+        message: "Quota de admissões atingida nesta janela. Aguarde a liberação de vagas.",
+      };
+    }
+    if (response.status === 403 || response.status === 401) {
+      return {
+        ok: false,
+        kind: "expired",
+        status: response.status,
+        message: "Desafio expirado ou origem não autorizada. Solicite uma nova entrada para o papel.",
+      };
+    }
+    return {
+      ok: false,
+      kind: "unavailable",
+      status: response.status,
+      message: "Capacidade esgotada ou mercado indisponível no momento.",
+    };
+  } catch {
+    return {
+      ok: false,
+      kind: "ambiguous",
+      status: 0,
+      message: "Resposta da admissão interrompida. Retome o mesmo papel com o desafio preservado.",
+    };
+  }
 }
 
 export const MARKET_ATTEMPT_KEY = "lapllace-u11-market-attempt-v1";
@@ -527,12 +637,14 @@ export async function submitMarketAction(
   action: MarketAction,
   idempotencyKey: string,
   fetcher: typeof fetch = fetch,
+  recover = false,
 ): Promise<SubmitMarketResult> {
   const response = await fetcher("/api/demo-actions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "Idempotency-Key": idempotencyKey,
+      ...(recover ? { "X-Lapllace-Intent": "recover-action" } : {}),
     },
     body: JSON.stringify(action),
   });
@@ -590,10 +702,39 @@ export async function reconcileMarketTransaction(
   txHash: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ParsedReceiptResult | { state: "http-error"; status: number }> {
-  const response = await fetcher(`/api/transactions/${txHash}`, { cache: "no-store" });
+  const response = await fetcher(`/api/transactions/${txHash}`, {
+    cache: "no-store",
+    headers: { [MARKET_SCOPE_HEADER]: MARKET_ACTION_SCOPE },
+  });
   if (!response.ok) {
     return { state: "http-error", status: response.status };
   }
   const body: unknown = await response.json().catch(() => null);
   return parseReceiptResponse(body, txHash);
+}
+
+export type ReconcileMarketAttemptResult =
+  | ParsedReceiptResult
+  | { state: "not-found"; status: 404 }
+  | { state: "http-error"; status: number };
+
+export async function reconcileMarketAttempt(
+  idempotencyKey: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ReconcileMarketAttemptResult> {
+  const response = await fetcher("/api/demo-actions", {
+    cache: "no-store",
+    headers: {
+      "Idempotency-Key": idempotencyKey,
+      [MARKET_SCOPE_HEADER]: MARKET_ACTION_SCOPE,
+    },
+  });
+  if (response.status === 404) {
+    return { state: "not-found", status: 404 };
+  }
+  if (!response.ok) {
+    return { state: "http-error", status: response.status };
+  }
+  const body: unknown = await response.json().catch(() => null);
+  return parseReceiptResponse(body, null);
 }

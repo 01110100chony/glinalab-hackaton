@@ -20,10 +20,13 @@ import type {
   TransferGateway,
   TransferSessionState,
 } from "../integration/transferGateway";
+import { EconomicsLab } from "../economics/EconomicsLab";
+import { EvidenceCenter } from "../evidence/EvidenceCenter";
 import { MarketWorkspace } from "../market/MarketWorkspace";
+import { PolicyStudio } from "../policy/PolicyStudio";
+import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
 import { RotateCcwIcon } from "../ui/Icons";
-import { ActivePolicyView } from "./ActivePolicyView";
 import { ConfirmTransferDialog } from "./ConfirmTransferDialog";
 import {
   EvidenceDrawer,
@@ -31,6 +34,7 @@ import {
   type EvidenceViewModel,
 } from "./EvidenceDrawer";
 import { RuleVerdict, type CompactRuleRow, type VerdictKind } from "./RuleVerdict";
+import { LifecycleStepper, type LifecycleStepItem } from "./LifecycleStepper";
 import { activityRowsFromRecords, SessionActivityTable } from "./SessionActivityTable";
 import { TransferForm } from "./TransferForm";
 import styles from "./TransferWorkbench.module.css";
@@ -606,6 +610,55 @@ export function TransferWorkbench({
   const eurParts = formatAtomsParts(session.participant.eurBalanceAtoms);
   const usdParts = formatAtomsParts(session.participant.usdBalanceAtoms);
 
+  const localLifecycleSteps: LifecycleStepItem[] = [
+    {
+      id: "consult",
+      label: "1. Consultar regras",
+      stateLabel:
+        !isStale && preflight?.allowed
+          ? "Elegível"
+          : !isStale && preflight && !preflight.allowed
+            ? "Bloqueio na regra"
+            : "Nova consulta",
+      tone:
+        !isStale && preflight?.allowed
+          ? "done"
+          : !isStale && preflight && !preflight.allowed
+            ? "danger"
+            : "warn",
+    },
+    {
+      id: "confirm",
+      label: "2. Confirmar operação",
+      stateLabel: execution
+        ? "Enviada"
+        : !isStale && preflight?.allowed
+          ? "Pronta para revisar"
+          : "Aguarda liberação",
+      tone: execution ? "done" : !isStale && preflight?.allowed ? "active" : "idle",
+    },
+    {
+      id: "receipt",
+      label: "3. Recibo verificável",
+      stateLabel:
+        execution?.txState === "MINED_SUCCESS"
+          ? "Simulação concluída"
+          : execution?.txState === "MINED_REVERT"
+            ? "Revertida"
+            : execution?.txState === "UNKNOWN"
+              ? "Reconciliação pendente"
+              : "Evidência local",
+      tone:
+        execution?.txState === "MINED_SUCCESS"
+          ? "done"
+          : execution?.txState === "MINED_REVERT"
+            ? "danger"
+            : execution?.txState === "UNKNOWN"
+              ? "warn"
+              : "idle",
+    },
+  ];
+
   return (
     <AppShell
       activeSection={activeSection}
@@ -775,6 +828,8 @@ export function TransferWorkbench({
             />
           </div>
 
+          <LifecycleStepper steps={localLifecycleSteps} ariaLabel="Etapas da transferência simulada" />
+
           <LapLaceAssembly
             ref={workspaceAssemblyRef}
             rootRef={transferStageRef}
@@ -797,13 +852,24 @@ export function TransferWorkbench({
         />
       ) : null}
 
-      {activeSection === "rules" ? (
-        <ActivePolicyView
-          policyConfig={session.policy.config}
+      {activeSection === "policies" ? (
+        <PolicyStudio
+          activePolicy={session.policy.config}
           activationEpoch={session.policy.activationEpoch}
           configHash={session.policy.configHash}
           sourceLabel="Política v1 · Simulação local"
-          footnote="Os parâmetros acima refletem a política v1 carregada na simulação local."
+          footnote="Os parâmetros acima refletem a política vigente na simulação local."
+        />
+      ) : null}
+
+      {activeSection === "reserve" ? <ReserveMonitor /> : null}
+
+      {activeSection === "economics" ? <EconomicsLab /> : null}
+
+      {activeSection === "evidence" ? (
+        <EvidenceCenter
+          sessionRows={activityRows}
+          onSelectEvidence={setSelectedEvidence}
         />
       ) : null}
     </AppShell>

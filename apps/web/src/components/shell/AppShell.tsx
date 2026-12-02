@@ -4,9 +4,21 @@ import type { ReactNode } from "react";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import styles from "./AppShell.module.css";
 
-export type WorkspaceSection = "intro" | "transfer" | "market" | "activity" | "rules";
+export type WorkspaceSection =
+  | "intro"
+  | "transfer"
+  | "market"
+  | "activity"
+  | "policies"
+  | "reserve"
+  | "economics"
+  | "evidence";
 
-export type EnvironmentKind = "local-simulation" | "sepolia-read" | "sepolia-session" | "market-anvil";
+export type EnvironmentKind =
+  | "local-simulation"
+  | "sepolia-read"
+  | "sepolia-session"
+  | "market-anvil";
 
 interface AppShellProps {
   activeSection: WorkspaceSection;
@@ -24,6 +36,12 @@ interface AppShellProps {
   dialogs?: ReactNode;
 }
 
+interface NavGroup {
+  id: string;
+  label: string;
+  items: ReadonlyArray<{ id: WorkspaceSection; label: string; badge?: number }>;
+}
+
 export function AppShell({
   activeSection,
   onSelectSection,
@@ -39,11 +57,34 @@ export function AppShell({
   children,
   dialogs,
 }: AppShellProps) {
-  const navItems: ReadonlyArray<{ id: WorkspaceSection; label: string; badge?: number }> = [
-    { id: "transfer", label: "Transferir" },
-    ...(showMarket ? [{ id: "market" as const, label: "Mercado" }] : []),
-    { id: "activity", label: "Atividade", badge: activityCount > 0 ? activityCount : undefined },
-    { id: "rules", label: "Regras" },
+  const isIntro = activeSection === "intro";
+
+  const navGroups: NavGroup[] = [
+    {
+      id: "operations",
+      label: "Operações",
+      items: [
+        { id: "transfer", label: "Transferir" },
+        ...(showMarket ? [{ id: "market" as const, label: "Mercado" }] : []),
+        { id: "activity", label: "Atividade", badge: activityCount > 0 ? activityCount : undefined },
+      ],
+    },
+    {
+      id: "governance",
+      label: "Governança",
+      items: [
+        { id: "policies", label: "Políticas" },
+        { id: "reserve", label: "Lastro" },
+      ],
+    },
+    {
+      id: "analytics",
+      label: "Análise e evidências",
+      items: [
+        { id: "economics", label: "Economia" },
+        { id: "evidence", label: "Evidências" },
+      ],
+    },
   ];
 
   const dotClass =
@@ -54,47 +95,27 @@ export function AppShell({
         : styles.dotLocal;
 
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${!isIntro ? styles.shellWithRail : ""}`}>
       <a href="#conteudo-principal" className="skip-link">
         Ir para o conteúdo principal
       </a>
 
       <header className={styles.topHeader}>
         <div className={styles.topHeaderInner}>
-          <button
-            type="button"
-            className={styles.brandButton}
-            aria-label="LapLlace, abertura editorial"
-            onClick={() => onSelectSection("intro")}
-          >
-            <span className={styles.brandMark} aria-hidden="true">
-              L
-            </span>
-            <span className={styles.brandName}>LapLlace</span>
-          </button>
-
-          <nav className={styles.nav} aria-label="Navegação principal do produto">
-            <ul className={styles.navList}>
-              {navItems.map((item) => {
-                const isActive = activeSection === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => onSelectSection(item.id)}
-                    >
-                      <span>{item.label}</span>
-                      {item.badge !== undefined ? (
-                        <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+          <div className={styles.brandCluster}>
+            <button
+              type="button"
+              className={styles.brandButton}
+              aria-label="LapLlace, abertura editorial"
+              onClick={() => onSelectSection("intro")}
+            >
+              <span className={styles.brandMark} aria-hidden="true">
+                L
+              </span>
+              <span className={styles.brandName}>LapLlace</span>
+            </button>
+            <span className={styles.brandTagline}>Negociar · Governar · Verificar</span>
+          </div>
 
           <div className={styles.topRight}>
             <span className={styles.envIndicator} data-testid="env-indicator">
@@ -105,6 +126,36 @@ export function AppShell({
           </div>
         </div>
       </header>
+
+      <nav className={styles.railNav} aria-label="Navegação principal do produto">
+        <div className={styles.railNavInner}>
+          {navGroups.map((group) => (
+            <div key={group.id} className={styles.navGroup}>
+              <span className={styles.navGroupLabel}>{group.label}</span>
+              <ul className={styles.navList}>
+                {group.items.map((item) => {
+                  const isActive = activeSection === item.id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => onSelectSection(item.id)}
+                      >
+                        <span>{item.label}</span>
+                        {item.badge !== undefined ? (
+                          <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </nav>
 
       <main className={styles.main} id="conteudo-principal" tabIndex={-1}>
         <div className={styles.mainInner}>{children}</div>

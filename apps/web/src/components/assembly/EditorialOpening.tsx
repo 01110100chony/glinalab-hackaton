@@ -37,7 +37,7 @@ export function EditorialOpening({
       <div className={styles.heroGrid}>
         <div className={styles.heroCopy}>
           <span className={styles.kicker} data-build-layer="text">
-            Mercado permissionado
+            Negociar · Governar · Verificar
           </span>
           <h1 className={styles.headline} data-build-layer="text">
             Ativos em
@@ -47,7 +47,8 @@ export function EditorialOpening({
             <em>Regras à vista.</em>
           </h1>
           <p className={styles.subtitle} data-build-layer="text">
-            Transferências claras. Regras explicáveis. Evidência em cada etapa.
+            Infraestrutura permissionada com verificação de compliance, mercado secundário atômico e
+            simulação prévia de políticas.
           </p>
 
           <div className={styles.actions}>

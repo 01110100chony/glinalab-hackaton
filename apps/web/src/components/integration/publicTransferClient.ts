@@ -29,12 +29,18 @@ const HASH_PATTERN = /^0x[\da-f]{64}$/i;
 
 export interface PublicAttemptRecord {
   id: string;
+  scope: "transfer";
   txHash?: string;
   asset?: Asset;
   recipientRole?: RecipientRole;
   amountAtoms?: UIntDec;
   createdAtEpoch?: UIntDec;
+  lastStatus?: "CREATED" | "SIGNED" | "BROADCAST" | "MINED_SUCCESS" | "MINED_REVERT" | "UNKNOWN";
+  recoverable?: boolean;
 }
+
+export const TRANSFER_SCOPE_HEADER = "X-Lapllace-Action-Scope" as const;
+export const TRANSFER_ACTION_SCOPE = "transfer" as const;
 
 export interface ParsedPartySnapshot {
   groupId: string | null;
@@ -392,21 +398,38 @@ export function describePublicReason(read: ParsedTransferRead): {
       const maxParts = formatAtomsParts(read.maxIncomingAtoms);
       return {
         title: "Limite do grupo excedido.",
-        description: `O grupo pode receber até ${maxParts.compact} ${read.asset} neste bloco. Troque o destinatário ou aguarde margem disponível.`,
+        description: `Esta quantidade ultrapassa o limite de concentração. Reduza o valor para até ${maxParts.compact} ${read.asset} ou escolha outro destinatário.`,
       };
     }
     return {
       title: "Limite do grupo excedido.",
-      description: "A transferência ultrapassa o teto de concentração do grupo destinatário na política ativa.",
+      description: "Esta quantidade ultrapassa o limite de concentração. Reduza o valor ou escolha outro destinatário.",
     };
   }
 
   if (code === "LOCKUP_ACTIVE") {
+    if (read.availableAt && read.snapshot.blockTimestamp) {
+      const diffSec = Number(BigInt(read.availableAt) - BigInt(read.snapshot.blockTimestamp));
+      if (Number.isFinite(diffSec) && diffSec > 0) {
+        const days = Math.ceil(diffSec / 86400);
+        return {
+          title: "Carência em andamento.",
+          description: `Aguarde mais ${days === 1 ? "1 dia" : `${days} dias`} para transferir (liberação em ${formatBrasiliaTimestamp(read.availableAt)}).`,
+        };
+      }
+    }
     return {
       title: "Carência em andamento.",
       description: read.availableAt
-        ? `O envio fica liberado em ${formatBrasiliaTimestamp(read.availableAt)}.`
+        ? `Aguarde o fim da carência em ${formatBrasiliaTimestamp(read.availableAt)}.`
         : "O prazo mínimo de carência ainda não foi concluído.",
+    };
+  }
+
+  if (code === "PARTY_NOT_APPROVED") {
+    return {
+      title: "Participante sem aprovação.",
+      description: "A carteira destinatária precisa de aprovação no registro de elegibilidade.",
     };
   }
 

@@ -13,9 +13,15 @@ function parseInitialSection(value: string | string[] | undefined): WorkspaceSec
     value === "transfer" ||
     value === "market" ||
     value === "activity" ||
-    value === "rules"
+    value === "policies" ||
+    value === "reserve" ||
+    value === "economics" ||
+    value === "evidence"
   ) {
     return value;
+  }
+  if (value === "rules") {
+    return "policies";
   }
   return "transfer";
 }

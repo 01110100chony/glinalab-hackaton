@@ -19,6 +19,8 @@ interface ConfirmTransferDialogProps {
   confirmLabel?: string;
   note?: string;
   submitting?: boolean;
+  extraRows?: ReadonlyArray<{ label: string; value: string }>;
+  technicalDetail?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -35,6 +37,8 @@ export function ConfirmTransferDialog({
   confirmLabel = "Confirmar envio",
   note = "As quatro regras serão revalidadas no momento do envio. Nenhuma ação ocorre antes da sua confirmação.",
   submitting = false,
+  extraRows,
+  technicalDetail,
   onCancel,
   onConfirm,
 }: ConfirmTransferDialogProps) {
@@ -109,6 +113,12 @@ export function ConfirmTransferDialog({
             <dt>Rede</dt>
             <dd>{networkLabel}</dd>
           </div>
+          {extraRows?.map((item) => (
+            <div key={item.label} className={styles.row}>
+              <dt>{item.label}</dt>
+              <dd className="tabular-nums">{item.value}</dd>
+            </div>
+          ))}
         </dl>
 
         <details className={styles.disclosure}>
@@ -118,6 +128,7 @@ export function ConfirmTransferDialog({
           </summary>
           <p className={styles.techCode}>
             Quantidade em atoms (10^-6): {amountAtoms}
+            {technicalDetail ? ` · ${technicalDetail}` : ""}
           </p>
         </details>
 
