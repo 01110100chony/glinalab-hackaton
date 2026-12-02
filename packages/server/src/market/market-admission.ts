@@ -3,7 +3,7 @@ import { closeSync, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync 
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { defaultMarketHost } from "./market-host.ts";
-import { marketCookieName, marketCookiePath } from "./market-http.ts";
+import { marketCookieName, marketCookiePath, marketReceiptCookieName } from "./market-http.ts";
 
 const actors = ["seller", "buyer"] as const;
 type Host = Pick<typeof defaultMarketHost, "checkRehearsalAdmission" | "issue">;
@@ -74,9 +74,15 @@ export async function runMarketAdmission(args: readonly string[], host: Host = d
     const admission = await host.issue();
     if (!admission || admission.expiresAt <= Date.now()) return "incomplete";
     for (const [index, actor] of actors.entries()) {
-      const cookie = { name: marketCookieName, value: admission.tokens[actor], domain: hostname, path: marketCookiePath,
-        expires: admission.expiresAt / 1000, httpOnly: true, secure: true, sameSite: "Strict" };
-      writeFileSync(files[index], JSON.stringify({ cookies: [cookie], origins: [] }), { flush: true });
+      const cookie = (name: string, value: string, expiresAt: number) => ({
+        name, value, domain: hostname, path: marketCookiePath, expires: expiresAt / 1000,
+        httpOnly: true, secure: true, sameSite: "Strict",
+      });
+      const cookies = [
+        cookie(marketCookieName, admission.tokens[actor], admission.expiresAt),
+        cookie(marketReceiptCookieName, admission.receiptTokens[actor], admission.receiptExpiresAt),
+      ];
+      writeFileSync(files[index], JSON.stringify({ cookies, origins: [] }), { flush: true });
     }
     writeFileSync(join(output, "READY"), "", { flag: "wx", mode: 0o600, flush: true });
     return "issued";

@@ -315,19 +315,28 @@ export function createLocalMarketRuntime({
       }
     },
 
-    getTransaction(token: string, hash: Hash32) {
+    authorizeReceipt(token: string) {
       const store = openStore(true);
       try {
-        return store.find(token, hash);
+        return store.authorizeReceipt(token);
       } finally {
         store.close();
       }
     },
 
-    getAttempt(token: string, key: string) {
+    getTransaction(token: string, hash: Hash32, receiptOnly = false) {
       const store = openStore(true);
       try {
-        return store.findByKey(token, key);
+        return store.find(token, hash, receiptOnly);
+      } finally {
+        store.close();
+      }
+    },
+
+    getAttempt(token: string, key: string, receiptOnly = false) {
+      const store = openStore(true);
+      try {
+        return store.findByKey(token, key, receiptOnly);
       } finally {
         store.close();
       }

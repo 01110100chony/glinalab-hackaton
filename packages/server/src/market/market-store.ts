@@ -16,6 +16,7 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const roles = ["seller", "buyer"] as const;
 const notTerminal = "state NOT IN ('MINED_SUCCESS', 'MINED_REVERT')";
+const receiptGraceMs = 300_000;
 
 type PendingRow = {
   request_id: string;
@@ -102,6 +103,11 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         PRIMARY KEY (instance_id, visitor_hash),
         UNIQUE(instance_id, actor)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS local_market_receipt_access (
+        receipt_hash TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE REFERENCES local_market_actors(token_hash),
+        expires_at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS local_market_actions (
         request_id TEXT PRIMARY KEY,
         instance_id TEXT NOT NULL REFERENCES local_market_instances(instance_id),
@@ -164,6 +170,19 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     if (!tokenPattern.test(token)) return null;
     const actor = active.get(hash(token), instanceId, revision, Date.now())?.actor;
     return actor === "buyer" || actor === "seller" ? actor : null;
+  }
+
+  function receiptOwner(token: string) {
+    if (!tokenPattern.test(token)) return null;
+    // Journals created before private receipt issuance may not have the table.
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'local_market_receipt_access' AND type = 'table'").get()) return null;
+    const owner = db.prepare(`
+      SELECT a.token_hash FROM local_market_receipt_access r
+      JOIN local_market_actors a ON a.token_hash = r.token_hash
+      JOIN local_market_instances i USING(instance_id)
+      WHERE r.receipt_hash = ? AND i.instance_id = ? AND i.revision = ? AND r.expires_at > ?
+    `).get(hash(token), instanceId, revision, Date.now())?.token_hash;
+    return typeof owner === "string" ? owner : null;
   }
 
   function canIssue() {
@@ -291,12 +310,20 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         if (!canIssue()) return null;
         const expiresAt = Date.now() + ttlMs;
         insertInstance(expiresAt);
+        const receiptExpiresAt = expiresAt + receiptGraceMs;
+        const insertReceipt = db.prepare("INSERT INTO local_market_receipt_access VALUES (?, ?, ?)");
         const capabilities = roles.map((role) => {
           const token = randomBytes(32).toString("base64url");
-          insertActor(role, hash(token));
-          return [role, token] as const;
+          const tokenHash = hash(token);
+          insertActor(role, tokenHash);
+          const receipt = randomBytes(32).toString("base64url");
+          expectChange(insertReceipt.run(hash(receipt), tokenHash, receiptExpiresAt).changes);
+          return { role, token, receipt };
         });
-        return { expiresAt, tokens: Object.fromEntries(capabilities) as Record<MarketActor, string> };
+        return { expiresAt, receiptExpiresAt,
+          tokens: Object.fromEntries(capabilities.map(({ role, token }) => [role, token])) as Record<MarketActor, string>,
+          receiptTokens: Object.fromEntries(capabilities.map(({ role, receipt }) => [role, receipt])) as Record<MarketActor, string>,
+        };
       });
     },
     lookup: (token: string, key: string, input: MarketAction) => reservation(token, key, input, false),
@@ -304,15 +331,18 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
       atomic(db, () => reservation(token, key, input, true, recover)),
     assertClaim: (requestId: string, claimId: string | undefined) => writer().assertCurrent(requestId, claimId),
     releaseClaim: (requestId: string, claimId: string) => writer().release(requestId, claimId),
-    findByKey(token: string, key: string) {
-      if (!authorize(token)) return null;
-      const row = byKey.get(hash(token), hash("/api/demo-actions\n" + key)) as PendingRow | undefined;
-      return row?.instance_id === instanceId ? projection(row) : null;
+    authorizeReceipt: (token: string) => receiptOwner(token) !== null,
+    findByKey(token: string, key: string, receiptOnly = false) {
+      const owner = receiptOnly ? receiptOwner(token) : authorize(token) && hash(token);
+      if (!owner) return null;
+      const row = byKey.get(owner, hash("/api/demo-actions\n" + key)) as PendingRow | undefined;
+      return row?.instance_id === instanceId && (!receiptOnly || row.state !== "CREATED") ? projection(row) : null;
     },
-    find(token: string, txHash: Hash32) {
-      if (!authorize(token) || !transactionHashPattern.test(txHash)) return null;
+    find(token: string, txHash: Hash32, receiptOnly = false) {
+      const owner = receiptOnly ? receiptOwner(token) : authorize(token) && hash(token);
+      if (!owner || !transactionHashPattern.test(txHash)) return null;
       const row = db.prepare(`SELECT * FROM local_market_actions WHERE instance_id = ? AND token_hash = ? AND tx_hash = ?`)
-        .get(instanceId, hash(token), checkedHash(txHash)) as PendingRow | undefined;
+        .get(instanceId, owner, checkedHash(txHash)) as PendingRow | undefined;
       return row ? projection(row) : null;
     },
     pending() {

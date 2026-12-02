@@ -13,6 +13,7 @@ import type { G1Admission } from "../session/g1-admission.ts";
 if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
 
 export const marketCookieName = "lapllace_market";
+export const marketReceiptCookieName = "lapllace_market_receipt";
 export const marketCookiePath = "/api";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const decimal = /^(0|[1-9][0-9]{0,19})$/;
@@ -58,9 +59,9 @@ export async function isMarketAction(request: Request) {
   return isDemoAction(input) ? input.action !== "TRANSFER" : hasMarketCapability(request);
 }
 
-function capability(request: Request) {
-  const cookiesFound = cookies(request).filter((part) => part.startsWith(marketCookieName + "="));
-  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(marketCookieName.length + 1) : "";
+function capability(request: Request, name = marketCookieName) {
+  const cookiesFound = cookies(request).filter((part) => part.startsWith(name + "="));
+  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(name.length + 1) : "";
   return tokenPattern.test(token) ? token : null;
 }
 
@@ -141,6 +142,21 @@ export function createMarketHttp(config?: Config) {
     try {
       if (!runtime.authorize(token)) return error(401, action, "NOT_AUTHORIZED");
       return await handle(runtime, token);
+    } catch {
+      return error(503, action, "SNAPSHOT_UNAVAILABLE");
+    }
+  }
+
+  async function withReceiptAccess(request: Request, action: string,
+    handle: (runtime: Runtime, token: string, receiptOnly: boolean) => Response) {
+    if (request.method !== "GET") return error(400, action, "INVALID_INPUT");
+    if (!runtime) return error(503, action, "SNAPSHOT_UNAVAILABLE");
+    const token = capability(request);
+    const receipt = capability(request, marketReceiptCookieName);
+    try {
+      if (token && runtime.authorize(token)) return handle(runtime, token, false);
+      if (receipt && runtime.authorizeReceipt(receipt)) return handle(runtime, receipt, true);
+      return error(401, action, "NOT_AUTHORIZED");
     } catch {
       return error(503, action, "SNAPSHOT_UNAVAILABLE");
     }
@@ -259,8 +275,8 @@ export function createMarketHttp(config?: Config) {
     async getAttempt(request: Request) {
       const key = request.headers.get("Idempotency-Key");
       if (!key?.trim() || key.length > 256 || new URL(request.url).search) return error(400, "TRANSACTION_STATUS", "INVALID_INPUT");
-      return withCapability(request, "TRANSACTION_STATUS", (runtime, token) => {
-        const result = runtime.getAttempt(token, key);
+      return withReceiptAccess(request, "TRANSACTION_STATUS", (runtime, token, receiptOnly) => {
+        const result = runtime.getAttempt(token, key, receiptOnly);
         return result ? json({ requestId: result.requestId, status: result.status,
           ...(result.txHash ? { txHash: result.txHash } : {}), receipt: result.receipt }) :
           error(404, "TRANSACTION_STATUS", "NOT_AUTHORIZED");
@@ -270,8 +286,8 @@ export function createMarketHttp(config?: Config) {
     async getTransaction(request: Request, txHash: string) {
       const action = "TRANSACTION_STATUS";
       if (new URL(request.url).search || !transactionHashPattern.test(txHash)) return error(400, action, "INVALID_INPUT");
-      return withCapability(request, action, (runtime, token) => {
-        const result = runtime.getTransaction(token, txHash as Hash32);
+      return withReceiptAccess(request, action, (runtime, token, receiptOnly) => {
+        const result = runtime.getTransaction(token, txHash as Hash32, receiptOnly);
         return result ? json(result) : error(404, action, "NOT_AUTHORIZED");
       });
     },

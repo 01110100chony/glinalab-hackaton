@@ -21,6 +21,7 @@ import { createMarketSessionHttp } from "../../packages/server/src/market/market
 import { parseMarketManifest } from "../../packages/server/src/market/market-manifest.ts";
 import { openLocalMarketStore } from "../../packages/server/src/market/market-store.ts";
 import { createG1Admission } from "../../packages/server/src/session/g1-admission.ts";
+import { scopedActionRead } from "../../packages/server/src/session/action-read-scope.ts";
 import type { G1SignerProvider } from "../../packages/server/src/session/g1-host.ts";
 import type { PolicyConfigJson } from "@lapllace/contracts-api";
 
@@ -343,6 +344,9 @@ test("I20 stays closed until opened and restarts with each actor's remaining bud
   assert.equal((await claim(restarted, "buyer", buyerChallenge)).status, 201, "same volume allows the funded remaining budget");
   assert.equal((await restarted.http.postAction(post())).status, 200);
   assert.equal(switches.sends, 1);
+
+  using db = openDatabase(files.database);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM local_market_receipt_access").get()?.total, 0);
 });
 
 test("anonymous Market grants isolated seats atomically and replays only the original claim", async (t) => {
@@ -599,6 +603,10 @@ test("Market recovery keeps the same durable reservation and never resends UNKNO
   assert.equal((await initial.http.postAction(post())).status, 503);
   const created = await (await initial.http.getAttempt(read())).json();
   assert.equal(created.status, "CREATED");
+  const receiptAccess = new Request(origin + "/api/demo-actions", {
+    headers: { cookie: "lapllace_market_receipt=" + issue.receiptTokens.seller, "Idempotency-Key": "market-pending" },
+  });
+  assert.equal((await initial.http.getAttempt(receiptAccess)).status, 404);
   assert.equal(switches.sends, 0);
   const restarted = host();
   assert.equal(await restarted.issue(), null);
@@ -649,6 +657,87 @@ test("a restarted Market worker reconciles after capabilities expire and signer 
   assert.equal((await unprovisioned.reconcileOnce()).kind, "recorded");
   assert.equal(db.prepare("SELECT state FROM local_market_actions").get()?.state, "MINED_SUCCESS");
   assert.equal(switches.sends, 1);
+});
+
+test("private receipts survive a closed window and restart without restoring write access", async (t) => {
+  const { host, environment, directory, config, files, switches, chain } = scenario(t);
+  const controlPath = join(directory, "closed-window");
+  const profile = join(directory, "receipt-profile.json");
+  const offer = { action: "CREATE_OFFER", args: { baseAmountAtoms: "30000000", expiresAt: "1765935000",
+    expectedPolicy: { configHash, activationEpoch: "2" } } };
+  const wire = JSON.stringify({
+    schemaVersion: "1", chainId: "11155111", instanceId, manifestHash: "0x" + config.manifestSha256,
+    deadlineUtc: new Date(Date.now() + 300_000).toISOString().replace(/\.\d{3}Z$/, "Z"), controlPath, maxTotalCostWei: "15000000",
+    steps: [{ role: "seller", sender: actors.seller, target: addresses.Market, nonce: "0", input: offer,
+      limits: { maxGas: "500000", maxFeePerGas: "30", maxPriorityFeePerGas: "5", maxCostWei: "15000000" } }],
+  });
+  writeFileSync(controlPath, "open\n", { mode: 0o600 });
+  writeFileSync(profile, wire, { mode: 0o600 });
+  writeFileSync(files.configuration, JSON.stringify({ ...config, limits: { ...config.limits, maxAmountAtoms: "30000000" } }));
+  const env = { ...environment, LAPLACE_G2_REHEARSAL_PATH: profile,
+    LAPLACE_G2_REHEARSAL_SHA256: createHash("sha256").update(wire).digest("hex") };
+  const app = host(env);
+  const lease = await app.issue();
+  assert.ok(lease);
+  assert.equal(lease.receiptExpiresAt - lease.expiresAt, 300_000);
+  assert.notEqual(lease.receiptTokens.seller, lease.receiptTokens.buyer);
+  assert.notEqual(lease.receiptTokens.seller, lease.tokens.seller);
+  assert.equal((await app.http.postAction(new Request(origin + "/api/demo-actions", {
+    method: "POST", headers: headers(lease.tokens.seller, "private-offer"), body: JSON.stringify(offer),
+  }))).status, 202);
+  assert.ok(chain.tx);
+  const txHash = chain.tx.hash;
+  const receiptCookie = (role: "seller" | "buyer") => "lapllace_market_receipt=" + lease.receiptTokens[role];
+  const statusRequest = (role: "seller" | "buyer", path = "/api/demo-actions") => new Request(origin + path, {
+    headers: { cookie: receiptCookie(role), "Idempotency-Key": "private-offer" },
+  });
+  writeFileSync(controlPath, "closed\n");
+  using db = openDatabase(files.database);
+  db.exec("UPDATE local_market_instances SET expires_at = 0");
+  const restarted = host({ ...env, LAPLACE_G2_SIGNERS_PATH: "" }, null);
+  const before = await scopedActionRead(statusRequest("seller"), {
+    market: () => restarted.http.getAttempt(statusRequest("seller")),
+    transfer: () => { assert.fail("Receipt-only cookie must route to G2"); },
+  });
+  assert.equal(before.status, 200);
+  assert.equal(before.headers.get("cache-control"), "no-store");
+  assert.equal((await before.json()).status, "UNKNOWN");
+  const conflictingScope = new Request(origin + "/api/demo-actions", {
+    headers: { cookie: receiptCookie("seller") + "; lapllace_demo=" + "A".repeat(43) },
+  });
+  assert.equal((await scopedActionRead(conflictingScope, {
+    market: () => assert.fail("Ambiguous scope"), transfer: () => assert.fail("Ambiguous scope"),
+  })).status, 400);
+  assert.equal((await restarted.http.getAttempt(statusRequest("buyer"))).status, 404);
+  assert.equal((await restarted.http.getTransaction(statusRequest("buyer"), txHash)).status, 404);
+  const binding = parseMarketManifest(readFileSync(files.manifest), config.manifestSha256);
+  for (const different of [{ ...binding, instanceId: "different-market" }, { ...binding, manifestHash: digest(88) }]) {
+    const otherStore = openLocalMarketStore(files.database, different, undefined, true);
+    try { assert.equal(otherStore.authorizeReceipt(lease.receiptTokens.seller), false); }
+    finally { otherStore.close(); }
+  }
+  assert.equal((await restarted.http.getOffers(statusRequest("seller", "/api/offers"))).status, 401);
+  assert.deepEqual(await restarted.policyIntentReference(lease.receiptTokens.seller), { ok: false, code: "NOT_AUTHORIZED" });
+  const denied = await restarted.http.postAction(new Request(origin + "/api/demo-actions", { method: "POST",
+    headers: { origin, "Content-Type": "application/json", cookie: receiptCookie("seller"), "Idempotency-Key": "private-offer",
+      "X-Lapllace-Intent": "recover-action" }, body: JSON.stringify(offer) }));
+  assert.equal(denied.status, 401);
+  assert.equal(await restarted.issue(), null);
+  switches.confirmed = true;
+  assert.equal((await restarted.reconcileOnce()).kind, "recorded");
+  const readHash = () => restarted.http.getTransaction(statusRequest("seller", "/api/transactions/" + txHash), txHash);
+  const terminal = await readHash();
+  assert.equal(terminal.status, 200);
+  assert.equal((await terminal.json()).status, "MINED_SUCCESS");
+  assert.equal((await (await restarted.http.getAttempt(statusRequest("seller"))).json()).status, "MINED_SUCCESS");
+  assert.equal(switches.balanceReads, 0);
+  assert.equal(switches.sends, 1);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM demo_market_admissions").get()?.total, 1);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM local_market_instances").get()?.total, 1);
+  assert.ok(!readFileSync(files.database).includes(lease.receiptTokens.seller));
+  db.exec("UPDATE local_market_receipt_access SET expires_at = 0");
+  assert.equal((await readHash()).status, 401);
+  assert.equal((await restarted.http.getAttempt(statusRequest("seller"))).status, 401);
 });
 
 test("production Next routes use the verified Market host and shared journal", {

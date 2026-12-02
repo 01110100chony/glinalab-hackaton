@@ -361,12 +361,18 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
   const context = async (actor: "seller" | "buyer") => {
     const statePath = join(published[0], actor + ".json");
     const state = JSON.parse(readFileSync(statePath, "utf8"));
-    assert.equal(state.cookies.length, 1);
+    assert.equal(state.cookies.length, 2);
     const { value, ...cookie } = state.cookies[0];
     assert.deepEqual(cookie, { name: "lapllace_market", domain: "localhost", path: "/api", expires: Number(lease.expires_at) / 1000,
       httpOnly: true, secure: true, sameSite: "Strict" });
     const digest = createHash("sha256").update(value).digest("hex");
     assert.ok(db.prepare("SELECT actor FROM local_market_actors WHERE token_hash = ?").get(digest)?.actor === actor);
+    const { value: receiptToken, ...receiptCookie } = state.cookies[1];
+    assert.deepEqual(receiptCookie, { ...cookie, name: "lapllace_market_receipt", expires: cookie.expires + 300 });
+    assert.notEqual(receiptToken, value);
+    assert.equal(db.prepare("SELECT token_hash FROM local_market_receipt_access WHERE receipt_hash = ?").get(
+      createHash("sha256").update(receiptToken).digest("hex"),
+    )?.token_hash, digest);
     return browser.newContext({ storageState: statePath });
   };
   const seller = await context("seller");
@@ -392,6 +398,14 @@ async function proveAdmissionDriver(t: TestContext, base: string, market: {
   assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actions").get()?.count, 0);
   db.exec("UPDATE local_market_instances SET expires_at = 0");
   for (const page of [sellerPage, buyerPage]) assert.equal((await page.reload())?.status(), 401);
+  await seller.clearCookies({ name: "lapllace_market" });
+  assert.equal(await sellerPage.evaluate(async () => (await fetch("/api/demo-actions", {
+    headers: { "Idempotency-Key": "unissued-attempt" },
+  })).status), 404);
+  await seller.clearCookies({ name: "lapllace_market_receipt" });
+  assert.equal(await sellerPage.evaluate(async () => (await fetch("/api/demo-actions", {
+    headers: { "X-Lapllace-Action-Scope": "market", "Idempotency-Key": "unissued-attempt" },
+  })).status), 401);
   assert.equal(await operator(["--issue", output("restart")]), "unavailable");
   assert.equal(existsSync(output("restart")), false);
   assert.equal(db.prepare("SELECT count(*) AS count FROM local_market_actors").get()?.count, 2);

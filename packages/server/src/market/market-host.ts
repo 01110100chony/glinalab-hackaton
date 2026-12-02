@@ -52,8 +52,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     }
   })();
   let setup: Promise<State> | undefined;
+  let journal: Promise<State> | undefined;
   let startup: Promise<State> | undefined;
-  let receiptRuntime: Pick<Runtime, "reconcile"> | undefined;
   let volumeLost = false;
   let running = false;
 
@@ -177,7 +177,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   const configured = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
     setup ??= configure().catch(() => blocked("CONFIG_UNAVAILABLE"));
 
-  async function start(): Promise<State> {
+  async function prepareJournal(): Promise<State> {
     const host = await configured();
     if (host.status !== "ready") return host;
     try {
@@ -185,7 +185,15 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     } catch {
       return blocked("VOLUME_UNAVAILABLE");
     }
-    receiptRuntime = host.runtime;
+    return host;
+  }
+
+  const journalReady = () => volumeLost ? Promise.resolve(blocked("VOLUME_UNAVAILABLE")) :
+    journal ??= prepareJournal().catch(() => blocked("CONFIG_UNAVAILABLE"));
+
+  async function start(): Promise<State> {
+    const host = await journalReady();
+    if (host.status !== "ready") return host;
     return await host.provisionExecution() || host.rehearsal ? host : blocked("SIGNER_UNAVAILABLE");
   }
 
@@ -196,11 +204,10 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     if (running) return { status: "busy" as const };
     running = true;
     try {
-      const host = await state();
-      if (!receiptRuntime || volumeLost) {
-        return host.status === "ready" ? blocked("VOLUME_UNAVAILABLE") : { status: host.status, code: host.code };
-      }
-      const observation = await receiptRuntime.reconcile();
+      const host = await journalReady();
+      if (host.status !== "ready") return { status: host.status, code: host.code };
+      if (volumeLost) return blocked("VOLUME_UNAVAILABLE");
+      const observation = await host.runtime.reconcile();
       return { status: "scanned" as const, kind: observation.kind };
     } catch {
       return volumeLost ? blocked("VOLUME_UNAVAILABLE") : { status: "retry" as const };
@@ -211,13 +218,23 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
 
   const scheduler = createG1Scheduler({ reconcileOnce });
   let scheduled = false;
+  function scheduleReceipts() {
+    if (scheduled || volumeLost) return;
+    scheduled = true;
+    scheduler.start();
+  }
+
   async function httpForRequest() {
     const host = await state();
-    if (receiptRuntime && !volumeLost && !scheduled) {
-      scheduled = true;
-      scheduler.start();
-    }
+    if (host.status === "ready" || host.code === "SIGNER_UNAVAILABLE") scheduleReceipts();
     return host.status === "ready" ? host.http : unavailable;
+  }
+
+  async function receiptHttpForRequest() {
+    const host = await configured();
+    if (host.status !== "ready") return unavailable;
+    scheduleReceipts();
+    return host.http;
   }
 
   return {
@@ -241,8 +258,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       getOffers: async (request: Request) => (await httpForRequest()).getOffers(request),
       preflight: async (request: Request) => (await httpForRequest()).preflight(request),
       postAction: async (request: Request) => (await httpForRequest()).postAction(request),
-      getAttempt: async (request: Request) => (await httpForRequest()).getAttempt(request),
-      getTransaction: async (request: Request, hash: string) => (await httpForRequest()).getTransaction(request, hash),
+      getAttempt: async (request: Request) => (await receiptHttpForRequest()).getAttempt(request),
+      getTransaction: async (request: Request, hash: string) => (await receiptHttpForRequest()).getTransaction(request, hash),
     },
     async status() {
       const host = await state();
