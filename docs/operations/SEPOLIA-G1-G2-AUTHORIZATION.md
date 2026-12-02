@@ -51,7 +51,7 @@ PublicNode e thirdweb reproduziram as leituras EIP-1898 do bloco pai e do bloco 
 
 O operador de prontidão retornou `FUNDING_RECONCILED_REVIEW_ONLY` no snapshot `0xbafa3b`, sem bloqueios naquele bloco. Confirmou seller nonce 0, buyer nonce 1, reservas acima e a margem I10 de `158576701403472` wei. A2 também observou nonce administrativo 29. A janela original vence em 02/12 às **01h43 BRT**. Após o vencimento, gere a renovação no mesmo diário para revisão por digest. Use o RPC de arquivo conforme o runbook. A sessão A1 recuperou o `Check` e a prontidão em Node com o proxy do ambiente habilitado, PublicNode como principal e thirdweb para leituras por hash.
 
-O preflight completo da primeira oferta ainda depende de RPC de arquivo. Na rodada de preparação, thirdweb devolveu HTTP 429 na leitura `eth_call` e PublicNode devolveu HTTP 403 em `eth_getBalance`. A próxima leitura comercial precisa manter os parâmetros de bloco por hash e os limites do operador.
+O `preview` de `positive-offer` retornou `READY_FOR_REVIEW` para o seller nonce 0 no bloco `0xbafa4a`, hash `0x3a0c09ea8f4b1990f00029e42e0c1f7b81aa29e649d7690fb56a8657fed31091`. Mediu 1.583.034 gas, com margem de 1.978.793 dentro do teto de 2.084.358. O operador precisou de leituras públicas espaçadas para evitar recusas do RPC. O comando rodou em modo `preview` com um adaptador local que permite apenas leituras e interrompe em 403/429. As verificações por hash foram preservadas. Repita o preflight na janela e no digest efetivamente autorizados.
 
 ```powershell
 $env:NODE_USE_ENV_PROXY = '1'
