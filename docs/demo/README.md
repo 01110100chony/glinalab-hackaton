@@ -1,6 +1,6 @@
 # LapLlace · Experiência Web (Editorial Financeiro · Grafite & Jade)
 
-Documentação operacional, visual e de demonstração do frontend do LapLlace (Desafio 09 · Hacklab Glina 2026) na branch `feat/frontend-core` (worktree `lapllace-a4`, reconciliada com `main` `fdca3c0`).
+Registro visual da entrega original de `feat/frontend-core` (worktree `lapllace-a4`, reconciliada com `main` `fdca3c0`). Para o fluxo público atual, use o [roteiro de 175 segundos](submissao-d09.md), o [registro da prévia](../evidence/preview-07-12.md) e as [capturas XML do Railway](../evidence/consultant-xml-railway.md#percursos-públicos).
 
 ## Direção visual, iconografia e movimento
 

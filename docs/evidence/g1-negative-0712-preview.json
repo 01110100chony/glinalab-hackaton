@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1",
+  "status": "REVIEW_ONLY_UNSIGNED",
+  "chainId": "11155111",
+  "instance": "g1-0712-contingencia-1",
+  "observedAtBlock": "12259557",
+  "observedBlockHash": "0x05966a4624be9b25406b9dfdaf2a3e08b946d8d4ef90ca35994ca67c444cbe5f",
+  "manifestSha256": "9789fa11cf94b53d4076bbfe7d2d2b55bd555d778fb5047838da616fbe2b996a",
+  "providers": [
+    "PublicNode",
+    "thirdweb"
+  ],
+  "latestSuggestedCutoffUtc": "2026-12-04T21:00:00Z",
+  "expectedPolicy": {
+    "configHash": "0xbe39f150753031a695e0250bb0cab8930045536ceb41990ef40f7f3e1baf5b32",
+    "activationEpoch": "1",
+    "failureMask": "2",
+    "primaryFailure": "3"
+  },
+  "transaction": {
+    "type": "EIP-1559",
+    "from": "0x1373ad68cb26254ea87e023d259c2896c36a6d19",
+    "to": "0x60f1386bc16364c9d167b7f6e537b9f8adbdd709",
+    "recipient": "0x3b67b0415603eccff4a24c7e1663af70cfa9c6ef",
+    "nonce": "0",
+    "amountAtoms": "30000000",
+    "data": "0xa9059cbb0000000000000000000000003b67b0415603eccff4a24c7e1663af70cfa9c6ef0000000000000000000000000000000000000000000000000000000001c9c380",
+    "valueWei": "0",
+    "gasLimit": "87717",
+    "maxFeePerGasWei": "10000016",
+    "maxPriorityFeePerGasWei": "10000000",
+    "maxTotalWei": "877171403472"
+  },
+  "simulation": {
+    "negativeStatus": "0x0",
+    "negativeGasUsed": "70173",
+    "negativeLogs": "0",
+    "controlStatus": "0x1",
+    "controlMask": "0",
+    "controlGasUsed": "118790",
+    "controlLogs": "1",
+    "senderAndRecipientAtomsBefore": [
+      "150000000",
+      "40000000"
+    ],
+    "senderWeiBefore": "299610000000000"
+  },
+  "approval": "Required for this exact scope with a preserved contingency"
+}

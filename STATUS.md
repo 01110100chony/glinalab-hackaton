@@ -2,9 +2,9 @@
 
 ## Delivery First · 02/12/2026
 
-- **Railway `effe0da` até 07/12, 23h59 BRT.** G2 concluiu oferta, proposta, dois approvals e liquidação pela interface anônima no corte `efdceb2`. Cinco recibos reconferidos em dois RPCs. G1 mantém `UNKNOWN`, sem tx ou recibo localizado e com a vaga preservada. Na leitura mais recente havia uma vaga pública G1, dois pares públicos G2, duas reservas da banca e uma contingência local por modalidade. [Aceite e capacidade](docs/evidence/preview-07-12.md#corte-bilíngue-em-0212) · [Recibos e gás](docs/evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
+- **Railway `0510e6f` até 07/12, 23h59 BRT.** G2 concluiu oferta, proposta, dois approvals e liquidação pela interface anônima no corte `efdceb2`. Cinco recibos reconferidos em dois RPCs. G1 mantém `UNKNOWN`, sem tx ou recibo localizado e com a vaga preservada. Em 02/12 às 20h15 BRT havia uma vaga pública G1, dois pares públicos G2, duas reservas da banca e uma contingência local por modalidade. [Aceite e capacidade](docs/evidence/consultant-xml-railway.md#gates-e-capacidade) · [Recibos e gás](docs/evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
 
-- **Copiloto e P11.** A interface anônima gerou e revisou candidatas com Luna e Decision 1.1 sem reservar vaga. O Lens ficou sem vínculo ao Market. A criação isolada passou em simulação nos dois RPCs com o orçamento combinado de estado e execução. A comparação local está disponível. A negativa G1, o piloto Sepolia de lastro e o binding P11 têm escopos operacionais próprios. [Copiloto](docs/evidence/preview-07-12.md#copiloto-sem-credencial-de-visitante) · [Preflight P11](docs/evidence/preview-07-12.md#p11-no-pool) · [Guia e submissão](docs/demo/submissao-d09.md)
+- **Copiloto e P11.** A interface anônima interpretou a solicitação XML com Luna e Decision 1.1, revisou, comparou localmente e conferiu a reimportação. O Lens ficou sem vínculo ao Market. A criação isolada passou em simulação nos dois RPCs com o orçamento combinado de estado e execução. A negativa G1, o piloto Sepolia de lastro e o binding P11 têm escopos operacionais próprios. [Ensaio XML](docs/evidence/consultant-xml-railway.md) · [Preflight P11](docs/evidence/preview-07-12.md#p11-no-pool) · [Guia e submissão](docs/demo/submissao-d09.md)
 
 ### Checkpoints anteriores
 

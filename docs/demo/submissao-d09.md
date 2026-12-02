@@ -84,9 +84,10 @@ Grave em português. Use a apresentação como abertura e recortes de tela para 
 
 ### Capturas e links para deixar prontos
 
-- Grave o comparativo permitido e bloqueado por consulta. Mantenha rede, ativo, valor e mensagem de regra legíveis. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer)
+- Grave o comparativo permitido e bloqueado por consulta. Mantenha rede, ativo, valor e mensagem de regra legíveis. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer) · [Captura permitida](screenshots/release-g1-consulta-permitida-1440.png) · [Captura bloqueada](screenshots/release-g1-consulta-bloqueada-1440.png)
 - Use o aceite **0712** na cena dos recibos da rodada hospedada. O cartão de referência de Mercado também tem recibos de um piloto anterior. Use o link do E11 para a rodada correta. [Recibo 0712](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd)
 - Mostre **Candidata**, **Revisada** e **Simulação local** nos respectivos estados. Use cerca de 12 segundos para **Ver registro auditável** e a reimportação do arquivo. Corte a espera e preserve os rótulos de origem. [Guia técnico](../operations/GUIA-DE-CONTINUIDADE.md) · [Capturas de referência](README.md#evidência-visual-docsdemoscreenshots)
+- Use os recortes do release para gravar sem nova negociação, com [resposta em português](screenshots/xml-01-resposta-pt-1440.png), [candidata](screenshots/xml-02-proposta-pt-1440.png), [registro](screenshots/xml-03-comparacao-pt-1440.png) e [reimportação em inglês](screenshots/xml-04-reimportacao-en-390.png). [Prova hospedada](../evidence/consultant-xml-railway.md)
 
 ## Checklist da equipe
 

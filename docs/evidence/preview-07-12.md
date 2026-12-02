@@ -47,6 +47,8 @@ PublicNode (reth v2.11.0-b9abbcc) e thirdweb (1.0) consultaram a mesma cabeça 1
 
 A negativa separada foi simulada em Sepolia com `TransferRestricted(3, 2, 1795929600, 210000000)`, 70.173 gas e zero logs. O operador prevê vincular calldata, máscara e snapshots ao eventual recibo com `status=0`. Um revert minerado gasta gás nativo. A prova de efeitos de negócio exige comparar os saldos dos tokens, os agregados e os eventos. A simulação existente e a consulta preventiva permanecem acessíveis. [Preflight negativo](../../infra/s02/i10-negative.md) · [Verificador do recibo](../../infra/s02/i10-negative-receipt.md)
 
+No lote 0712, PublicNode e thirdweb reproduziram a máscara 2 e o erro primário 3, com 70.173 gas e zero logs no cenário negativo, no bloco 12.259.557. O controle permitido consumiu 118.790 gas simulados e devolveu um evento. O pedido de aprovação está preparado para uma única negativa de 30 EURf no signer local de contingência, nonce 0 observado, com teto referencial de **877.171.403.472 wei**. O arquivo `REVIEW_ONLY_UNSIGNED` tem SHA-256 `fa75acc3f0ee7944820b0a53e8dbec4d594b48325b9505879f92fc7b0f6adbf0`. A assinatura requer autorização específica, decisão de uso da contingência e novo preflight. [Escopo preparado, bytes e snapshot](g1-negative-0712-preview.json)
+
 ### G2 · Mercado
 
 Dois contextos anônimos entraram como vendedor e comprador em `g2-0712-publico-1`, leram o livro, criaram a oferta e a proposta, autorizaram os valores exatos e concluíram o aceite pela interface. A admissão inicial retornou 503 antes de alocar a vaga. A segunda tentativa entrou sem repetir envios. A interface confirmou os cinco recibos e exibiu a liquidação ao vivo. [Cinco recibos, gás e taxas E11](s02-gas.md#e11--aceite-g2-do-lote-0712)
@@ -69,4 +71,16 @@ O `MarketLens` incorpora um `market` imutável. O perfil hospedado não possui L
 
 ## Corte bilíngue em 02/12
 
-O deploy `774cc4fc-dcd0-48ba-b1bf-e5f33499d6fb` serviu o runtime `effe0dae1d19ea697ba89906247c01fed0f3b15a`. A leitura em 02/12 às 19h58 BRT conferiu o diário G1 ainda pendente e os estados G2 registrados. Havia **uma instância pública G1** sem admissão consumida e **dois pares G2 públicos**. As duas reservas por modalidade estavam intactas. Cada modalidade mantém uma contingência local. O host tem 15 signers participantes e a contingência usa os outros três. A janela de admissão encerra em `2026-12-08T03:00:00Z`, equivalente à virada de 07/12 para 08/12 BRT. Consultas públicas dispensam vaga. [Deploy e hashes](../operations/GUIA-DE-CONTINUIDADE.md#ponto-de-partida) · [Q10 do corte](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46976005842)
+O deploy `774cc4fc-dcd0-48ba-b1bf-e5f33499d6fb` serviu o runtime `effe0dae1d19ea697ba89906247c01fed0f3b15a`. A leitura em 02/12 às 19h58 BRT conferiu o diário G1 ainda pendente e os estados G2 registrados. Havia **uma instância pública G1** sem admissão consumida e **dois pares G2 públicos**. As duas reservas por modalidade estavam intactas. Cada modalidade mantém uma contingência local. O host tem 15 signers participantes e a contingência usa os outros três. A janela de admissão encerra em `2026-12-08T03:00:00Z`, equivalente à virada de 07/12 para 08/12 BRT. Consultas públicas dispensam vaga. [Bootstrap do corte](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46976005496) · [Q10 do corte](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46976005842)
+
+## Corte com XML auditável
+
+Em 02/12 às 20h15 BRT, o Railway serviu `0510e6f901814f5eab38c10a2fb080d48871c69b`. Os hashes do servidor e do build conferiram com o tar Q10. A jornada anônima confirmou chat PT/EN com fontes, interpretação de XML por Luna e Decision 1.1, revisão, comparação local, exportação e reimportação com digest verificado. A leitura do SQLite confirmou a pendência G1, as vagas e reservas. [Identidade do artefato, capturas e reprodução](consultant-xml-railway.md)
+
+## Escopos que dependem de autorização própria
+
+| Operação | Prova e limite disponíveis | Condição mínima de execução |
+| --- | --- | --- |
+| Negativa G1 | [Preflight 0712](g1-negative-0712-preview.json), 87.717 gas de limite, zero valor nativo de envio, 877.171.403.472 wei de teto referencial. | Proprietário aprova escopo e uso da contingência. A1/A2 congela novo snapshot, nonce, teto e validade. A carteira de contingência assina localmente. Em seguida, verifique revert, causa e efeitos. |
+| Binding P11 | [Criação isolada](../../infra/s02/lens-preflight.md#criação-isolada-para-o-pool-0712) comprovada por simulação. Um Lens tem teto referencial de 2.917.464.600.000.000 wei. | Proprietário aprova um Market específico e o envelope fresco. O operador administra o deploy localmente e vincula apenas o endereço verificado no recibo. |
+| Piloto Lastro | [Anvil](d09-delivery-evidence.md#evidências-locais-do-nível-difícil) mediu 3.968.913 unidades de gás para seu lote. | A2 prepara preflight Sepolia com contratos auxiliares, atestador/minter e custos efetivos da rede. Proprietário aprova o piloto isolado e a custódia. |
