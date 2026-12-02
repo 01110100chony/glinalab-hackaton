@@ -43,21 +43,22 @@ O proprietário autorizou somente os dois fundings acima. A carteira administrat
 
 O operador reconciliou `fund-seller` na Sepolia no bloco 12.248.281, hash `0x361ad57b10c2e7b3ddcb3db717a6015325f5488946c1f430d836314e72636ee4`. O recibo confirmou `status=1`, 204.600 gas, custo de 20.460.001.636.800 wei e aumento de 598.309.095.729.440 wei no saldo nativo do seller entre os dois blocos canônicos. O débito administrativo foi 618.769.097.366.240 wei, dentro do teto. [Transação Sepolia](https://sepolia.etherscan.io/tx/0x959e41101233b57d4d026bc601fdeac62b005269eda58aaccf97defc0d15646b)
 
-`fund-buyer` é a próxima operação autorizada. O preflight completo depende das leituras EIP-1898 por hash. Na sessão de A1, os RPCs públicos recusaram essas leituras ou limitaram a consulta. Preserve o nonce 28, o digest e os limites acima ao repetir com o RPC de arquivo autorizado.
+`fund-buyer` está confirmado na Sepolia. O operador retornou `CONFIRMED` para o nonce 28 no bloco 12.253.737 (`0xbafa29`), hash `0x59f3f93fcc4c022dbe4c9bdad328a6399fd87d7b8ba483a44fc4a89ade2eee5d`, índice 46. O recibo tem status `0x1`, 21.000 gas e custo de 2.100.000.168.000 wei. [Transação Sepolia](https://sepolia.etherscan.io/tx/0x7318ef7f637a895b05238d4ff480778bf4eccd16cde6e69cffe37da624c9ed83)
 
-### Concluir funding do buyer
+PublicNode e thirdweb reproduziram as leituras EIP-1898 do bloco pai e do bloco do recibo. O buyer passou de `275306198266416` para `804138204693296` wei, crédito exato de `528832006426880`. O saldo do seller no bloco do buyer foi de `598309095729440` wei. O administrador passou de `225009882741301899` para `224478950734707019` wei, débito de `530932006594880` incluindo gas. O mesmo diário preserva o intento com o hash original. O `Check` e a prontidão validam o recibo ao consultar a rede. Reutilize os dois fundings confirmados em I20.
 
-No PowerShell que tem `SEPOLIA_ARCHIVE_RPC_URL` configurado, use o operador local da raiz do projeto. O modo `Execute` repete o preflight, confere o recibo do seller, o nonce 28, o destinatário, o valor e as taxas autorizados. Se já houver intento, ele reconcilia pelo hash gravado. Consulte o resultado após duas confirmações.
+### Preparar I20 após os fundings
+
+O operador de prontidão retornou `FUNDING_RECONCILED_REVIEW_ONLY` no snapshot `0xbafa3b`, sem bloqueios naquele bloco. Confirmou seller nonce 0, buyer nonce 1, reservas acima e a margem I10 de `158576701403472` wei. A2 também observou nonce administrativo 29. A janela original vence em 02/12 às **01h43 BRT**. Após o vencimento, gere a renovação no mesmo diário para revisão por digest. Use o RPC de arquivo conforme o runbook. A sessão A1 recuperou o `Check` e a prontidão em Node com o proxy do ambiente habilitado, PublicNode como principal e thirdweb para leituras por hash.
+
+O preflight completo da primeira oferta ainda depende de RPC de arquivo. Na rodada de preparação, thirdweb devolveu HTTP 429 na leitura `eth_call` e PublicNode devolveu HTTP 403 em `eth_getBalance`. A próxima leitura comercial precisa manter os parâmetros de bloco por hash e os limites do operador.
 
 ```powershell
-Set-Location -LiteralPath 'C:\projetos2026\glinalab-laplace\glinalab-laplace'
-if (-not $env:SEPOLIA_ARCHIVE_RPC_URL) { throw 'RPC de arquivo autorizado indisponível neste PowerShell.' }
-& '.\.local\coordination\i20-funding-owner.ps1' -Actor buyer -Mode Execute
-# Após a segunda confirmação
+$env:NODE_USE_ENV_PROXY = '1'
 & '.\.local\coordination\i20-funding-owner.ps1' -Actor buyer -Mode Check
 ```
 
-Em 01/12, a reconciliação do diário retornou `NO_INTENT` e a leitura Sepolia retornou `latest = pending = 28`, com `275.306.198.266.416 wei` no buyer. O `preview` completo retornou HTTP 429 no RPC público de arquivo. Execute no ambiente com o RPC de arquivo autorizado configurado, preservando as leituras por hash com canonicalidade. Teto de `554.755.910.574.704 wei`, incluindo o crédito de `528.832.006.426.880 wei`.
+A2 preparou a referência de 12 etapas, todas sem funding. Teto comercial total de `1263870602219264` wei, com `643504802960752` para a rodada positiva e `620365799258512` para preparação da negativa, suspensão, revert e restauração. A referência usa 30 EURf, proposta a 1.078.000 micros e approvals exatos. Dependa dos IDs, `termsHash`, nonces e gás medidos a cada recibo. Preserve as reservas de restauração e a limpeza separada. [Renovação e sequência por recibo](../../infra/s02/market-i20.md#sequência-por-recibo-da-renovação)
 
 ### Próximas autorizações agrupadas
 

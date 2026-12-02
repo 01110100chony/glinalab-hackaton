@@ -77,7 +77,9 @@ Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `
 
 O volume de 500 MB montado em `/data` manteve o mesmo ID `3f4bd2d1-1def-4776-94c8-2a643094fc4b`. Após ajuste não recursivo do dono do mountpoint, o UID 65534 escreveu o SQLite descartável às 23:45:51Z. O novo PID 1 iniciou às 23:46:31Z. O mesmo UID reabriu o banco às 23:47:38Z, com o mesmo marcador SHA-256 `19257278746b000671d8395504f6078e82e50d13e6939c4056d178da2d3e7185`. Health voltou a 200, com os mesmos hashes do runtime. Removemos apenas o arquivo e a pasta descartáveis depois da leitura.
 
-O Orca abriu a página inicial e `/mercado` em navegador pelo túnel SSH restrito ao loopback. A transferência indicou que aguardava ativação e o Mercado exibiu a indisponibilidade de `/api/offers`. A consulta confirmou G1/G2 inativos, sem arquivos de signer configurados e sem domínio público. O percurso público depende do domínio HTTPS e de um perfil autorizado.
+O Orca abriu a página inicial e `/mercado` em navegador pelo túnel SSH restrito ao loopback. A transferência indicou que aguardava ativação e o Mercado exibiu a indisponibilidade de `/api/offers`. A consulta confirmou G1/G2 inativos e sem arquivos de signer configurados.
+
+Em 01/12 às 22h09 BRT, a CLI registrou o domínio HTTPS padrão como `ACTIVE`, porta 8080, sobre o mesmo deploy SUCCESS. GET anônimo de `/api/health`, `/`, `/mercado` e um asset estático respondeu HTTP 200. Home e Mercado responderam sem `Set-Cookie`. A5 verificou dois contextos Chromium novos, a 1440 e 390 px, sem cookies, aquisição de sessão ou overflow horizontal. Um asset público conferiu byte a byte com o tar. As consultas de transferência e de ofertas retornaram 503 nos dois contextos. Use o link público para navegação e evidências, com os casos de apoio do Q21 enquanto as operações dependerem de perfis autorizados. [Demo pública](https://glinalab-hackaton-production.up.railway.app/) · [Q21](Q21.md)
 
 ## Ativação de G1
 
