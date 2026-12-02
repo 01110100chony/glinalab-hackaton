@@ -26,3 +26,7 @@
 ## Submissão
 
 O pacote reúne os sete campos da plataforma, as declarações e o pitch de 175 segundos. A equipe grava, publica o vídeo e confirma a submissão. [Guia de avaliação e submissão](../demo/submissao-d09.md) · [Repositório](https://github.com/01110100chony/glinalab-hackaton)
+
+## Copiloto sem credencial de visitante
+
+O deploy `80e948b3-1ff7-420b-b815-852c123a48f4` corresponde ao SHA `048d7f124a56762ceb3b31ab1a12efdbe1854c6b` e ao tar Linux SHA-256 `28a29f2beadbc6943ff8350ed15e08f0b24c3b87e9919d615739a448c27b2364`. Em uma janela anônima, o Copiloto gerou e revisou uma candidata com Luna e Decision 1.1 pelo fluxo hospedado. A segunda janela recebeu histórico vazio. Nenhuma janela precisou de sessão de mercado ou chave de provedor. A cota de até 100 análises continua no SQLite, até 07/12/2026 às 23h59 BRT. As chaves são variáveis do serviço Railway. [Copiloto](https://glinalab-hackaton-production.up.railway.app/?view=policies) · [Q10 Linux](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46946522562)

@@ -4,7 +4,7 @@
 
 - **Prévia até 07/12, 23h59 BRT.** Provisionamento confirmado para 6 G1 e 6 G2. Perfis G1 e G2 ativos com sessões de até 20 minutos, duas vagas por modalidade reservadas à banca e uma contingência local. O diário e as verificações do host estão reunidos nas evidências da prévia. [Prévia e evidências](docs/evidence/preview-07-12.md) · [Orçamento aprovado](docs/operations/preview-07-12.json)
 
-- **Release `71909a9`.** Publicado com contingência RPC de leitura, acesso reservado pela interface e persistência confirmada. Resta uma vaga pública de cada modalidade e as quatro da banca permanecem disponíveis. O Copiloto confirmou geração e revisão com Luna e Decision 1.1. O comparativo P11 e o aceite transacional público seguem abertos. [Evidências do release](docs/evidence/preview-07-12.md#release-hospedado) · [Guia e submissão](docs/demo/submissao-d09.md)
+- **Copiloto público `048d7f1`.** Geração e revisão com Luna e Decision 1.1 confirmadas na interface em navegador anônimo, sem reservar vaga. O release do pool documentou uma vaga pública por modalidade e quatro vagas da banca. O comparativo P11 no host e o aceite transacional público seguem abertos. [Evidências do Copiloto](docs/evidence/preview-07-12.md#copiloto-sem-credencial-de-visitante) · [Guia e submissão](docs/demo/submissao-d09.md)
 
 ### Checkpoints anteriores
 
