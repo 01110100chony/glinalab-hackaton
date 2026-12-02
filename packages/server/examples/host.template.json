@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1",
+  "catalogPath": "/run/lapllace/replace-with-private-catalog.json",
+  "manifestPath": "/run/lapllace/replace-with-verified-manifest.json",
+  "manifestSha256": "REPLACE_WITH_APPROVED_SHA256",
+  "volumeId": "REPLACE_WITH_VOLUME_IDENTIFIER",
+  "limits": {
+    "maxGas": "200000",
+    "maxFeePerGas": "1000000000",
+    "maxPriorityFeePerGas": "100000000",
+    "maxCostWei": "200000000000000",
+    "maxAmountAtoms": "30000000",
+    "maxActions": 1,
+    "windowMs": 300000
+  }
+}

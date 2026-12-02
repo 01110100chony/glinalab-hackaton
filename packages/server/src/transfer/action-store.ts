@@ -1,11 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import type { DemoAction, Hash32, TransactionState } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
 import { openDatabase } from "../database.ts";
 import { ensureLeaseSchema, lookupActiveRealLease } from "../session/leases.ts";
+import { installRehearsal, rehearsalJournal } from "../session/rehearsal-journal.ts";
+import { rehearsalStep } from "../session/rehearsal.ts";
+import type { Rehearsal } from "../session/rehearsal.ts";
 import { atomic, checkedActionUpdate, checkedHash, expectChange, transactionHashPattern, transitionSources } from "./action-state.ts";
 import type { ActionUpdate } from "./action-state.ts";
+import { executionClaims } from "./execution-claim.ts";
 
 const route = "/api/demo-actions";
 
@@ -16,6 +21,7 @@ export type TransferAdmission = Readonly<{
   maxActions: number;
   windowMs: number;
   bindingHash: string;
+  rehearsal?: Rehearsal;
 }>;
 type ActionRow = {
   request_id: string;
@@ -29,6 +35,9 @@ type ActionRow = {
   receipt_block_hash: Hash32 | null;
   receipt_block_number: string | null;
 };
+type Reservation =
+  | { ok: true; created: boolean; action: ReturnType<typeof snapshot>; claimId?: string }
+  | { ok: false; code: "INVALID_INPUT" | "NOT_AUTHORIZED" | "IDEMPOTENCY_CONFLICT" | "TX_STATUS_UNKNOWN" };
 
 function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -63,8 +72,23 @@ function pendingAction(row: ActionRow) {
   };
 }
 
+/** Look up an attempt without opening a writer or migrating an empty journal. */
+export function readTransferAction(path: string, scope: Lease & ({ key: string } | { txHash: Hash32 })) {
+  using database = new DatabaseSync(path, { readOnly: true });
+  const lease = lookupActiveRealLease(database, scope.token, Date.now());
+  if (lease?.kind !== "real" || lease.instanceId !== scope.instanceId ||
+      !database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'demo_transfer_actions'").get()) return null;
+  const match = "key" in scope ? "key_hash" : "tx_hash";
+  const value = "key" in scope ? hash(scope.key) : checkedHash(scope.txHash);
+  const row = database.prepare(`
+    SELECT * FROM demo_transfer_actions WHERE lease_token_hash = ? AND route = ? AND instance_id = ? AND ${match} = ?
+  `).get(lease.tokenHash, route, scope.instanceId, value) as ActionRow | undefined;
+  return row ? snapshot(row) : null;
+}
+
 export function openTransferActionStore(path: string) {
   const database = openDatabase(path);
+  let claims: ReturnType<typeof executionClaims>;
   try {
     ensureLeaseSchema(database);
     database.exec(`
@@ -110,6 +134,7 @@ export function openTransferActionStore(path: string) {
         )
         BEGIN SELECT RAISE(ABORT, 'Transfer action is pending'); END;
     `);
+    claims = executionClaims(database);
   } catch (error) {
     database.close();
     throw error;
@@ -144,6 +169,7 @@ export function openTransferActionStore(path: string) {
     close: () => database.close(),
     // BEGIN IMMEDIATE checks that SQLite can begin a writer transaction.
     assertWritable: () => atomic(database, () => undefined),
+    installRehearsal: (profile: Rehearsal) => installRehearsal(database, profile),
 
     /** Reads a scoped idempotency result before the executor calls preflight. */
     lookupReservation({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }) {
@@ -158,8 +184,9 @@ export function openTransferActionStore(path: string) {
       return persistedReservation(lease.tokenHash, hash(idempotencyKey), hash(JSON.stringify(canonicalTransfer(input))));
     },
 
-    /** Only a newly created reservation may initiate the future submission path. */
-    reserve({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown }, admission?: TransferAdmission) {
+    /** New or explicitly recovered CREATED reservations can claim execution. */
+    reserve({ token, instanceId, idempotencyKey, input }: Lease & { idempotencyKey: string; input: unknown },
+      admission?: TransferAdmission, execution?: { recover: boolean }): Reservation {
       if (typeof idempotencyKey !== "string" || idempotencyKey.trim().length === 0 ||
           !isDemoAction(input) || input.action !== "TRANSFER") {
         return { ok: false as const, code: "INVALID_INPUT" as const };
@@ -173,8 +200,22 @@ export function openTransferActionStore(path: string) {
         if (lease?.kind !== "real" || lease.instanceId !== instanceId) {
           return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         }
+        const policy = admission?.rehearsal;
+        const journal = rehearsalJournal(database, "g1", instanceId, policy);
+        const step = rehearsalStep(policy, "sender", input)?.number;
         const existing = persistedReservation(lease.tokenHash, keyHash, bodyHash);
-        if (existing) return existing;
+        if (existing) {
+          if (!execution?.recover || !existing.ok || existing.action.state !== "CREATED") return existing;
+          const binding = database.prepare("SELECT binding_hash FROM demo_transfer_admissions WHERE request_id = ?")
+            .get(existing.action.requestId)?.binding_hash;
+          if (!journal.canReserve(step, existing.action.requestId) || !lease.pending ||
+              binding !== admission?.bindingHash || (admission && BigInt(input.args.amountAtoms) > admission.maxAmountAtoms)) {
+            return { ok: false as const, code: "NOT_AUTHORIZED" as const };
+          }
+          const claimId = claims.claim(existing.action.requestId, now);
+          return claimId ? { ...existing, claimId } : existing;
+        }
+        if (!journal.canReserve(step)) return { ok: false as const, code: "NOT_AUTHORIZED" as const };
         if (lease.pending || pendingForInstance.get(SEPOLIA_CHAIN_ID, instanceId)) {
           return { ok: false as const, code: "TX_STATUS_UNKNOWN" as const };
         }
@@ -188,12 +229,17 @@ export function openTransferActionStore(path: string) {
         }
         const requestId = randomUUID();
         expectChange(insert.run(requestId, lease.tokenHash, SEPOLIA_CHAIN_ID, instanceId, route, keyHash, bodyHash, payload).changes);
+        journal.bind(step, requestId);
         if (admission) {
           expectChange(database.prepare("INSERT INTO demo_transfer_admissions VALUES (?, ?, ?, ?)")
             .run(requestId, instanceId, now, admission.bindingHash).changes);
         }
         expectChange(setPending.run(1, lease.tokenHash).changes);
-        return { ok: true as const, created: true, action: snapshot(byRequestId.get(requestId) as ActionRow) };
+        const action = snapshot(byRequestId.get(requestId) as ActionRow);
+        if (!execution) return { ok: true as const, created: true, action };
+        const claimId = claims.claim(requestId, now);
+        if (!claimId) throw new Error("Initial execution claim unavailable");
+        return { ok: true as const, created: true, action, claimId };
       });
     },
 
@@ -243,12 +289,23 @@ export function openTransferActionStore(path: string) {
     },
 
     /** Trusted metadata only. Receipt observations must already be verified by the caller. */
-    record(update: ActionUpdate, activeLease?: Lease) {
+    releaseClaim: claims.release,
+    assertClaim: claims.assertCurrent,
+
+    record(update: ActionUpdate, activeLease?: Lease, claimId?: string, rehearsal?: Rehearsal) {
       const { requestId, state } = update;
       const { nonce, txHash, blockHash, blockNumber } = checkedActionUpdate(update);
       return atomic(database, () => {
         const row = byRequestId.get(requestId) as ActionRow | undefined;
         if (!row) throw new Error("Unknown action request");
+        if (state === "SIGNED") {
+          claims.assertCurrent(requestId, claimId);
+          const step = rehearsalStep(rehearsal, "sender", JSON.parse(row.payload));
+          if (step && nonce !== String(step.nonce) ||
+              !rehearsalJournal(database, "g1", row.instance_id, rehearsal).matches(step?.number, requestId)) {
+            throw new Error("Transfer rehearsal is closed or unbound");
+          }
+        }
         if (activeLease) {
           const lease = lookupActiveRealLease(database, activeLease.token, Date.now());
           if (state !== "SIGNED" || lease?.kind !== "real" || !lease.pending ||

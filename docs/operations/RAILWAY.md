@@ -7,6 +7,7 @@ O serviço `glinalab-hackaton` em `production` já tem um volume de 500 MB monta
 Monte o candidato em Linux x64 com Node 24.14.1 e npm 11.11.0, a partir da raiz do monorepo, no SHA escolhido para a entrega.
 
 ```sh
+python3 -B scripts/materialize-next.py
 npm ci
 NEXT_TELEMETRY_DISABLED=1 LAPLACE_BUILD_STANDALONE=1 npm run build
 mkdir -p .local
@@ -15,6 +16,8 @@ node scripts/smoke-web-runtime.mjs .local/railway-runtime
 ```
 
 O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os avisos de licença, os links internos e o inventário. O commit final deve incluir os avisos revisados com a evidência Q10. Uma instalação completa de `node_modules` no serviço inclui componentes que o pacote standalone deixa de fora. Use o processo Node com o diretório de runtime como raiz e o comando `node apps/web/server.js`.
+
+O mesmo pacote inclui `apps/web/run-market-admission.mjs` para a admissão privada de I20. O smoke chama `--check` sem perfil e exige `unavailable`, código 1 e ausência de arquivos. Com o perfil aprovado e um destino novo em diretório privado, `--check` verifica a prontidão sem reservar sessões. `--issue` usa o emissor e o SQLite do host para gerar os arquivos privados de cada ator. O launcher é um comando local separado do servidor HTTP.
 
 | Ajuste do serviço | Valor |
 |---|---|
@@ -28,13 +31,55 @@ O runtime é o conteúdo auditado de `.local/railway-runtime`. Preserve os aviso
 
 Verifique o inventário, as atribuições e o smoke da extração Linux antes de promover o candidato. Com deploy por GitHub, confirme que a configuração do serviço aguarda os checks de CI. [Standalone do Next.js](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [Wait for CI do Railway](https://docs.railway.com/deployments/github-autodeploys)
 
+Para promover um candidato, recupere `runtime.tar` e `release-report.json` do mesmo run Q10 aprovado e confira os bytes antes de montar o runtime. O verificador é somente leitura e exige o SHA completo do candidato, os resultados do artefato Linux e o digest do tar. Ele pressupõe a origem do relatório no run de CI correspondente.
+
+```sh
+python3 -B infra/q10/prerelease.py --verify-promotion "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR"
+```
+
+Use esses bytes na promoção aprovada. O branch de validação pode receber checkpoints enquanto o branch associado ao serviço permanece no último deploy aprovado.
+
+Para preparar o contexto fora do repositório, use `python3 -B infra/q10/prepare_railway.py "$CANDIDATE_SHA" "$Q10_ARTIFACT_DIR" "$UPLOAD_DIR"`. O script revalida o par, copia o tar e gera um Dockerfile com a mesma imagem Node usada no smoke. Nenhum fonte, `.env` ou log do runner entra na imagem. Antes da promoção, verifique que o processo como UID/GID `65534:65534` pode abrir o volume e os arquivos privados do serviço e que health usa `/api/health`. O contexto aprovado pode ser enviado com `railway up "$UPLOAD_DIR" --path-as-root --project "$PROJECT_ID" --environment production --service glinalab-hackaton`. Use o serviço existente e o `CMD` da imagem. [Dockerfile no Railway](https://docs.railway.com/builds/dockerfiles) · [Envio por diretório](https://docs.railway.com/cli/up)
+
+### Preparar a promoção no Windows
+
+Use o SHA completo e o ID do run `Q10 Linux candidate verification` da mesma ref. Deixe os diretórios de download e upload fora da worktree. A preparação abaixo é local. O envio usa o projeto `49a82319-688d-487b-82ca-acfe0bd0ceb5`, o serviço `glinalab-hackaton` e o ambiente `production`, que a CLI confirmou na checagem de 01/12.
+
+```powershell
+$run = gh run view $q10RunId --json headSha,conclusion,workflowName | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $run.workflowName -ne 'Q10 Linux candidate verification' `
+    -or $run.conclusion -ne 'success' -or $run.headSha -cne $candidateSha) {
+    throw 'O run Q10 não confirma o SHA candidato.'
+}
+gh run download $q10RunId --name "q10-runtime-$candidateSha" --dir $artifactDir
+if ($LASTEXITCODE -ne 0) { throw 'Artefato Q10 indisponível.' }
+python -B infra/q10/prepare_railway.py $candidateSha $artifactDir $uploadDir
+if ($LASTEXITCODE -ne 0) { throw 'Contexto preservado sem promoção.' }
+```
+
+A verificação SSH de 01/12 encontrou `/data` com proprietário `0:0` e modo `755`. No serviço atual, o operador SSH tem UID 0. Nos caminhos previstos, `lapllace.sqlite`, os arquivos auxiliares e `.lapllace-g1-volume` ainda estavam ausentes. O UID `65534` do novo runtime precisa gravar no diretório pai para que SQLite crie WAL e SHM. Na virada aprovada, confirme de novo o mountpoint e eventuais arquivos existentes. Ajuste somente o proprietário de `/data` e dos arquivos do LapLlace que precisarem de acesso, para `65534:65534`, sem operação recursiva. Inicialize o banco e o marcador com modo `0600` apenas se ausentes. Preserve outros arquivos, volume e plano. Valide health e a reabertura do banco no contêiner novo antes de habilitar admissões.
+
 ## Validação do host
 
+Valide promoção, persistência e acesso público como resultados distintos. Confirme primeiro os hashes do tar e do relatório Q10. No runtime, compare os hashes de `apps/web/server.js` e `apps/web/.next/BUILD_ID` aos mesmos membros do tar. Confira o UID do processo e a montagem do volume. Só habilite perfis após a prova correspondente de prontidão e com o envelope aplicável.
+
 1. Pelo shell autorizado, confira a versão do Node, o volume `/data` e a conectividade para o RPC Sepolia. A chave do deploy em Sepolia permanece no keystore local do proprietário.
-2. Com o script de S02, grave em um SQLite descartável sob `/data`. Após reinício ou recriação com o mesmo volume, confirme a leitura do valor e limpe somente o arquivo de teste. Separe esse resultado do smoke HTTP.
-3. Verifique `/api/health`, página e assets, fluxo de sessão e consumo de memória no limite de 512 MB. O teste de transferência real em I10 ainda depende do manifesto on-chain e da API integrada. Use um único deploy por candidato verificado para preservar os créditos.
+2. Com o [script de S02](../../infra/s02/sqlite-probe.mjs), grave em um SQLite descartável sob `/data` usando o UID/GID 65534 do runtime. Reinicie o mesmo deploy e verifique o marcador com o mesmo UID. Use o início do PID 1 ou uma identidade de instância diferente para comprovar o reinício. Remova somente a pasta e o arquivo descartáveis do UUID usado.
+3. Verifique `/api/health`, página e assets no runtime. Registre domínio HTTPS e navegação anônima em etapa própria. Q11/Q12 fecham a admissão e os fluxos com duas sessões. Use um deploy por candidato verificado.
 
 O volume está disponível no runtime do serviço. Execute a verificação de disco no contêiner em execução. [Volumes do Railway](https://docs.railway.com/volumes)
+
+Os [templates de runtime](../../packages/server/examples/README.md) documentam configuração offline inicial e perfis autenticados de ensaio. O harness aceita o diretório de stage pelo `LAPLACE_TEST_STANDALONE_ROOT` e usa o launcher da própria extração. No Windows Turbopack com Anvil, os sete casos de G1/G2/G3 passaram. O ensaio com atores e signers aprovados fica para o host promovido.
+
+### Promoção observada de 10816ab
+
+Em 01/12, Railway registrou o deploy `14c42e93-b3c1-4778-ba72-bf1a3f8c824f` em `production` como SUCCESS, com imagem `sha256:52627c288e1ddaf32f242abbaed1249dcb31b23601979a5ce48b4cb636e20f9a`. Os SHA-256 do `server.js` e do `BUILD_ID` em execução conferiram com o tar Q10. O processo executou Node 24.14.1 com UID/GID 65534. Health, página e um asset retornaram HTTP 200 no loopback do serviço. [Parecer Q10](../../infra/q10/release-review-10816ab.md)
+
+O volume de 500 MB montado em `/data` manteve o mesmo ID `3f4bd2d1-1def-4776-94c8-2a643094fc4b`. Após ajuste não recursivo do dono do mountpoint, o UID 65534 escreveu o SQLite descartável às 23:45:51Z. O novo PID 1 iniciou às 23:46:31Z. O mesmo UID reabriu o banco às 23:47:38Z, com o mesmo marcador SHA-256 `19257278746b000671d8395504f6078e82e50d13e6939c4056d178da2d3e7185`. Health voltou a 200, com os mesmos hashes do runtime. Removemos apenas o arquivo e a pasta descartáveis depois da leitura.
+
+O Orca abriu a página inicial e `/mercado` em navegador pelo túnel SSH restrito ao loopback. A transferência indicou que aguardava ativação e o Mercado exibiu a indisponibilidade de `/api/offers`. A consulta confirmou G1/G2 inativos e sem arquivos de signer configurados.
+
+Em 01/12 às 22h09 BRT, a CLI registrou o domínio HTTPS padrão como `ACTIVE`, porta 8080, sobre o mesmo deploy SUCCESS. GET anônimo de `/api/health`, `/`, `/mercado` e um asset estático respondeu HTTP 200. Home e Mercado responderam sem `Set-Cookie`. A5 verificou dois contextos Chromium novos, a 1440 e 390 px, sem cookies, aquisição de sessão ou overflow horizontal. Um asset público conferiu byte a byte com o tar. As consultas de transferência e de ofertas retornaram 503 nos dois contextos. Use o link público para navegação e evidências, com os casos de apoio do Q21 enquanto as operações dependerem de perfis autorizados. [Demo pública](https://glinalab-hackaton-production.up.railway.app/) · [Q21](Q21.md)
 
 ## Ativação de G1
 
@@ -71,3 +116,9 @@ A navegação pública exibe as evidências de implantação sem cookie de lease
 No modo real, configure `LAPLACE_G1_PUBLIC_ORIGIN` (origem HTTPS exata), `LAPLACE_G1_ADMISSION_KEY` (32 bytes aleatórios em base64url no cofre do host), `LAPLACE_G1_PUBLIC_INSTANCE_IDS` (IDs separados por vírgulas), `LAPLACE_G1_MAX_ACQUISITIONS` e `LAPLACE_G1_ACQUISITION_WINDOW_MS` (inteiros positivos). Gere o segredo uma vez pelo operador e mantenha-o estável nos reinícios. A quota é global ao SQLite e se aplica também a navegadores que apagam cookies. Ela limita a velocidade de consumo; um visitante persistente ainda pode esgotar as vagas públicas ao longo de várias janelas.
 
 Reserve QA, ensaio e banca no inventário global antes de planejar o deploy. Escolha os IDs da janela ao verificar o perfil. Monte somente catálogo, manifesto, digest e signers participantes correspondentes no runtime. Um visitante não escolhe o perfil. Antes de trocar um perfil com tráfego, suspenda novas admissões e preserve o runtime anterior até expirarem os leases ativos e o reconciliador resolver todas as tentativas CREATED, SIGNED, BROADCAST ou UNKNOWN. Se o estado estiver indeterminado, adie a troca. Mantenha o mesmo SQLite e volume. O acesso da banca usa o mesmo botão anônimo. [Planejador S02 e custos](../../infra/s02/pool-planner.md)
+
+## Ativação do leitor P11
+
+Após I20 e liberação de G3, use a evidência `VERIFIED_DEPLOYMENT` do [operador do Lens](../../infra/s02/lens-preflight.md). O arquivo UTF-8 de até 2.048 bytes contém `schemaVersion: "1"`, `chainId: "11155111"`, `marketManifestHash` com prefixo `0x`, `market` e `lens: { address, codeHash }`. Fixe seu caminho absoluto em `LAPLACE_G3_LENS_CONFIG_PATH` e o SHA-256 dos bytes em `LAPLACE_G3_LENS_CONFIG_SHA256`, sem prefixo. Reinicie o host após montar a configuração. O [manifesto do piloto G2](../evidence/market-sepolia-pilot.manifest.json) identifica os atores já vinculados.
+
+P11 usa o lease G2 existente em modo de leitura. O adapter confere o runtime do Lens e seu `market()` no snapshot canônico da comparação. Sem binding verificado, a comparação retorna `503 SNAPSHOT_UNAVAILABLE` e G2 conserva seu estado próprio. O leitor não aciona o provider de assinatura ou o reconciliador.

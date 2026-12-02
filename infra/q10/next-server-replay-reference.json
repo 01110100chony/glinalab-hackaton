@@ -1,0 +1,13 @@
+{
+  "candidateSha": "3ff346e86e8d66860afde3e6261eb079227e9c3a",
+  "target": "linux/x64",
+  "runUrl": "https://github.com/01110100chony/glinalab-hackaton/actions/runs/46582021696/job/142418681767",
+  "runtimeTarSha256": "4f59643bf243cf56b35fab9485fae5f9d901bc965cfd11a174da780a638f9260",
+  "phases": { "archive": "passed" },
+  "attributionEvidence": { "sha256": {
+    "node_modules/next/dist/compiled/next-server/app-page-turbo-experimental.runtime.prod.js": "40b5be17576272d876fbaec6507dc9b9324e6358907fa5b3132434a0c4e04ed8",
+    "node_modules/next/dist/compiled/next-server/app-page-turbo.runtime.prod.js": "211571517b965cdce52d54c546dd33c95d14737e8f855e17a4a2bb8f4061a795",
+    "node_modules/next/dist/compiled/next-server/app-route-turbo.runtime.prod.js": "4257dfbf9cc1ac8d7365fee2cb48af345173680d27cd3fff0df0986714bff836",
+    "node_modules/next/dist/compiled/next-server/pages-turbo.runtime.prod.js": "c942ce0e1225d5173eb2c42dd9958727ae30c6a0e522b0ca939a2f9576c30f39"
+  } }
+}

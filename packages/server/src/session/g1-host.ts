@@ -9,6 +9,7 @@ import type { G1ExecutionConfig, G1SignerBinding } from "./g1-runtime.ts";
 import { createLocalG1SignerProvider } from "./g1-signer-provider.ts";
 import { readOperatorFile } from "./operator-file.ts";
 import { readConfiguration, rpcTransport } from "./g1-configuration.ts";
+import { readRehearsal } from "./rehearsal.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("G1 host composition is server-only");
 
@@ -34,7 +35,7 @@ const volumeFile = ".lapllace-g1-volume";
 const hostBlocked = (code: BlockCode) => ({ status: "blocked" as const, code });
 const unavailableHttp = createDemoHttp({ g1: createG1Runtime({ mode: "unavailable", databasePath: "" }) });
 
-function bindVolume(rootPath: string, path: string, volumeId: string) {
+export function bindVolume(rootPath: string, path: string, volumeId: string) {
   if (!isAbsolute(rootPath) || !isAbsolute(path)) throw new Error("Absolute volume and database required");
   const root = resolve(rootPath);
   const databasePath = resolve(path);
@@ -55,7 +56,7 @@ function bindVolume(rootPath: string, path: string, volumeId: string) {
   } };
 }
 
-async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
+export async function resolveSigners(provider: G1SignerProvider, bindings: readonly G1SignerBinding[]) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
@@ -106,18 +107,20 @@ export function createG1Host(environment: Environment = process.env, dependencie
       http: createDemoHttp({ g1: createG1Runtime({ mode, databasePath: sqlitePath ?? "./data/demo-sessions.sqlite" }) }),
     };
     if (mode !== "real") return hostBlocked("INVALID_MODE");
-    if ((injectedProvider && (typeof injectedProvider.resolveSigner !== "function" || typeof injectedProvider.submit !== "function")) ||
-        (!injectedProvider && !secretPath)) {
+    if (injectedProvider && (typeof injectedProvider.resolveSigner !== "function" || typeof injectedProvider.submit !== "function")) {
       return hostBlocked("PROVIDER_UNAVAILABLE");
     }
     if (!configPath || !admission || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 25) return hostBlocked("CONFIG_UNAVAILABLE");
 
     let config: ReturnType<typeof readConfiguration>;
+    let rehearsal: ReturnType<typeof readRehearsal>;
     try {
       config = readConfiguration(configPath);
+      rehearsal = readRehearsal("g1", environment.LAPLACE_G1_REHEARSAL_PATH, environment.LAPLACE_G1_REHEARSAL_SHA256);
     } catch {
       return hostBlocked("CONFIG_UNAVAILABLE");
     }
+    if (!rehearsal && !injectedProvider && !secretPath) return hostBlocked("PROVIDER_UNAVAILABLE");
     let volume: ReturnType<typeof bindVolume>;
     try {
       volume = bindVolume(volumeRoot, sqlitePath ?? "", config.volumeId);
@@ -141,12 +144,21 @@ export function createG1Host(environment: Environment = process.env, dependencie
       }
     }
     const { privateCatalog, manifestBytes, expectedSha256, fees, maxAmountAtoms, maxActions, windowMs } = config;
-    const signerProvider = injectedProvider ?? createLocalG1SignerProvider(secretPath!, transport, fees.maxCostWei);
+    const signerProvider = injectedProvider ?? (secretPath ?
+      createLocalG1SignerProvider(secretPath, transport, fees.maxCostWei) : undefined);
     const runtime = createG1Runtime({
-      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume,
+      mode, databasePath, privateCatalog, manifestBytes, expectedSha256, transport, admission, assertStorage: checkVolume, rehearsal,
       async execution(bindings) {
-        const signers = await resolveSigners(signerProvider, bindings);
-        return { signers, submit: signerProvider.submit.bind(signerProvider), fees, maxAmountAtoms, maxActions, windowMs };
+        const policy = { fees, maxAmountAtoms, maxActions, windowMs };
+        if (signerProvider && (!rehearsal || rehearsal.open())) {
+          try {
+            const signers = await resolveSigners(signerProvider, bindings);
+            return { signers, submit: signerProvider.submit.bind(signerProvider), ...policy };
+          } catch (error) {
+            if (!rehearsal) throw error;
+          }
+        }
+        return { signers: [], async submit() { throw new Error("Dedicated signer unavailable"); }, ...policy };
       },
     });
     const status = await runtime.startupStatus();
@@ -175,6 +187,10 @@ export function createG1Host(environment: Environment = process.env, dependencie
   let cursor = 0;
   let running = false;
   return {
+    async issueRehearsal() {
+      const ready = await state();
+      return ready.status === "ready" ? ready.runtime.issueRehearsal() : null;
+    },
     http: {
       getDemoAdmission(request: Request) {
         if (admission) return admission.challenge(request);

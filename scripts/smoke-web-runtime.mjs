@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -15,6 +15,15 @@ const executable = join(runtime, "apps/web/server.js");
 const host = "127.0.0.1";
 const scratch = await mkdtemp(join(tmpdir(), "lapllace-runtime-smoke-"));
 const database = join(scratch, "probe.sqlite");
+const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]
+  .map((key) => [key, process.env[key]])
+  .filter(([, value]) => value !== undefined));
+Object.assign(env, {
+  LOCALAPPDATA: scratch,
+  NEXT_TELEMETRY_DISABLED: "1",
+  HOSTNAME: host,
+  LAPLACE_SQLITE_PATH: database,
+});
 
 async function withRuntime(check) {
   const lease = createServer().listen(0, host);
@@ -23,18 +32,8 @@ async function withRuntime(check) {
   await new Promise((resolve, reject) => lease.close((error) => error ? reject(error) : resolve()));
   const origin = `http://${host}:${port}`;
 
-  const env = Object.fromEntries(["PATH", "SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE"]
-    .map((key) => [key, process.env[key]])
-    .filter(([, value]) => value !== undefined));
-  Object.assign(env, {
-    LOCALAPPDATA: scratch,
-    NEXT_TELEMETRY_DISABLED: "1",
-    HOSTNAME: host,
-    PORT: String(port),
-    LAPLACE_SQLITE_PATH: database,
-  });
   const child = spawn(process.execPath, [executable], {
-    cwd: runtime, env, stdio: ["ignore", "inherit", "inherit"], windowsHide: true,
+    cwd: runtime, env: { ...env, PORT: String(port) }, stdio: ["ignore", "inherit", "inherit"], windowsHide: true,
   });
   const closed = once(child, "close");
   try {
@@ -66,7 +65,41 @@ function requestLease(origin) {
   });
 }
 
+async function verifyMarketOffline(origin) {
+  const page = await fetch(origin + "/mercado", { signal: AbortSignal.timeout(5000) });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/u);
+  await page.body?.cancel();
+
+  const common = { signal: AbortSignal.timeout(5000), headers: { cookie: `lapllace_market=${"A".repeat(43)}` } };
+  const offers = await fetch(origin + "/api/offers", common);
+  const impact = await fetch(origin + "/api/policy-impact", {
+    ...common,
+    method: "POST",
+    headers: { ...common.headers, "content-type": "application/json" },
+    body: JSON.stringify({ candidateConfig: { formatVersion: "1", pairsMask: "1632",
+      eur: { capBps: "2500", lockDurationSeconds: "0" }, usd: { capBps: "2500", lockDurationSeconds: "0" } },
+    cases: [{ offerId: "1", proposalId: "1" }] }),
+  });
+  for (const [action, response] of [["LIST_OFFERS", offers], ["POLICY_IMPACT", impact]]) {
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("set-cookie"), null);
+    const payload = await response.json();
+    assert.equal(payload.code, "SNAPSHOT_UNAVAILABLE");
+    assert.equal(payload.action, action);
+  }
+}
+
 try {
+  const launcher = join(runtime, "apps/web/run-market-admission.mjs");
+  const admission = spawnSync(process.execPath, [launcher, "--check", join(scratch, "operator-output")], {
+    cwd: runtime, env, encoding: "utf8", timeout: 5000, windowsHide: true,
+  });
+  assert.ifError(admission.error);
+  assert.equal(admission.status, 1);
+  assert.equal(admission.stdout.trim(), "unavailable", "Operador sem perfil precisa recusar a admissão.");
+  assert.deepEqual(await readdir(scratch), [], "A admissão recusada deixou arquivos locais.");
   await withRuntime(async (origin) => {
     const index = await fetch(origin + "/", { signal: AbortSignal.timeout(5000) });
     assert.equal(index.status, 200);
@@ -81,6 +114,7 @@ try {
     assert.equal(asset.status, 200);
     await asset.body?.cancel();
 
+    await verifyMarketOffline(origin);
     const granted = await requestLease(origin);
     assert.equal(granted.status, 201);
     assert.equal((await granted.json()).source, "synthetic");

@@ -6,6 +6,8 @@ coverage/
 playwright-report/
 test-results/
 .local/
+vendor/next-16.4.6-no-sharp.tar
+vendor/lapllace-client-boundary.tar
 .env*
 !.env.example
 data/

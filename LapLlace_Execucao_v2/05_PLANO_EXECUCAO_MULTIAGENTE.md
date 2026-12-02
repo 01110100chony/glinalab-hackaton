@@ -1,5 +1,7 @@
 # 05 · Plano de execução e integração multiagente
 
+Plano original preservado para rastreabilidade. Use [STATUS](../STATUS.md) para cronograma, gates e backlog de entrega e [Orquestração](../docs/operations/ORCHESTRATION.md) para execução e handoff.
+
 **Planejamento em 29/11/2026. Fuso: America/Sao_Paulo.** Prazo oficial do PDF recebido: **04/12/2026, 23h59**; meta interna: **04/12, 18h** [E01, 9.3 e Anexo II]. Não há repositório, código, credenciais, deploy ou equipe humana efetivamente inspecionados. Planejar como início do projeto; aproveitar trabalho existente somente depois de revisão do diff e dos testes.
 
 [ADR 0002](../docs/adr/0002-topologia-operacional.md) substituiu a topologia original de nove papéis. A1/A2/A3/A5 usam Orca. A4 opera manualmente no Antigravity oficial. [STATUS](../STATUS.md) é o backlog vigente; [ownership](../docs/operations/OWNERSHIP.md) fixa paths e worktrees.

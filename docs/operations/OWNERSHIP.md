@@ -12,4 +12,4 @@
 
 O handoff restringe a faixa do ciclo. A4 tem os testes com prefixos `u10-` e `u11-` em `tests/e2e/` e `tests/a11y/`. A5 mantém os testes independentes nos demais arquivos. Em P11, A3 trabalha na API e A4 na interface. Para Q21 e E10, A1 atribui arquivos distintos antes do início. A5 revisa C12/C22/Q12 e conduz AI12 de modo independente da implementação de A2/A3. A1 revisa os entregáveis de A5 e pede revisão independente de alterações de A1 quando o gate exigir.
 
-Proponha alterações compartilhadas a A1 via handoff curto. A1 coordena a menor alteração de interface e congela a versão antes de integrar consumidores. Donos de uma área esperam a liberação de arquivos já em edição. Preserve commits e alterações não commitadas de outras sessões.
+O dono decide correções compatíveis com v1 em seus paths. Envie alterações compartilhadas a A1 com delta, exemplo e consumidores afetados. A1 agrupa os deltas e integra os commits selecionados. Coordene colisões de arquivos com o outro dono e avance nos paths próprios com fixtures identificadas. Preserve commits e alterações locais das demais sessões.

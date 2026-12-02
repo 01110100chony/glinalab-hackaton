@@ -2,20 +2,26 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { versions } from "node:process";
 import type { ApiError, Hash32 } from "@lapllace/contracts-api";
 import { isDemoAction } from "@lapllace/contracts-api/validation";
+import { isPolicyConfig } from "@lapllace/contracts-api/validation";
 import type { MarketCursor } from "../../../chain/src/market-local.ts";
 import { transactionHashPattern } from "../transfer/action-state.ts";
+import { isRecoveryRequest, recoveryOriginMatches } from "../transfer/recovery-http.ts";
 import type { createLocalMarketRuntime } from "./market-runtime.ts";
+import { readAdmissionRequest } from "../session/g1-admission.ts";
+import type { G1Admission } from "../session/g1-admission.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market HTTP is server-only");
 
-const cookieName = "lapllace_market";
+export const marketCookieName = "lapllace_market";
+export const marketCookiePath = "/api";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const decimal = /^(0|[1-9][0-9]{0,19})$/;
 const uint64 = (1n << 64n) - 1n;
 const noStore = { "Cache-Control": "no-store" };
+const id = /^[1-9][0-9]{0,77}$/;
 
 type Runtime = ReturnType<typeof createLocalMarketRuntime>;
-type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array }>;
+type Config = Readonly<{ runtime: Runtime; cursorKey: Uint8Array; recoveryOrigin?: string }>;
 type Code = ApiError["code"];
 
 function json(body: unknown, status = 200) {
@@ -34,7 +40,7 @@ function error(status: number, action: string, code: Code, requestId: string = r
   const body: ApiError = {
     action, code, requestId, details,
     message: messages[code] ?? "A ação foi negada no snapshot de mercado.",
-    retryable: status === 503 || code === "TX_STATUS_UNKNOWN",
+    retryable: status === 429 || status === 503 || code === "TX_STATUS_UNKNOWN",
   };
   return json(body, status);
 }
@@ -44,12 +50,17 @@ function cookies(request: Request) {
 }
 
 export function hasMarketCapability(request: Request) {
-  return cookies(request).some((part) => part.startsWith(cookieName + "="));
+  return cookies(request).some((part) => part.startsWith(marketCookieName + "="));
+}
+
+export async function isMarketAction(request: Request) {
+  const input: unknown = await request.clone().json().catch(() => null);
+  return isDemoAction(input) ? input.action !== "TRANSFER" : hasMarketCapability(request);
 }
 
 function capability(request: Request) {
-  const cookiesFound = cookies(request).filter((part) => part.startsWith(cookieName + "="));
-  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(cookieName.length + 1) : "";
+  const cookiesFound = cookies(request).filter((part) => part.startsWith(marketCookieName + "="));
+  const token = cookiesFound.length === 1 ? cookiesFound[0].slice(marketCookieName.length + 1) : "";
   return tokenPattern.test(token) ? token : null;
 }
 
@@ -57,7 +68,40 @@ export function localMarketCookie(token: string, expiresAt: number, secure = fal
   if (!tokenPattern.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
     throw new Error("Invalid fixture capability");
   }
-  return `${cookieName}=${token}; Path=/api; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+  return `${marketCookieName}=${token}; Path=${marketCookiePath}; Expires=${new Date(expiresAt).toUTCString()}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+}
+
+export function createMarketSessionHttp(admission: G1Admission | undefined, acquire: Runtime["acquirePublic"]) {
+  const action = "CREATE_MARKET_SESSION";
+  const unavailable = () => error(503, action, "SNAPSHOT_UNAVAILABLE");
+  return {
+    get(request: Request) {
+      return admission ? admission.challenge(request) : unavailable();
+    },
+    async post(request: Request) {
+      if (!admission) return unavailable();
+      if (!admission.acceptPost(request)) return error(403, action, "NOT_AUTHORIZED");
+      const input = await readAdmissionRequest(request);
+      if (!input || typeof input !== "object" || Object.keys(input).length !== 1 || !("role" in input) ||
+          (input.role !== "seller" && input.role !== "buyer")) return error(400, action, "INVALID_INPUT");
+      const role = input.role;
+      const authorized = admission.authorize(request);
+      const activeToken = capability(request);
+      if (!authorized || !activeToken && hasMarketCapability(request)) return error(403, action, "NOT_AUTHORIZED");
+      try {
+        const result = await acquire(admission.publicInstanceIds[0], role, authorized, activeToken);
+        if (result.kind === "forbidden") return error(403, action, "NOT_AUTHORIZED");
+        if (result.kind === "consumed") return error(409, action, "NOT_AUTHORIZED");
+        if (result.kind === "limited") return error(429, action, "SNAPSHOT_UNAVAILABLE");
+        if (result.kind !== "granted") return unavailable();
+        return Response.json({ role, expiresAt: String(Math.floor(result.expiresAt / 1000)), source: "real" }, {
+          status: 201, headers: { ...noStore, "Set-Cookie": localMarketCookie(result.token, result.expiresAt, true) },
+        });
+      } catch {
+        return unavailable();
+      }
+    },
+  };
 }
 
 function readCursor(encoded: string, sign: (encoded: string) => Buffer): MarketCursor | null {
@@ -101,6 +145,31 @@ export function createMarketHttp(config?: Config) {
   }
 
   return {
+    async policyImpact(request: Request) {
+      const action = "POLICY_IMPACT";
+      return withCapability(request, action, async (runtime, token) => {
+        if (new URL(request.url).search) return error(400, action, "INVALID_INPUT");
+        const body: unknown = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || Object.keys(body).length !== 2 ||
+            !("candidateConfig" in body) || !isPolicyConfig(body.candidateConfig) ||
+            !("cases" in body) || !Array.isArray(body.cases) || body.cases.length < 1 || body.cases.length > 12) {
+          return error(400, action, "INVALID_INPUT");
+        }
+        const cases = new Map<string, { offerId: string; proposalId: string }>();
+        for (const witness of body.cases) {
+          if (!witness || typeof witness !== "object" || Object.keys(witness).length !== 2 ||
+              ![witness.offerId, witness.proposalId].every((value) =>
+                typeof value === "string" && id.test(value) && BigInt(value) < 1n << 256n)) return error(400, action, "INVALID_INPUT");
+          const { offerId, proposalId } = witness;
+          cases.set(offerId + ":" + proposalId, { offerId, proposalId });
+        }
+        const result = await runtime.policyImpact(token, body.candidateConfig, [...cases.values()]);
+        if (!result.ok) return error(result.code === "NOT_AUTHORIZED" ? 401 : 503, action, result.code);
+        const { origin, chainId, snapshot, policyRef, candidateHash, cases: witnesses, affectedOfferIds, reconsentOfferIds } = result;
+        return json({ schemaVersion: "1", requestId: randomUUID(), origin, chainId, snapshot, policyRef, candidateHash,
+          cases: witnesses, affectedOfferIds, reconsentOfferIds, humanReviewRequired: true });
+      });
+    },
     async getOffers(request: Request) {
       const action = "LIST_OFFERS";
       const query = Array.from(new URL(request.url).searchParams);
@@ -145,6 +214,10 @@ export function createMarketHttp(config?: Config) {
     },
 
     async postAction(request: Request) {
+      const recover = isRecoveryRequest(request);
+      if ((recover || runtime?.chainId === "11155111") && !recoveryOriginMatches(request, config?.recoveryOrigin)) {
+        return error(403, "DEMO_ACTION", "NOT_AUTHORIZED");
+      }
       const input: unknown = await request.json().catch(() => null);
       const idempotencyKey = request.headers.get("Idempotency-Key");
       if (new URL(request.url).search || !isDemoAction(input) || input.action === "TRANSFER") {
@@ -153,7 +226,7 @@ export function createMarketHttp(config?: Config) {
       const { action } = input;
       if (!idempotencyKey?.trim() || idempotencyKey.length > 256) return error(400, action, "INVALID_INPUT");
       return withCapability(request, action, async (runtime, token) => {
-        const result = await runtime.execute(token, idempotencyKey, input);
+        const result = await runtime.execute(token, idempotencyKey, input, recover);
         if (!result) return error(503, action, "SNAPSHOT_UNAVAILABLE");
         if (!result.ok) {
           const requestId = "requestId" in result ? result.requestId : undefined;
@@ -178,6 +251,17 @@ export function createMarketHttp(config?: Config) {
         });
         return json({ requestId, status, ...(txHash ? { txHash } : {}) },
           status === "MINED_SUCCESS" || status === "MINED_REVERT" ? 200 : 202);
+      });
+    },
+
+    async getAttempt(request: Request) {
+      const key = request.headers.get("Idempotency-Key");
+      if (!key?.trim() || key.length > 256 || new URL(request.url).search) return error(400, "TRANSACTION_STATUS", "INVALID_INPUT");
+      return withCapability(request, "TRANSACTION_STATUS", (runtime, token) => {
+        const result = runtime.getAttempt(token, key);
+        return result ? json({ requestId: result.requestId, status: result.status,
+          ...(result.txHash ? { txHash: result.txHash } : {}), receipt: result.receipt }) :
+          error(404, "TRANSACTION_STATUS", "NOT_AUTHORIZED");
       });
     },
 

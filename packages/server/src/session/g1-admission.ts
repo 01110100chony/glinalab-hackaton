@@ -2,8 +2,6 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const instancePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const cookieName = "lapllace_admission";
-const path = "/api/demo-sessions";
 const lifetimeSeconds = 86_400;
 const headers = { "Cache-Control": "no-store" };
 
@@ -50,7 +48,7 @@ export async function readAdmissionRequest(request: Request): Promise<unknown> {
 
 export function createG1Admission(configuration: {
   key: string; origin: string; publicInstanceIds: readonly string[]; maxAcquisitions: number; windowMs: number;
-}) {
+}, scope: "transfer" | "market" = "transfer") {
   const { maxAcquisitions, windowMs, publicInstanceIds, origin } = configuration;
   const secret = Buffer.from(configuration.key, "base64url");
   if (new URL(origin).origin !== origin || !origin.startsWith("https://") ||
@@ -61,7 +59,10 @@ export function createG1Admission(configuration: {
     throw new Error("Invalid G1 admission policy");
   }
   const publicIds = Object.freeze([...publicInstanceIds]);
-  const mac = (domain: string, value: string) => createHmac("sha256", secret).update(domain + "\0" + value).digest();
+  const cookieName = scope === "market" ? "lapllace_market_admission" : "lapllace_admission";
+  const path = scope === "market" ? "/api/market-sessions" : "/api/demo-sessions";
+  const mac = (domain: string, value: string) => createHmac("sha256", secret)
+    .update((scope === "market" ? "market:" : "") + domain + "\0" + value).digest();
 
   function visitor(request: Request) {
     const entries = (request.headers.get("cookie") ?? "").split(";").map((value) => value.trim())
@@ -80,6 +81,7 @@ export function createG1Admission(configuration: {
 
   return {
     publicInstanceIds: publicIds,
+    origin,
 
     acceptPost(request: Request) {
       return request.method === "POST" && !new URL(request.url).search && sameOrigin(request, origin, true) &&

@@ -4,15 +4,14 @@ Use Orca nativo para A1, A2, A3 e A5. Máximo de três workers e quatro sessões
 
 ## Preparação
 
-1. A1 consulta `orca status --json`, `orca skills list`, `orca skills get orca-cli --full` e `orca skills get orchestration --full`. Sintaxe abaixo verificada no Orca CLI 1.4.282. Use a ajuda local quando a versão mudar.
-2. Use o SHA compartilhado. A ref local `lapllace-g1-coordination-base` aponta para o commit inicial da rodada. Confira com `git rev-parse "lapllace-g1-coordination-base^{commit}"`. [Ownership](OWNERSHIP.md) lista branches; [STATUS](../../STATUS.md) determina o que pode avançar.
-3. O proprietário seleciona as contas, configura modelo/effort e abre A2, A3 e A5 em worktrees Orca distintas, em Chat ou Terminal. Use o SHA informado por A1 como base no Orca. A4 tem worktree Git criada pelo proprietário no mesmo SHA e aberta manualmente no app oficial. A1 aguarda confirmação explícita das três sessões Codex.
-4. Consulte `run-current` e `run-list`; reutilize somente Run identificado como LapLlace. `run-use --id <runId>` associa um Run existente. Na ausência, crie uma vez com `run-create --objective <objetivo>`. Use `--environment local --json` nas operações do Run.
-5. Crie Tasks com `task-create --run <runId> --task-title "<ID e objetivo>" --spec-file <arquivo>`. Use o SHA literal na spec enviada. O início de C10, B10 offline e S02 depende de etapas já evidenciadas fora do Run. Para tarefas com pré-requisitos dentro do Run, `--deps` aceita IDs Orca em JSON. A1 valida o aceite antes de iniciar a dependente, mesmo quando Orca a listar como pronta. B10 offline concluído encerra só seu dispatch; o B10 completo segue condicionado a S02.
+1. A1 consulta `orca status --json` e os guias instalados de Orca CLI e orchestration. Identifique o caller, a worktree principal, o SHA de convergência e as sessões em [ownership](OWNERSHIP.md). Use [STATUS](../../STATUS.md) para escolher o próximo resultado funcional.
+2. Consulte `run-current`, `run-list`, o coordenador anterior e `worker-list`. Reassocie o Run LapLlace com `run-use --id <runId>` após confirmar que a A1 anterior está ociosa. Confira `run-current`, consuma o inbox pendente e preserve qualquer despacho ativo. Use `--environment local --json` nas operações do Run. Crie um Run somente se faltar um reaproveitável.
+3. Vincule cada sessão já autorizada assim que estiver disponível. Reutilize worktree, chat e checkpoint. O proprietário escolhe as contas e opera o Antigravity oficial para A4.
+4. Crie uma Task por bloco de resultado com `task-create --run <runId> --task-title "<ID e objetivo>" --spec-file <arquivo>`. Inclua SHA literal, paths, itens elegíveis, limites, teste e critério de saída. Use `--deps` em JSON para insumo técnico indispensável à construção. Descreva condições de aceite externo na spec e mantenha trabalho independente no mesmo bloco.
 
 ## Vinculação e execução
 
-Após confirmação do proprietário, valide branch/SHA e descubra os handles por worktree, com `--environment local --json`.
+Valide branch, SHA e disponibilidade da sessão autorizada, com `--environment local --json`.
 
 - **Chat** Use `orca agent list --worktree branch:<branch>` e confirme a sessão Codex ociosa com `orca agent show orca_session_id:<id>`. Passe o endereço `orca_session_id:<id>` em `--terminal`. O Orca 1.4.282 aceitou esse formato para os três chats do projeto e confirmou o reaproveitamento da sessão no recibo.
 - **Terminal** Use `orca terminal list --worktree branch:<branch>` e `orca terminal show --terminal <handle>`. Confirme ociosidade com `orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json`.
@@ -29,7 +28,9 @@ Passe `--terminal` e omita `--agent` e `--worktree`. A1 usa uma vinculação por
 
 Cada especialista mantém uma Task ativa por bloco de funcionalidade. A especificação lista os IDs originais, paths, dependências de construção e aceite, pré-requisitos externos, testes e critérios de parada. O worker lê AGENTS e a especificação, confirma SHA/branch/paths e avança autonomamente pelos itens elegíveis do bloco. Se uma etapa depender de outro módulo, use interfaces congeladas e fixtures identificadas enquanto a dependência real não estiver disponível. Continue os itens independentes do mesmo bloco.
 
-Use checkpoints ao entregar uma funcionalidade verificável, ao mudar o contrato com outro módulo ou diante de bloqueio que exija decisão. Evite mensagens sobre progresso de rotina. Execute testes focados nas mudanças e rode a suíte completa no gate de integração ou entrega. Corrija por até dois ciclos focados por problema. Consolide os commits, testes e evidência em um handoff por bloco, com os IDs originais e o resultado de cada um. Use `ask` para bloqueio e envie exatamente um `worker_done` por dispatch. Depois encerre o turno. Use `--outcome failed` se um bloqueio impedir a entrega prevista. Registre os resultados observados mesmo quando a verificação encontra um problema.
+Use checkpoint quando houver resultado integrável, mudança de interface, decisão externa ou falha de integridade. Aplique a verificação por risco de [AGENTS.md](../../AGENTS.md). Em investigações sem progresso material, use 30–60 minutos como janela de decisão de abordagem, registre a lacuna real e avance no item independente. Use `ask` para decisões bloqueantes.
+
+Feche o bloco quando terminar ou quando o trabalho restante depender de um bloqueio localizado. Envie exatamente um `worker_done` por despacho e use `--outcome failed` se o bloqueio impedir o resultado acordado. Checkpoints mantêm o despacho aberto. A1 prepara o próximo bloco elegível sem repetir contexto e vincula a mesma sessão quando a Task atual encerrar.
 
 ```powershell
 orca orchestration send --type worker_done --task-id <taskId> --dispatch-id <dispatchId> --subject "<ID concluído>" --body-file <handoff> --outcome succeeded --json
@@ -38,29 +39,20 @@ orca orchestration send --type worker_done --task-id <taskId> --dispatch-id <dis
 Use a identidade `--from` fornecida no preâmbulo quando aplicável. A4 usa o mesmo YAML com entrega manual pelo proprietário e omite `dispatch_id`.
 
 ```yaml
-task_id: ID_ORIGINAL
-backlog_ids: [] # Quando o bloco cobre vários IDs, registre o estado e evidências de cada um no handoff
-dispatch_id: ID_ORCA # omitir no handoff manual
-status: review
-base_commit: SHA
+block: ID_E_OBJETIVO
+backlog_ids: []
+base: SHA
 branch: BRANCH
-commit: SHA
-behavior_delivered: []
-files_modified: []
-tests_run:
-  - command: COMANDO_REAL
-    result: passed # failed ou skipped
-    evidence_path: CAMINHO_OU_REFERENCIA
-test_results: []
-interfaces_changed: []
-known_limits: []
-blockers: []
-next_ready_tasks: []
+sha: SHA
+behavior: []
+tests: [] # comando, resultado, origem e referência quando necessária
+limits: [] # bloqueios reais e escopo afetado
+next: []
 ```
 
-A1 opera por avisos de wake do Orca. Se o aviso exigir consulta, use `check` no próprio contexto; nesta versão o check de consumo marca o batch, e `--peek` só inspeciona. Processe a entrega inteira. ACK é para recibos legados que o pedirem. Use `worker-show`/ `worker-read --limit 50` quando precisar de contexto. Sem trabalho elegível, encerre o turno. Em terminal que exigir espera, trate 15 min como intervalo de supervisão humana; o wake nativo é suficiente no chat. Sem polls de fundo.
+A1 opera por avisos de wake do Orca. Se o aviso exigir consulta, use `check` no próprio contexto. O check de consumo marca o batch e `--peek` só inspeciona. Processe a entrega inteira. ACK é para recibos legados que o pedirem. Use `worker-show` ou `worker-read --limit 50` quando precisar de contexto. Após cada handoff, integre e encaminhe os próximos blocos elegíveis, mantendo as frentes independentes em andamento. Ceda o turno quando restar somente espera, quando o runtime exigir ou quando houver limite do ambiente. No chat, use wake nativo, sem polls de fundo. Em terminal, trate 15 min como intervalo de supervisão humana. Preserve as sessões no limite de uso e aguarde a renovação prevista pelo Orca.
 
-Revise o diff por critério de aceite, mande a revisão independente aplicável, rode somente a verificação do risco e integre em `main` quando aprovada. O estado do Orca descreve a execução; `STATUS.md` registra review, verified e merged. Mantenha a prioridade do Gate G1 e pause somente frentes afetadas por bloqueios locais.
+A1 é o integrador único. Revise o delta, faça a verificação proporcional e integre commits selecionados em `main`. Mantenha a ref e o par tar/relatório do candidato publicado separados da integração corrente e selecione o próximo SHA de release ao consolidar os deltas. O Orca registra a execução e `STATUS.md` distingue integração, validação local e aceite externo.
 
 A1 agrupa autorizações externas por fase coerente. Cada aprovação identifica rede, signer, alvos, funções, valores, nonces previstos, limites de gás, taxas, teto financeiro e dependências. Faça preflight individual antes de assinar, confira o recibo canônico e os efeitos antes de avançar e reconcilie `UNKNOWN` pelo intento existente. Divergência material interrompe a fase. Prepare fases futuras sem transmitir. Q10 e a revisão independente seguem bloqueantes no aceite aplicável. A4 recebe seus blocos e devolve os checkpoints manualmente pelo proprietário.
 

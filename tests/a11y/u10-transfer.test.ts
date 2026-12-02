@@ -108,6 +108,27 @@ test.describe("LapLlace · Acessibilidade WCAG 2.2 AA", () => {
     await expect(evidenceBtn).toBeFocused();
   });
 
+  test("preserva o novo destino de foco depois de fechar a confirmação", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("review-transfer-btn").press("Enter");
+
+    const confirmDialog = page.getByTestId("confirm-transfer-dialog");
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.evaluate((dialog) => {
+      dialog.addEventListener("close", () => {
+        document.querySelector<HTMLElement>("[data-testid='open-evidence-btn']")?.focus();
+      }, { once: true });
+      (dialog as HTMLDialogElement).close();
+    });
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+
+    await expect(page.getByTestId("open-evidence-btn")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("evidence-drawer")).toBeVisible();
+  });
+
   test("atinge contraste AA nos 3 temas e respeita prefers-reduced-motion no LapLaceAssembly", async ({
     page,
   }) => {

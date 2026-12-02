@@ -1,7 +1,7 @@
 import { versions } from "node:process";
 import { SEPOLIA_CHAIN_ID } from "@lapllace/contracts-api";
 import { createPublicClient } from "viem";
-import type { Hex, TransactionSerializedEIP1559, Transport } from "viem";
+import type { Address, Hex, TransactionSerializedEIP1559, Transport } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { G1SignerProvider } from "./g1-host.ts";
 import { readOperatorFile } from "./operator-file.ts";
@@ -43,7 +43,9 @@ function loadAccounts(secretPath: string) {
 /** Only a verified catalog keyRef can resolve an account. The first
  * provisioning pass reads the local mount and keeps the derived signers in memory.
  */
-export function createLocalG1SignerProvider(secretPath: string, transport: Transport, minimumBalance: bigint): G1SignerProvider {
+export function createLocalG1SignerProvider(
+  secretPath: string, transport: Transport, minimumBalance: bigint | ((address: Address) => bigint),
+): G1SignerProvider {
   const client = createPublicClient({ transport, cacheTime: 0, ccipRead: false });
   let accounts: ReturnType<typeof loadAccounts> | undefined;
   return {
@@ -53,10 +55,11 @@ export function createLocalG1SignerProvider(secretPath: string, transport: Trans
         const account = (accounts ??= loadAccounts(secretPath)).get(binding.keyRef);
         if (!account || account.address.toLowerCase() !== binding.address.toLowerCase()) return null;
         const balance = await client.getBalance({ address: account.address, blockTag: "pending" });
-        if (signal.aborted || balance < minimumBalance) return null;
+        const required = typeof minimumBalance === "bigint" ? minimumBalance : minimumBalance(account.address);
+        if (signal.aborted || balance < required) return null;
         return {
           address: account.address,
-          async prepare(draft, limits) {
+          async prepare(draft, limits, beforeSign) {
             try {
               if (draft.chainId !== chainId || draft.from.toLowerCase() !== account.address.toLowerCase() || draft.value !== 0n ||
                   await client.getChainId() !== chainId) throw invalid();
@@ -80,6 +83,7 @@ export function createLocalG1SignerProvider(secretPath: string, transport: Trans
               if (maxFeePerGas < base || maxFeePerGas <= 0n) throw invalid();
               const room = maxFeePerGas - base;
               const maxPriorityFeePerGas = room < limits.maxPriorityFeePerGas ? room : limits.maxPriorityFeePerGas;
+              beforeSign?.();
               const bytes = await account.signTransaction({
                 type: "eip1559", chainId, to: draft.to, data: draft.data, nonce: draft.nonce, value: 0n,
                 gas, maxFeePerGas, maxPriorityFeePerGas,

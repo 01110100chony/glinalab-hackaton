@@ -1,1 +1,5 @@
 Q20 reserva este diretório aos testes independentes do sistema. A suíte exige mercado integrado segundo o plano 05.
+
+`SystemInvariantTest` executa 16 ações por sequência, incluindo suspensão, restauração, allowance zerada ou aprovada, expiração e tentativas de aceite pelo vendedor e pelo comprador. Cada tentativa revertida preserva o livro, os saldos individuais, os agregados e os allowances. Cada sucesso consome os dois allowances e pode ocorrer uma única vez. A soma dos saldos e os agregados são verificados nos dois ativos após cada ação.
+
+O perfil Foundry fixa 256 sequências e seed `0x4c61704c6c616365`. Execute `forge test --root contracts --offline --match-contract SystemInvariantTest`. No archive de `4e932af`, passaram 84 testes no total. `forge snapshot --root contracts --offline --snap <arquivo-temporário>` gerou uma linha nova para o teste Q20 e preservou todas as amostras existentes. A1 mantém a atualização do snapshot compartilhado após integrar o teste. Os atores e as posições são fixtures locais.
