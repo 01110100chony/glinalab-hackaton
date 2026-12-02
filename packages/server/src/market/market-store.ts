@@ -55,8 +55,51 @@ function canonical(value: MarketAction["args"] | { configHash: string; activatio
 
 // Market capabilities and actions have a separate journal within the shared volume.
 export type MarketLimits = Readonly<{ maxAmountAtoms: bigint; maxBidRateMicros: bigint; maxActions: number; windowMs: number }>;
-export type MarketAcquisition = { kind: "granted"; token: string; expiresAt: number } |
-  { kind: "consumed" | "limited" | "unavailable" | "forbidden" };
+export type MarketAcquisition = { kind: "granted"; token: string; expiresAt: number; receipt?: { token: string; expiresAt: number } } |
+  { kind: "consumed" | "limited" | "unavailable" | "forbidden" | "occupied" } |
+  { kind: "assigned"; instanceId: string };
+
+function countPoolAcquisitions(db: DatabaseSync, partition: "public" | "reserved", deadline: number) {
+  return db.prepare(`SELECT count(*) AS total FROM local_market_public_claims c
+    JOIN local_market_evaluation_bindings b USING(instance_id) WHERE b.partition = ? AND b.deadline = ?`)
+    .get(partition, deadline)?.total;
+}
+
+/** Resolve journal ownership without opening any binding, RPC or signer. */
+export type MarketPoolAdmission = { role: MarketActor; partition: "public" | "reserved"; deadline: number; ids: readonly string[] };
+
+export function readMarketPoolIndex(path: string, writeToken?: string | null, receiptToken?: string | null,
+  admission?: MarketPoolAdmission) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; BEGIN");
+    const hasTable = (name: string) => db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+    const owner = (token?: string | null) => token && tokenPattern.test(token) && hasTable("local_market_actors") ?
+      db.prepare("SELECT instance_id, token_hash FROM local_market_actors WHERE token_hash = ?").get(hash(token)) : undefined;
+    const write = owner(writeToken);
+    const receipt = receiptToken && tokenPattern.test(receiptToken) && hasTable("local_market_receipt_access") ?
+      db.prepare(`SELECT a.instance_id, a.token_hash FROM local_market_receipt_access r
+        JOIN local_market_actors a ON a.token_hash = r.token_hash WHERE r.receipt_hash = ? AND r.expires_at > ?`)
+        .get(hash(receiptToken), Date.now()) : undefined;
+    const binding = write && receipt && write.token_hash !== receipt.token_hash ? undefined : (write ?? receipt)?.instance_id;
+    const pending = (writeToken || receiptToken || !hasTable("local_market_actions")) ? [] :
+      db.prepare(`SELECT DISTINCT instance_id FROM local_market_actions WHERE ${notTerminal} AND tx_hash IS NOT NULL`).all()
+        .map((row) => String(row.instance_id));
+    const admitted = admission && hasTable("local_market_evaluation_bindings") ?
+      countPoolAcquisitions(db, admission.partition, admission.deadline) : 0;
+    const actors = admission?.ids.length && hasTable("local_market_evaluation_leases") ?
+      db.prepare(`SELECT a.instance_id, a.actor, l.expires_at FROM local_market_actors a
+        LEFT JOIN local_market_evaluation_leases l USING (token_hash)
+        WHERE a.instance_id IN (${admission.ids.map(() => "?").join(", ")})`).all(...admission.ids) : [];
+    const canJoin = ({ actor, expires_at }: (typeof actors)[number]) =>
+      actor !== admission?.role && typeof expires_at === "number" && expires_at > Date.now();
+    const occupied = actors.filter((row) => !canJoin(row)).map((row) => String(row.instance_id));
+    const counterpart = actors.filter(canJoin).map((row) => String(row.instance_id));
+    return { instanceId: typeof binding === "string" ? binding : null, pending, admitted, occupied, counterpart };
+  } finally {
+    db.close();
+  }
+}
 
 export function openLocalMarketStore(path: string, binding: MarketBinding, limits?: MarketLimits, readOnly = false,
   rehearsal?: Rehearsal, evaluation?: EvaluationProfile) {
@@ -111,6 +154,7 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
         token_hash TEXT NOT NULL UNIQUE REFERENCES local_market_actors(token_hash),
         expires_at INTEGER NOT NULL
       ) STRICT;
+      CREATE INDEX IF NOT EXISTS local_market_claim_visitor ON local_market_public_claims(visitor_hash);
       CREATE TABLE IF NOT EXISTS local_market_evaluation_bindings (
         instance_id TEXT PRIMARY KEY REFERENCES local_market_instances(instance_id),
         partition TEXT NOT NULL CHECK(partition IN ('public', 'reserved')),
@@ -305,7 +349,7 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
     acquirePublic(role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null): MarketAcquisition {
       return atomic(db, () => {
         const now = Date.now();
-        const { visitorHash, token, maxAcquisitions, windowMs } = acquisition;
+        const { visitorHash, token, maxAcquisitions, windowMs, marketPoolReceipt } = acquisition;
         if (acquisition.expiresAt <= now) return { kind: "forbidden" };
         const partition = evaluation?.reservedInstanceIds.includes(instanceId) ? "reserved" : "public";
         if (evaluation && (now >= evaluation.deadline || acquisition.evaluationDeadline !== evaluation.deadline ||
@@ -318,29 +362,50 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
             return { kind: "unavailable" };
           }
         }
-        const claim = db.prepare("SELECT actor, token_hash FROM local_market_public_claims WHERE instance_id = ? AND visitor_hash = ?")
-          .get(instanceId, visitorHash);
+        const claim = marketPoolReceipt ?
+          db.prepare("SELECT instance_id, actor, token_hash FROM local_market_public_claims WHERE visitor_hash = ?").get(visitorHash) :
+          db.prepare("SELECT instance_id, actor, token_hash FROM local_market_public_claims WHERE instance_id = ? AND visitor_hash = ?")
+            .get(instanceId, visitorHash);
         const tokenHash = hash(token);
         const occupied = db.prepare("SELECT 1 FROM local_market_actors WHERE instance_id = ? AND actor = ?").get(instanceId, role);
+        if (marketPoolReceipt && claim && claim.instance_id !== instanceId) {
+          return claim.actor === role && claim.token_hash === tokenHash && typeof claim.instance_id === "string" ?
+            { kind: "assigned", instanceId: claim.instance_id } : { kind: "consumed" };
+        }
+        const receipt = (ttl: number) => marketPoolReceipt ? { token: marketPoolReceipt, expiresAt: ttl + receiptGraceMs } : undefined;
         if (claim) {
           if (claim.actor !== role || claim.token_hash !== tokenHash || !instance || instance.revision !== revision ||
-              typeof instance.expires_at !== "number" || instance.expires_at <= now) return { kind: "consumed" };
+              typeof instance.expires_at !== "number" || instance.expires_at <= now ||
+              marketPoolReceipt && activeToken && activeToken !== token) return { kind: "consumed" };
           const expiry = evaluation ? db.prepare("SELECT expires_at FROM local_market_evaluation_leases WHERE token_hash = ?")
             .get(tokenHash)?.expires_at : instance.expires_at;
           if (typeof expiry !== "number" || expiry <= now) return { kind: "consumed" };
-          return { kind: "granted", token, expiresAt: expiry };
+          const access = receipt(expiry);
+          if (access && !receiptOwner(access.token)) {
+            db.prepare("INSERT OR IGNORE INTO local_market_receipt_access VALUES (?, ?, ?)")
+              .run(hash(access.token), tokenHash, access.expiresAt);
+            if (receiptOwner(access.token) !== tokenHash) return { kind: "consumed" };
+          }
+          return { kind: "granted", token, expiresAt: expiry, receipt: access };
         }
-        if (activeToken && authorize(activeToken)) return { kind: "consumed" };
+        if (activeToken && (marketPoolReceipt ?
+          db.prepare("SELECT 1 FROM local_market_actors WHERE token_hash = ?").get(hash(activeToken)) : authorize(activeToken))) {
+          return { kind: "consumed" };
+        }
         let expiresAt = evaluation ? Math.min(now + evaluationLeaseMs, evaluation.deadline) : Math.min(now + 300_000, acquisition.expiresAt);
         if (instance) {
           const hasPublicSeat = db.prepare("SELECT 1 FROM local_market_public_claims WHERE instance_id = ?").get(instanceId);
           if (!hasPublicSeat || instance.revision !== revision ||
               typeof instance.expires_at !== "number" || instance.expires_at <= now) return { kind: "unavailable" };
-          if (occupied) return { kind: "consumed" };
+          if (occupied) return { kind: marketPoolReceipt ? "occupied" : "consumed" };
+          if (marketPoolReceipt && db.prepare(`
+            SELECT 1 FROM local_market_actors a JOIN local_market_evaluation_leases l USING (token_hash)
+            WHERE a.instance_id = ? AND l.expires_at <= ?`).get(instanceId, now)) return { kind: "occupied" };
           if (!evaluation) expiresAt = instance.expires_at;
         } else if (!canIssue()) return { kind: "unavailable" };
-        const used = db.prepare("SELECT count(*) AS total FROM local_market_public_claims WHERE instance_id = ? AND admitted_at > ?")
-          .get(instanceId, evaluation ? -1 : now - windowMs)?.total;
+        const used = marketPoolReceipt && evaluation ? countPoolAcquisitions(db, partition, evaluation.deadline) :
+          db.prepare("SELECT count(*) AS total FROM local_market_public_claims WHERE instance_id = ? AND admitted_at > ?")
+            .get(instanceId, evaluation ? -1 : now - windowMs)?.total;
         if (typeof used !== "number" || used >= maxAcquisitions) return { kind: "limited" };
         if (!instance) {
           insertInstance(evaluation?.deadline ?? expiresAt);
@@ -352,7 +417,10 @@ export function openLocalMarketStore(path: string, binding: MarketBinding, limit
           .run(tokenHash, expiresAt).changes);
         expectChange(db.prepare("INSERT INTO local_market_public_claims VALUES (?, ?, ?, ?, ?)")
           .run(instanceId, visitorHash, role, tokenHash, now).changes);
-        return { kind: "granted", token, expiresAt };
+        const access = receipt(expiresAt);
+        if (access) expectChange(db.prepare("INSERT INTO local_market_receipt_access VALUES (?, ?, ?)")
+          .run(hash(access.token), tokenHash, access.expiresAt).changes);
+        return { kind: "granted", token, expiresAt, receipt: access };
       });
     },
     issue(ttlMs: number) {

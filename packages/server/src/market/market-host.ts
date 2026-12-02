@@ -15,6 +15,8 @@ import { readRehearsal } from "../session/rehearsal.ts";
 import { createMarketHttp, createMarketSessionHttp } from "./market-http.ts";
 import { exactRecord, marketPositiveInteger, parseMarketManifest, readMarketLensBinding } from "./market-manifest.ts";
 import { createLocalMarketRuntime } from "./market-runtime.ts";
+import { createMarketPoolHost } from "./market-pool-host.ts";
+import type { PublicAcquisition } from "../session/g1-admission.ts";
 
 if (!versions.node || typeof window !== "undefined") throw new Error("Market host is server-only");
 
@@ -39,14 +41,27 @@ const blocked = (code: string) => ({ status: "blocked" as const, code });
 const roles = ["seller", "buyer"] as const;
 const keyRef = /^key:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
+export function readMarketCatalog(config: ReturnType<typeof readConfiguration>, instanceId: string) {
+  const catalog = exactRecord(config.privateCatalog, ["instanceId", "keyRefs", "maxBidRateMicros"]);
+  const rawRefs = exactRecord(catalog.keyRefs, roles);
+  if (catalog.instanceId !== instanceId || typeof rawRefs.seller !== "string" || typeof rawRefs.buyer !== "string" ||
+      !keyRef.test(rawRefs.seller) || !keyRef.test(rawRefs.buyer) || rawRefs.seller === rawRefs.buyer) {
+    throw new Error("Invalid Market catalog");
+  }
+  return { refs: { seller: rawRefs.seller, buyer: rawRefs.buyer }, maxBidRateMicros: marketPositiveInteger(catalog.maxBidRateMicros) };
+}
+
+function createSingleMarketHost(env: Environment, deps: Dependencies, pool?: {
+  config: ReturnType<typeof readConfiguration>;
+  evaluation: NonNullable<ReturnType<typeof readEvaluationProfile>>;
+}) {
   const lensPath = env.LAPLACE_G3_LENS_CONFIG_PATH;
   const lensDigest = env.LAPLACE_G3_LENS_CONFIG_SHA256;
   let evaluation: ReturnType<typeof readEvaluationProfile>;
   let invalidEvaluation = false;
   if (env.LAPLACE_G2_MODE === "real") {
     try {
-      evaluation = readEvaluationProfile(env.LAPLACE_G2_EVALUATION_PROFILE_PATH, env.LAPLACE_G2_EVALUATION_PROFILE_SHA256);
+      evaluation = pool?.evaluation ?? readEvaluationProfile(env.LAPLACE_G2_EVALUATION_PROFILE_PATH, env.LAPLACE_G2_EVALUATION_PROFILE_SHA256);
     } catch {
       invalidEvaluation = true;
     }
@@ -73,7 +88,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   async function configure(): Promise<State> {
     if (!env.LAPLACE_G2_MODE || env.LAPLACE_G2_MODE === "offline") return { status: "offline" };
     if (env.LAPLACE_G2_MODE !== "real") return blocked("INVALID_MODE");
-    if (invalidEvaluation || evaluation && !admission) return blocked("INVALID_CONFIG");
+    if (invalidEvaluation || evaluation && !admission && !pool) return blocked("INVALID_CONFIG");
     let config: ReturnType<typeof readConfiguration>;
     let binding: ReturnType<typeof parseMarketManifest>;
     let refs: Record<MarketActor, string>;
@@ -82,18 +97,15 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     let maxBidRateMicros: bigint;
     let rehearsal: ReturnType<typeof readRehearsal>;
     try {
-      config = readConfiguration(env.LAPLACE_G2_CONFIG_PATH ?? "");
+      config = pool?.config ?? readConfiguration(env.LAPLACE_G2_CONFIG_PATH ?? "");
       binding = parseMarketManifest(config.manifestBytes, config.expectedSha256);
       rehearsal = readRehearsal("g2", env.LAPLACE_G2_REHEARSAL_PATH, env.LAPLACE_G2_REHEARSAL_SHA256);
       if (evaluation && (rehearsal || binding.instanceId !== env.LAPLACE_G2_ADMISSION_INSTANCE_ID)) return blocked("INVALID_CONFIG");
-      const catalog = exactRecord(config.privateCatalog, ["instanceId", "keyRefs", "maxBidRateMicros"]);
-      const rawRefs = exactRecord(catalog.keyRefs, roles);
-      if (catalog.instanceId !== binding.instanceId || typeof rawRefs.seller !== "string" || typeof rawRefs.buyer !== "string" ||
-          rawRefs.seller === rawRefs.buyer || !roles.every((role) => keyRef.test(String(rawRefs[role])))) {
+      try {
+        ({ refs, maxBidRateMicros } = readMarketCatalog(config, binding.instanceId));
+      } catch {
         return blocked("INVALID_CATALOG");
       }
-      refs = { seller: rawRefs.seller, buyer: rawRefs.buyer };
-      maxBidRateMicros = marketPositiveInteger(catalog.maxBidRateMicros);
       const encoded = env.LAPLACE_G2_CURSOR_KEY ?? "";
       cursorKey = Buffer.from(encoded, "base64url");
       origin = env.LAPLACE_G2_PUBLIC_ORIGIN ?? "";
@@ -234,7 +246,7 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
   const scheduler = createG1Scheduler({ reconcileOnce });
   let scheduled = false;
   function scheduleReceipts() {
-    if (scheduled || volumeLost) return;
+    if (pool || scheduled || volumeLost) return;
     scheduled = true;
     scheduler.start();
   }
@@ -252,6 +264,12 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     return host.http;
   }
 
+  async function acquirePublic(instanceId: string, role: MarketActor, acquisition: PublicAcquisition, activeToken: string | null) {
+    const host = await state();
+    return host.status === "ready" && host.instanceId === instanceId && await host.provisionExecution() ?
+      host.runtime.acquirePublic(instanceId, role, acquisition, activeToken) : { kind: "unavailable" as const };
+  }
+
   return {
     async policyIntentReference(token: string) {
       const host = await configured();
@@ -259,11 +277,8 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
       const result = await host.runtime.readPolicyReference(token);
       return result.ok ? { ...result, storage: host.policyIntentStorage } : result;
     },
-    sessions: createMarketSessionHttp(admission, async (...args) => {
-      const host = await state();
-      return host.status === "ready" && host.instanceId === args[0] && await host.provisionExecution() ?
-        host.runtime.acquirePublic(...args) : { kind: "unavailable" };
-    }),
+    sessions: createMarketSessionHttp(admission, acquirePublic),
+    acquirePublic,
     http: {
       async policyImpact(request: Request) {
         // The verified read path never starts the execution bootstrap or scheduler.
@@ -293,6 +308,11 @@ export function createMarketHost(env: Environment = process.env, deps: Dependenc
     reconcileOnce,
     stop: () => scheduler.stop(),
   };
+}
+
+export function createMarketHost(env: Environment = process.env, deps: Dependencies = {}) {
+  return env.LAPLACE_G2_MODE === "real" && (env.LAPLACE_G2_POOL_PATH || env.LAPLACE_G2_POOL_SHA256) ?
+    createMarketPoolHost(env, deps, createSingleMarketHost, readMarketCatalog) : createSingleMarketHost(env, deps);
 }
 
 const state = globalThis as typeof globalThis & { lapllaceG2Host?: ReturnType<typeof createMarketHost> };

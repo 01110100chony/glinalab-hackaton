@@ -16,6 +16,7 @@ export type PublicAcquisition = Readonly<{
   windowMs: number;
   evaluationDeadline?: number;
   partition?: "public" | "reserved";
+  marketPoolReceipt?: string;
 }>;
 
 function sameOrigin(request: Request, publicOrigin: string, requireOrigin: boolean) {
@@ -52,6 +53,7 @@ export async function readAdmissionRequest(request: Request): Promise<unknown> {
 export function createG1Admission(configuration: {
   key: string; origin: string; publicInstanceIds: readonly string[]; maxAcquisitions: number; windowMs: number;
   evaluation?: EvaluationProfile;
+  marketPool?: true;
 }, scope: "transfer" | "market" = "transfer") {
   const { maxAcquisitions, windowMs, publicInstanceIds, origin, evaluation } = configuration;
   const reservedIds = evaluation?.reservedInstanceIds ?? [];
@@ -120,6 +122,9 @@ export function createG1Admission(configuration: {
       return visit ? {
         visitorHash: digest(visit.payload), token: mac("lease", visit.payload).toString("base64url"),
         expiresAt: visit.expiresAt, maxAcquisitions, windowMs,
+        ...(scope === "market" && configuration.marketPool && {
+          marketPoolReceipt: mac("receipt", visit.payload).toString("base64url"),
+        }),
         ...(evaluation && { evaluationDeadline: evaluation.deadline, partition: reserved ? "reserved" as const : "public" as const }),
       } : null;
     },

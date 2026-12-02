@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { http } from "viem";
 import { readOperatorFile } from "./operator-file.ts";
 import { parseG1Json } from "./verify-g1-manifest.ts";
@@ -19,8 +20,12 @@ function uint256(value: unknown) {
   return number;
 }
 
-export function readConfiguration(path: string) {
-  const config = fields(parseG1Json(readOperatorFile(path, 16384)), [
+export function readConfiguration(path: string, expectedConfigSha256?: string) {
+  const bytes = readOperatorFile(path, 16384, { privateFile: expectedConfigSha256 !== undefined });
+  if (expectedConfigSha256 !== undefined && createHash("sha256").update(bytes).digest("hex") !== expectedConfigSha256) {
+    throw new Error("Host configuration digest mismatch");
+  }
+  const config = fields(parseG1Json(bytes), [
     "schemaVersion", "catalogPath", "manifestPath", "manifestSha256", "volumeId", "limits",
   ]);
   const { catalogPath, manifestPath, manifestSha256, volumeId } = config;

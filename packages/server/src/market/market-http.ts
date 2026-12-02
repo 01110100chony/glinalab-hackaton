@@ -65,7 +65,7 @@ function capability(request: Request, name = marketCookieName) {
   return tokenPattern.test(token) ? token : null;
 }
 
-export { capability as marketCapability };
+export { capability as marketCapability, error as marketHttpError };
 
 export function localMarketCookie(token: string, expiresAt: number, secure = false) {
   if (!tokenPattern.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
@@ -98,9 +98,11 @@ export function createMarketSessionHttp(admission: G1Admission | undefined, acqu
         if (result.kind === "consumed") return error(409, action, "NOT_AUTHORIZED");
         if (result.kind === "limited") return error(429, action, "SNAPSHOT_UNAVAILABLE");
         if (result.kind !== "granted") return unavailable();
-        return Response.json({ role, expiresAt: String(Math.floor(result.expiresAt / 1000)), source: "real" }, {
-          status: 201, headers: { ...noStore, "Set-Cookie": localMarketCookie(result.token, result.expiresAt, true) },
-        });
+        const headers = new Headers(noStore);
+        headers.append("Set-Cookie", localMarketCookie(result.token, result.expiresAt, true));
+        if (result.receipt) headers.append("Set-Cookie", localMarketCookie(result.receipt.token, result.receipt.expiresAt, true)
+          .replace(marketCookieName + "=", marketReceiptCookieName + "="));
+        return Response.json({ role, expiresAt: String(Math.floor(result.expiresAt / 1000)), source: "real" }, { status: 201, headers });
       } catch {
         return unavailable();
       }
