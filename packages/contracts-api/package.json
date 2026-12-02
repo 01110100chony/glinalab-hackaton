@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./economics": "./src/economics.ts",
+    "./execution-evidence": "./src/execution-evidence.ts",
     "./validation": "./src/validation.ts",
     "./schemas/*": "./schemas/*"
   },
