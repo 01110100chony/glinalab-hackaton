@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { passportHref } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
 import type { ReactNode } from "react";
 import { SECTION_ICON_MAP } from "../ui/sectionIcons";
@@ -18,6 +20,8 @@ export type WorkspaceSection =
   | "economics"
   | "evidence";
 
+type ShellSection = WorkspaceSection | "passport";
+
 export type EnvironmentKind =
   | "local-simulation"
   | "sepolia-read"
@@ -25,7 +29,7 @@ export type EnvironmentKind =
   | "market-anvil";
 
 interface AppShellProps {
-  activeSection: WorkspaceSection;
+  activeSection: ShellSection;
   onSelectSection: (section: WorkspaceSection) => void;
   showMarket?: boolean;
   activityCount: number;
@@ -43,7 +47,7 @@ interface AppShellProps {
 interface NavGroup {
   id: string;
   label: string;
-  items: ReadonlyArray<{ id: WorkspaceSection; label: string; badge?: number }>;
+  items: ReadonlyArray<{ id: ShellSection; label: string; badge?: number }>;
 }
 
 export function AppShell({
@@ -89,6 +93,7 @@ export function AppShell({
       items: [
         { id: "economics", label: "Economia" },
         { id: "evidence", label: "Evidências" },
+        { id: "passport", label: "Passaporte" },
       ],
     },
   ];
@@ -102,7 +107,7 @@ export function AppShell({
 
   return (
     <div
-      className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail} ${activeSection === "home" ? styles.shellHome : ""}`}
+      className={`${styles.shell} ${isIntro ? styles.shellIntro : styles.shellWithRail} ${activeSection === "home" ? styles.shellHome : ""} ${activeSection === "passport" ? styles.shellPassport : ""}`}
     >
       <a href="#conteudo-principal" className="skip-link">{t("Ir para o conteúdo principal")}</a>
 
@@ -144,15 +149,25 @@ export function AppShell({
                 {group.label && <span className={styles.navGroupLabel}>{t(group.label)}</span>}
                 <ul className={styles.navList}>
                   {group.items.map((item) => {
-                    const isActive = activeSection === item.id;
-                    const { Icon } = SECTION_ICON_MAP[item.id];
+                    const { id } = item;
+                    const isActive = activeSection === id;
+                    const { Icon } = SECTION_ICON_MAP[id];
                     return (
                       <li key={item.id}>
-                        <button
+                        {id === "passport" ? (
+                          <Link href={passportHref()} prefetch={false}
+                            className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
+                            aria-current={isActive ? "page" : undefined} data-nav-section={item.id}>
+                            <span className={styles.navLinkStart}>
+                              <Icon size={15} className={styles.navIcon} aria-hidden="true" />
+                              <span>{t(item.label)}</span>
+                            </span>
+                          </Link>
+                        ) : <button
                           type="button"
                           className={`${styles.navLink} ${isActive ? styles.navLinkActive : ""}`}
                           aria-current={isActive ? "page" : undefined}
-                          onClick={() => onSelectSection(item.id)}
+                          onClick={() => onSelectSection(id)}
                           data-nav-section={item.id}
                         >
                           <span className={styles.navLinkStart}>
@@ -162,7 +177,7 @@ export function AppShell({
                           {item.badge !== undefined ? (
                             <span className={`${styles.navBadge} tabular-nums`}>{item.badge}</span>
                           ) : null}
-                        </button>
+                        </button>}
                       </li>
                     );
                   })}

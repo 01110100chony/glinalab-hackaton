@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { PASSPORT_CASE_LABELS, passportHref, type PassportId } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
 import { useEffect, useId, useState } from "react";
 import type { UIntDec } from "@lapllace/contracts-api";
@@ -19,9 +21,10 @@ interface PolicyStudioProps {
   sourceLabel: string;
   footnote: string;
   deployedLinks?: ReadonlyArray<{ label: string; href: string }>;
+  passportStudy?: PassportId;
 }
 
-export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnote, deployedLinks }: PolicyStudioProps) {
+export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnote, deployedLinks, passportStudy }: PolicyStudioProps) {
   const { locale, t } = useLocale();
   const workspace = usePolicyWorkspace();
   const { mode, entry, baseline, candidate, busy, impact, error, history, intent, studyText, canonical, setCanonical } = workspace;
@@ -78,6 +81,19 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
             <SlidersIcon size={15} />{t("Editar parâmetros")}</button>
         </div>
       </header>
+
+      {passportStudy && <aside className={styles.studyContext} data-testid="passport-study-context">
+        <p><strong>{t("Estudo de política independente")}</strong> · {t(PASSPORT_CASE_LABELS[passportStudy])}</p>
+        <p>{t("Estudo posterior à operação original. O comparativo local é uma simulação contrafactual.")}</p>
+        <div className={styles.presetRow}>
+          <button type="button" className={styles.presetBtn} disabled={busy !== null} onClick={() => {
+            workspace.setMode("intelligent");
+            workspace.setIntent(t(policyExamples[0]));
+            setShowPrompt(true);
+          }}>{t("Usar sugestão de teto de 10%")}</button>
+          <Link className={styles.textButton} href={passportHref(passportStudy)} prefetch={false}>{t("Voltar ao passaporte")}</Link>
+        </div>
+      </aside>}
 
       <details className={styles.reference} data-testid="policy-technical-disclosure" data-build-layer="leaf">
         <summary>

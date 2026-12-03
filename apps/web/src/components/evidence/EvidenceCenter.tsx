@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { passportHref } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
 import { formatAtomsParts } from "../integration/atoms";
@@ -74,6 +76,12 @@ export function EvidenceCenter({
         <div className={styles.candidateMeta} data-build-layer="leaf">{t("Runtime Railway verificado ·") + " "}{t(RAILWAY_CANDIDATE_SHORT)}
         </div>
       </div>
+
+      <nav className={styles.filterRow} aria-label={t("Passaportes históricos do lote 0712")}>
+        <Link href={passportHref("g2-0712")} prefetch={false} className={styles.filterBtn}>{t("G2 · Passaporte da liquidação")}</Link>
+        <Link href={passportHref("g1-0712")} prefetch={false} className={styles.filterBtn}>{t("G1 · Comprovante de transferência")}</Link>
+        <Link href={passportHref("blocked-0712")} prefetch={false} className={styles.filterBtn}>{t("G1 · Bloqueio simulado")}</Link>
+      </nav>
 
       <div className={styles.legendGrid} aria-label={t("Níveis de proveniência dos dados")} data-build-layer="frame">
         {PROVENANCE_LEVELS.map((level) => (

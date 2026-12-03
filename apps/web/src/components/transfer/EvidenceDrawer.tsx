@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { G1_PASSPORT_HASH, passportHref } from "../passport/passportLinks";
+import { SEPOLIA_EXPLORER_TX_BASE } from "../integration/publicTransferClient";
 import { useLocale } from "../i18n/LocaleProvider";
 import { useCallback, useEffect, useId, useState } from "react";
 import type { Asset, UIntDec } from "@lapllace/contracts-api";
@@ -263,6 +266,12 @@ export function EvidenceDrawer({ open, evidence, onClose }: EvidenceDrawerProps)
                 </div>
               ) : null}
             </dl>
+
+            {evidence.explorerUrl?.toLowerCase() === SEPOLIA_EXPLORER_TX_BASE + G1_PASSPORT_HASH && (
+              <Link href={passportHref("g1-0712")} prefetch={false} className={styles.explorerLink}>
+                {t("Abrir passaporte deste comprovante")}
+              </Link>
+            )}
 
             {evidence.rules && evidence.rules.length > 0 ? (
               <details className={styles.disclosure}>

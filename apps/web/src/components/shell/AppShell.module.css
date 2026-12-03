@@ -148,6 +148,7 @@
 }
 
 .navLink {
+  box-sizing: border-box;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -162,6 +163,7 @@
   font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -413,6 +415,22 @@
   .mainInner {
     padding: var(--space-4) 0.75rem var(--space-5);
   }
+}
+
+@media (max-width: 26rem) {
+  .shellPassport .railNavInner {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.18rem;
+  }
+
+  .shellPassport .navGroup,
+  .shellPassport .navList { display: contents; }
+
+  .shellPassport .navGroupLabel { display: none; }
+
+  .shellPassport .navLink { min-block-size: 2.1rem; padding-inline: 0.2rem; }
+  .shellPassport .navLinkStart { gap: 0.24rem; }
 }
 
 .shellIntro {

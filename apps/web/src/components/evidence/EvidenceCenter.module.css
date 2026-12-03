@@ -91,6 +91,13 @@
   font-weight: 500;
 }
 
+a.filterBtn {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  text-decoration: none;
+}
+
 .filterBtnActive {
   border-color: var(--accent-border);
   background: var(--accent-subtle);
