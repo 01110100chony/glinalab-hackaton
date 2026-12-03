@@ -95,10 +95,11 @@ def create():
     text(page, 64, 474, 1072, 54, "O comprador paga 32,34 USDf. As três pernas constam no mesmo recibo.", 22, SUB)
     button(page, 64, 556, 166, "Recibo do aceite", G2, True)
     button(page, 242, 556, 179, "Todos os recibos", DOCS + "evidence/s02-gas.md#e11--aceite-g2-do-lote-0712")
+    button(page, 433, 556, 188, "Passaporte G2", DEMO + "?view=passport&operation=g2-0712")
 
     page = slide(doc, "03  /  CONSULTOR DE POLÍTICAS")
     text(page, 64, 88, 1072, 80, "Da intenção à evidência auditável", 46, WHITE, True)
-    text(page, 64, 185, 408, 139, "GPT-6 Luna e Microsoft Decision 1.1 interpretaram o XML. A candidata reduziu a concentração de EURf de 25% para 10%.", 23, SUB)
+    text(page, 64, 185, 408, 139, "No ensaio com GPT-6 Luna e Decision 1.1, a candidata propôs reduzir o teto de EURf de 25% para 10%.", 23, SUB)
     text(page, 64, 329, 408, 126, "A pessoa revisa a proposta, compara impactos locais e exporta um registro com versão, fontes e digest.", 23, WHITE)
     text(page, 64, 466, 416, 70, "Consultivo. A ativação exige autorização separada.", 20, SUB)
     figure(page, 505, 178, 631, 418, "xml-02-proposta-pt-1440.png", "Candidata real de política | referência Sepolia e configuração proposta")
@@ -111,7 +112,7 @@ def create():
         ("Sepolia", "Transferência G1 e liquidação G2 confirmadas nos recibos públicos."),
         ("Consulta e simulação", "O bloqueio preventivo está na demo. A negativa controlada aguarda autorização de envio."),
         ("Anvil e cenário local", "Guarda de emissão do piloto de lastro e comparação de políticas."),
-        ("Railway", "Consultor em PT-BR e inglês, XML verificável e diário persistente. Release 0510e6f."),
+        ("Railway", "Ensaio do consultor e do XML em 0510e6f. O release 33b7c5c inclui o Passaporte de leitura."),
     )
     for index, (label, description) in enumerate(entries):
         y = 180 + index * 83

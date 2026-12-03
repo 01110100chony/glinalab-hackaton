@@ -38,10 +38,10 @@
     "title": "Regras de transferência",
     "kind": "implementação",
     "path": "docs/interfaces-v1.md",
-    "section": "Preflight HTTP de transferência",
-    "start": "## Preflight HTTP de transferência",
+    "section": "Consulta pública e regras de transferência",
+    "start": "## Consulta pública e regras de transferência",
     "keywords": ["quatro regras", "regras protegem", "regras", "transferencia", "concentracao", "carencia", "jurisdicao", "habilitacao", "carteira", "limite por grupo"],
-    "summary": "O avaliador verifica carteira habilitada, carência do grupo para o ativo, concentração agregada do grupo sobre a oferta fixa e a rota direcional entre jurisdições. Uma consulta preventiva usa o avaliador do contrato para indicar o motivo e a ação corretiva. A consulta pode aprovar ou bloquear sem transmitir uma transação."
+    "summary": "A consulta pública em Transferir funciona sem sessão e não envia transações. O preflight da sessão transacional exige lease ativo e revalida antes da confirmação de envio. As quatro regras são carteira habilitada, carência por grupo e ativo, concentração e jurisdição direcional. O teto de concentração compara o saldo agregado do grupo no ativo com a oferta fixa desse mesmo ativo. Alterar o teto preserva a oferta emitida."
   },
   {
     "id": "contrato-direto",

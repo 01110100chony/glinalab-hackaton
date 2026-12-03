@@ -1,8 +1,12 @@
 # D09 · Fechamento em 02/12/2026
 
-## Release congelado
+## Release publicado em 03/12
 
-O Railway passou o health e permanece no runtime `0510e6f901814f5eab38c10a2fb080d48871c69b`, deploy `4328b381-f5c5-4eea-a81f-14ddd2d7a26d`. Os hashes de `server.js` e `BUILD_ID` no host coincidem com os do tar Linux Q10 de SHA-256 `c99dfe8b11632746df776a2a0e0bc96c6405e28ecac40ec33b0e750bb7d60f37`. A leitura do SQLite confirmou as admissões, o diário e os contadores do consultor. Bootstrap e Q10 passaram nesse SHA. [Demo](https://glinalab-hackaton-production.up.railway.app/) · [Build, testes e jornada XML em PT-BR e em inglês](consultant-xml-railway.md)
+O Railway serve a main `33b7c5cc6cb5a15b14c339fa0c6699c676c3cabd`, com o Compliance Passport e o tar Linux Q10 de SHA-256 `33959f5e1f2c60b58fe04e618639fa60dab9d6e319bf906a09986e38787a7ca5`. O percurso de escrita e a inferência documentados abaixo conservam o contexto histórico de cada prova. [Publicação](https://github.com/01110100chony/glinalab-hackaton/pull/1) · [Q10](https://github.com/01110100chony/glinalab-hackaton/actions/runs/47082556224) · [Passport público](https://glinalab-hackaton-production.up.railway.app/?view=passport)
+
+## Corte histórico de 02/12
+
+Em 02/12, o Railway passou o health no runtime `0510e6f901814f5eab38c10a2fb080d48871c69b`, deploy `4328b381-f5c5-4eea-a81f-14ddd2d7a26d`. Os hashes de `server.js` e `BUILD_ID` coincidiam com o tar Linux Q10 de SHA-256 `c99dfe8b11632746df776a2a0e0bc96c6405e28ecac40ec33b0e750bb7d60f37`. A leitura do SQLite confirmou as admissões, o diário e os contadores do consultor. Bootstrap e Q10 passaram nesse SHA. [Build, testes e jornada XML em PT-BR e em inglês](consultant-xml-railway.md)
 
 ## G1 · Confirmação e reconciliação
 

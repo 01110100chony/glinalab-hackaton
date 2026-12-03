@@ -12,7 +12,7 @@ LapLlace
 
 ### 2. Resumo do projeto
 
-O LapLlace é um mercado permissionado para EURf e USDf fictícios na rede de teste Sepolia. Ele explica, antes do envio, como habilitação da carteira, carência, concentração e jurisdição afetam uma transferência. Vendedor e comprador negociam com preço aberto e conferem a liquidação atômica no explorador. O Copiloto propõe mudanças em linguagem natural, registra fontes e parâmetros e permite verificar a revisão em XML.
+O LapLlace ajuda participantes e operadores de um mercado permissionado a entender por que uma transferência pode ser negada e a conferir o que uma negociação executou. Com EURf e USDf fictícios na Sepolia, a interface explica quatro regras antes do envio e o Compliance Passport liga os valores liquidados ao recibo. O Copiloto ajuda a preparar mudanças de política para revisão, com fontes, parâmetros e registro XML verificável.
 
 ### 3. Link público do vídeo pitch
 
@@ -66,6 +66,10 @@ Usamos Codex e Antigravity como apoio à implementação, aos testes e à docume
 
 ## Guia rápido de avaliação
 
+**Percurso sem vaga.** Em Transferir, consulte a rota bloqueada e leia o motivo. Abra o comprovante G1, passe à liquidação G2 e selecione o pagamento ao vendedor para chegar ao evento. Em Política, abra o estudo de mudança e use o registro XML para verificar a integridade. Para testar quando o consultor estiver indisponível, importe o XML do ensaio. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer) · [G1](https://glinalab-hackaton-production.up.railway.app/?view=passport&operation=g1-0712) · [G2](https://glinalab-hackaton-production.up.railway.app/?view=passport&operation=g2-0712) · [XML do ensaio](../evidence/consultant-xml-comparison.xml)
+
+O Railway serve o release `33b7c5c` com o Passport. As capturas de inferência real e de revisão em XML são do corte histórico `0510e6f`. A comparação de impacto e o piloto de lastro têm prova local. A negativa é preventiva, por consulta e simulação. [Identidade do release e provas](../evidence/d09-closeout.md)
+
 1. **Início.** Na [demo](https://glinalab-hackaton-production.up.railway.app/), selecione **Explorar demonstração**. Envie “Quais são as quatro regras de transferência?” e abra a fonte. O botão **English / PT-BR** ao lado de Aparência muda a interface e as próximas respostas do assistente.
 2. **Transferir.** Compare a consulta para o destinatário permitido com a consulta para a jurisdição bloqueada. Leia a regra e a ação sugerida. Abra o recibo G1 de 30 EURf e confira os saldos no fechamento. As consultas são públicas e dispensam vaga. [Transferir](https://glinalab-hackaton-production.up.railway.app/?view=transfer) · [Recibo G1](https://sepolia.etherscan.io/tx/0xae36dd0c56fa02af17ae2c0c2ea435b6e334bf2679fed52a7e3b323b56ba0c0d) · [Deltas e estado](../evidence/d09-closeout.md#g1--confirmação-e-reconciliação)
 3. **Mercado.** Abra o visualizador histórico e confira as três pernas. Para uma nova negociação, abra dois contextos isolados, por exemplo Chrome e Firefox. Entre em vendedor e comprador quase ao mesmo tempo. No perfil 0712, a interface apresenta a oferta de 30 EURf, a cotação de 1,078000 USDf/EURf e os approvals exatos de 30 EURf e 32,34 USDf. O vendedor confirma o aceite após os approvals. [Mercado](https://glinalab-hackaton-production.up.railway.app/mercado) · [Recibos da rodada 0712](../evidence/s02-gas.md#e11--aceite-g2-do-lote-0712)
@@ -74,7 +78,7 @@ Usamos Codex e Antigravity como apoio à implementação, aos testes e à docume
 
 ### Acesso reservado da banca
 
-A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código de demonstração fornecido pela equipe. Use o mesmo código em ambos os contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Na leitura de 02/12 às 21h35 BRT, a escrita G1 pública estava esgotada. Havia dois pares públicos G2 e duas reservas por modalidade. A equipe fornece o código no canal reservado da banca. [Capacidade e fechamento](../evidence/d09-closeout.md#capacidade-e-pilotos)
+A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código fornecido pela equipe. Use o mesmo código nos dois contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Confira a capacidade com a equipe, que fornece o código no canal reservado da banca. O percurso de consulta e recibos continua acessível durante o esgotamento de vagas. [Capacidade e fechamento histórico](../evidence/d09-closeout.md#capacidade-e-pilotos)
 
 ## Roteiro e storyboard
 
