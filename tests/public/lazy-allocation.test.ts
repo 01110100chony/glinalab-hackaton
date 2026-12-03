@@ -23,7 +23,7 @@ test("exploração e refresh não solicitam admissão; a instância reservada po
         primaryReason: "CONCENTRATION_LIMIT" }, administrativeResult: { allowed: false, code: "TRANSFER_RESTRICTED" } } });
     } else { await route.abort(); }
   });
-  await page.goto("/");
+  await page.goto("/?view=transfer");
   await page.reload();
   await expect(page.getByRole("link", { name: "Ver implantação da política" })).toBeVisible();
   expect(seen).toEqual([]);
@@ -38,7 +38,7 @@ test("exploração e refresh não solicitam admissão; a instância reservada po
 });
 
 test("API pública sem referência verificada mantém a evidência acessível e não cria cookies", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("/?view=transfer");
   await page.getByRole("button", { name: "Consultar regras" }).click();
   await expect(page.getByRole("status").first()).toContainText("Consulta pública indisponível");
   await expect(page.getByRole("link", { name: /registro de elegibilidade/ })).toBeVisible();
@@ -68,7 +68,7 @@ test("resposta de envio perdida permite consultar a mesma chave após refresh se
         receipt: { origin: "receipt", status: "success", blockNumber: "44", blockHash: hash } } });
     }
   });
-  await page.goto("/");
+  await page.goto("/?view=transfer");
   await page.getByRole("button", { name: "Iniciar experiência transacional" }).click();
   await page.getByRole("button", { name: "Confirmar envio de 30 EURf" }).click();
   await expect(page.getByRole("status").first()).toContainText("Não foi possível verificar");

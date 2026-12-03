@@ -12,7 +12,16 @@ test("Evidências exibe os cinco recibos I20 sem JavaScript ou sessão", async (
     await expect(evidence.getByText("31,6932 USDf", { exact: true })).toBeVisible();
     await expect(evidence.getByRole("link", { name: "Aceite e liquidação" })).toHaveAttribute("href", historicalReceipt);
     await expect(evidence.locator('a[href^="https://sepolia.etherscan.io/tx/"]')).toHaveCount(5);
+    const railway = page.getByTestId("evidence-card-railway-public-candidate");
+    await expect(railway.getByRole("heading")).toHaveText("Ensaio histórico da demo no Railway");
+    const promotionRecord = "https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/operations/RAILWAY.md#promoção-observada-de-1a94ade";
+    await expect(railway.getByRole("link", { name: "Abrir registro de promoção" })).toHaveAttribute("href", promotionRecord);
     expect(await context.cookies()).toEqual([]);
+    await context.addCookies([{ name: "lapllace-language", value: "en", url: page.url() }]);
+    await page.reload();
+    await expect(railway.getByRole("heading")).toHaveText("Historical demo run on Railway");
+    await expect(railway.getByText("Railway · historical candidate 1a94ade")).toBeVisible();
+    await expect(railway.getByRole("link", { name: "Open the promotion record" })).toHaveAttribute("href", promotionRecord);
   } finally {
     await context.close();
   }

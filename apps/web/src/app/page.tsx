@@ -40,12 +40,14 @@ export default async function Home({ searchParams }: HomeProps) {
     return <CompliancePassport key={id} passport={loadPassport(id)} />;
   }
   const initialSection = parseInitialSection(params.view);
+  const blockedRoute = initialSection === "transfer" && params.recipient === "blocked-jurisdiction";
   const passportStudy = initialSection === "policies" ? parsePassportId(params.fromPassport) : undefined;
   const fixturePublicSurface =
     process.env.LAPLACE_TEST_FIXTURES === "1" && params.surface === "public";
 
   if (
     fixturePublicSurface ||
+    blockedRoute ||
     process.env.LAPLACE_TEST_FIXTURES !== "1" ||
     process.env.LAPLACE_G1_MODE === "real"
   ) {
@@ -53,6 +55,7 @@ export default async function Home({ searchParams }: HomeProps) {
       <PublicTransfer
         operational={process.env.LAPLACE_G1_MODE === "real" || fixturePublicSurface}
         initialSection={initialSection}
+        initialRole={blockedRoute ? "blocked-jurisdiction" : undefined}
         passportStudy={passportStudy}
       />
     );

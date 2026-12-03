@@ -17,6 +17,11 @@ import { StrataVoxelField, type StrataVoxelFieldHandle } from "./StrataVoxelFiel
 import styles from "./EditorialOpening.module.css";
 
 const LAPLLACE_GITHUB_URL = "https://github.com/01110100chony/glinalab-hackaton";
+const DEMO_STEPS = [
+  { label: "Transferir · ver o bloqueio", href: "/?view=transfer&recipient=blocked-jurisdiction" },
+  { label: "Mercado · conferir a liquidação", href: "/mercado" },
+  { label: "Políticas · testar uma mudança", href: "/?view=policies&fromPassport=g2-0712" },
+] as const;
 
 interface EditorialOpeningProps {
   active: boolean;
@@ -211,28 +216,6 @@ export function EditorialOpening({
 
             <button
               type="button"
-              className={styles.secondaryBtn}
-              onClick={() => (onNavigateSection ? onNavigateSection("market") : onEnterWorkspace())}
-              data-testid="opening-market-btn"
-            >
-              <span>{t("Explorar mercado")}</span>
-            </button>
-
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              onClick={() => {
-                setMenuOpen(false);
-                setChecklistOpen(true);
-              }}
-              data-testid="opening-checklist-btn"
-            >
-              <ListChecksIcon size={15} />
-              <span>{t("Competências D09")}</span>
-            </button>
-
-            <button
-              type="button"
               className={styles.replayBtn}
               onClick={handleReplay}
               data-testid="opening-replay-btn"
@@ -241,6 +224,18 @@ export function EditorialOpening({
               <span>{t("Rever montagem")}</span>
             </button>
           </div>
+          <nav className={styles.demoGuide} aria-label={t("Roteiro da banca em três passos")}>
+            <p>{t("Roteiro da banca")}</p>
+            <ol className={styles.demoSteps} role="list">
+              {DEMO_STEPS.map(({ label, href }, index) => (
+                <li key={href}>
+                  <a href={href} className={styles.secondaryBtn}>
+                    {index + 1}. {t(label)}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
         </div>
 
         <div className={`${styles.bottomRightHint} mono-tech`} data-build-layer="text">

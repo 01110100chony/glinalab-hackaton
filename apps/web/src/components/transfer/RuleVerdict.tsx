@@ -40,6 +40,7 @@ interface RuleVerdictProps {
   headingRight: string;
   title: string;
   description: string;
+  guidance?: string;
   statusMeta?: string;
   asStatusRegion?: boolean;
   correction?: {
@@ -79,6 +80,7 @@ export function RuleVerdict({
   headingRight,
   title,
   description,
+  guidance,
   statusMeta,
   asStatusRegion = false,
   correction,
@@ -158,6 +160,7 @@ export function RuleVerdict({
           >
             {t(description)}
           </p>
+          {guidance ? <p className={styles.description}>{t(guidance)}</p> : null}
           {statusMeta ? (
             <p className={styles.statusMeta} data-testid="verdict-meta">
               {t(statusMeta)}

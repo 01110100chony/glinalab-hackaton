@@ -77,10 +77,10 @@ def create():
     panel(page, 64, 279, 415, 175)
     text(page, 84, 301, 375, 52, "30 EURf confirmados", 31, JADE, True)
     text(page, 84, 361, 375, 74, "Remetente 150 para 120 EURf\nDestino 100 para 130 EURf\nRegistro público de 02/12 na Sepolia", 17, WHITE)
-    text(page, 64, 471, 428, 72, "O bloqueio à direita é uma consulta. A reversão controlada tem prova em simulação.", 19, SUB)
+    text(page, 64, 471, 428, 72, "A consulta não envia. Escolha um destinatário em jurisdição permitida.", 19, SUB)
     figure(page, 512, 179, 624, 417, "release-g1-consulta-bloqueada-1440.png", "Consulta pública de jurisdição na Sepolia | bloco 12.259.594")
     button(page, 64, 557, 198, "Recibo da transferência", G1)
-    button(page, 273, 557, 166, "Consultar regras", DEMO + "?view=transfer")
+    button(page, 273, 557, 166, "Consultar regras", DEMO + "?view=transfer&recipient=blocked-jurisdiction")
 
     page = slide(doc, "02  /  MERCADO")
     text(page, 64, 89, 1072, 80, "Uma liquidação. Três transferências.", 46, WHITE, True)
@@ -92,7 +92,7 @@ def create():
         panel(page, x, 274, 342, 170)
         text(page, x + 18, 312, 306, 62, value, 35, JADE, True)
         text(page, x + 18, 391, 306, 44, label, 17, WHITE)
-    text(page, 64, 474, 1072, 54, "O comprador paga 32,34 USDf. As três pernas constam no mesmo recibo.", 22, SUB)
+    text(page, 64, 474, 1072, 54, "Total pago: 32,34 USDf. Abra 31,6932 no Passaporte para conferir o Transfer #13.", 22, SUB)
     button(page, 64, 556, 166, "Recibo do aceite", G2, True)
     button(page, 242, 556, 179, "Todos os recibos", DOCS + "evidence/s02-gas.md#e11--aceite-g2-do-lote-0712")
     button(page, 433, 556, 188, "Passaporte G2", DEMO + "?view=passport&operation=g2-0712")
@@ -101,9 +101,9 @@ def create():
     text(page, 64, 88, 1072, 80, "Da intenção à evidência auditável", 46, WHITE, True)
     text(page, 64, 185, 408, 139, "No ensaio com GPT-6 Luna e Decision 1.1, a candidata propôs reduzir o teto de EURf de 25% para 10%.", 23, SUB)
     text(page, 64, 329, 408, 126, "A pessoa revisa a proposta, compara impactos locais e exporta um registro com versão, fontes e digest.", 23, WHITE)
-    text(page, 64, 466, 416, 70, "Consultivo. A ativação exige autorização separada.", 20, SUB)
+    text(page, 64, 466, 416, 70, "A candidata fica sem publicação. O recibo G2 conserva a política histórica.", 20, SUB)
     figure(page, 505, 178, 631, 418, "xml-02-proposta-pt-1440.png", "Candidata real de política | referência Sepolia e configuração proposta")
-    button(page, 64, 554, 174, "Testar XML na demo", DEMO + "?view=home")
+    button(page, 64, 554, 174, "Abrir Políticas", DEMO + "?view=policies&fromPassport=g2-0712")
     button(page, 250, 554, 164, "Conferir a prova", DOCS + "evidence/consultant-xml-railway.md")
 
     page = slide(doc, "04  /  EVIDÊNCIAS E ALCANCE")
@@ -123,15 +123,14 @@ def create():
 
     page = slide(doc, "05  /  EXPERIMENTE NO NAVEGADOR")
     text(page, 64, 88, 1072, 79, "Confira o veredito. Abra o recibo.", 46, WHITE, True)
-    steps = ("Em Transferir, consulte o destinatário permitido e a rota bloqueada.",
-             "Em Mercado, abra a prova de liquidação e confira os valores.",
-             "Em Início, importe o exemplo XML, revise a proposta e exporte.",
-             "Alterne PT-BR e English ao lado do seletor de aparência.")
+    steps = ("Transferir. Consulte a jurisdição bloqueada e leia a ação sugerida.",
+             "Mercado. No Passaporte G2, veja 32,34 USDf e abra o Transfer #13.",
+             "Políticas. Confira EURf de 25% para 10%, revise e simule.")
     for index, step in enumerate(steps, 1):
         y = 187 + (index - 1) * 59
         text(page, 64, y, 48, 42, f"{index:02d}", 22, JADE, True)
         text(page, 112, y, 1000, 43, step, 22, WHITE)
-    text(page, 64, 433, 1072, 73, "Consultas públicas e provas dispensam vagas. A escrita G1 usa as reservas da banca. O Mercado tem vagas públicas finitas até 07/12, às 23h59 em Brasília.", 20, SUB)
+    text(page, 64, 433, 1072, 73, "Percurso em aba anônima, sem sessão, sem envio e sem vagas. A simulação consultiva preserva o recibo histórico.", 20, SUB)
     button(page, 64, 531, 168, "Abrir a demo", DEMO, True)
     button(page, 244, 531, 190, "Abrir guia da banca", DOCS + "demo/submissao-d09.md#guia-rápido-de-avaliação")
     button(page, 447, 531, 172, "Ver código-fonte", REPO)

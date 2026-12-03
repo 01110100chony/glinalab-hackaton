@@ -191,9 +191,11 @@ test("the policy handoff retains the passport and uses the existing study withou
   await page.getByRole("link", { name: "Explorar mudança de política" }).click();
   await expect(page).toHaveURL(/view=policies&fromPassport=g2-0712/);
   const context = page.getByTestId("passport-study-context");
-  await expect(context).toContainText("simulação contrafactual");
+  await expect(context).toContainText("A simulação é local e a operação histórica conserva sua política original.");
   await context.getByRole("button", { name: "Usar sugestão de teto de 10%" }).click();
-  await expect(page.getByTestId("policy-intent-input")).toHaveValue("Reduzir o teto de concentração de EURf para 10%");
+  await expect(page.getByTestId("policy-intent-input")).toHaveValue(
+    "Para EURf, proponha limitar a concentração total de cada grupo a 10%, sem modificar as demais regras.",
+  );
   expect(policyRequests.length).toBeLessThanOrEqual(1);
   expect(policyRequests.every((value) => !JSON.stringify(value).includes("10%"))).toBe(true);
   await context.getByRole("link", { name: "Voltar ao passaporte" }).click();

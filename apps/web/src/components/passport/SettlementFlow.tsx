@@ -86,6 +86,7 @@ export function SettlementFlow({ passport }: { passport: ConfirmedPassport }) {
   const selected = passport.movements.find((move) => move.id === selection);
   const amount = (leg: Movement) => formatPassportAtoms(leg.atoms, locale) + " " + leg.asset;
   const settlement = passport.kind === "settlement" ? passport : null;
+  const sellerPayment = settlement?.movements[1];
 
   return (
     <section className={styles.stage} id="passport-settlement" aria-labelledby="passport-flow-heading">
@@ -114,11 +115,17 @@ export function SettlementFlow({ passport }: { passport: ConfirmedPassport }) {
             </div>
             <TechnicalLink target={logAnchor(selected.log.logIndex)}>Transfer #{selected.log.logIndex}</TechnicalLink>
           </div>
-        ) : settlement && (
+        ) : settlement && sellerPayment && (
           <div className={styles.selectedDetail} key="total">
             <div>
               <strong>{formatPassportAtoms(settlement.totalQuoteAtoms, locale)} USDf</strong>
-              <span>{formatPassportAtoms(settlement.movements[1].atoms, locale)} + {formatPassportAtoms(settlement.movements[2].atoms, locale)} USDf</span>
+              <span>
+                <TechnicalLink target={logAnchor(sellerPayment.log.logIndex)}
+                  label={t("Pagamento ao vendedor") + " · " + amount(sellerPayment) + " · Transfer #" + sellerPayment.log.logIndex}>
+                  {formatPassportAtoms(sellerPayment.atoms, locale)}
+                </TechnicalLink>
+                {" + " + formatPassportAtoms(settlement.movements[2].atoms, locale) + " USDf"}
+              </span>
             </div>
             <TechnicalLink target={logAnchor(settlement.settlementLog.logIndex)}>TradeSettled #{settlement.settlementLog.logIndex}</TechnicalLink>
           </div>

@@ -14,7 +14,7 @@ import { useConsultantAudit } from "./useConsultantAudit";
 import { policyEvent, type AuditEvent } from "./consultantAudit";
 
 export const policyExamples = [
-  "Reduzir o teto de concentração de EURf para 10%",
+  "Para EURf, proponha limitar a concentração total de cada grupo a 10%, sem modificar as demais regras.",
   "Aumentar a carência de EURf para 14 dias",
   "Autorizar transferências da jurisdição A para a jurisdição C",
 ] as const;

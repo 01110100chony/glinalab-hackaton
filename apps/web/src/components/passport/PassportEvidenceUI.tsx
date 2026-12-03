@@ -46,9 +46,9 @@ export function logAnchor(logIndex: string) {
   return "passport-log-" + logIndex;
 }
 
-export function TechnicalLink({ target, children }: { target: string; children: ReactNode }) {
+export function TechnicalLink({ target, children, label }: { target: string; children: ReactNode; label?: string }) {
   const hash = "#" + target;
-  return <a href={hash} className={styles.inlineLink} onClick={(event) => {
+  return <a href={hash} className={styles.inlineLink} aria-label={label} onClick={(event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const element = document.getElementById(target);
     if (!element) return;
