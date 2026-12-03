@@ -30,34 +30,37 @@ na direção da transferência.
 
 7
 00:00:32,000 --> 00:00:38,000
-A consulta explica uma negativa
-antes do envio.
+A regra de jurisdição bloqueia
+a direção selecionada.
 
 8
 00:00:38,000 --> 00:00:44,000
-O diário registrou uma transferência
-pública de 30 EURf.
+Escolha um destinatário
+em jurisdição permitida.
 
 9
 00:00:44,000 --> 00:00:50,000
-O recibo confirma a entrega na Sepolia.
+A consulta lê o contrato
+sem enviar uma transação.
 
 10
 00:00:50,000 --> 00:00:56,000
-No mercado, um cliente oferece 30 EURf.
+Em Mercado, abra o histórico
+do Passaporte G2 sem sessão.
 
 11
 00:00:56,000 --> 00:01:02,000
-O comprador propõe pagar 32,34 USDf.
+O comprador pagou 32,34 USDf.
 
 12
 00:01:02,000 --> 00:01:08,000
-O vendedor recebe 31,6932 USDf.
+Selecione 31,6932 para abrir
+o pagamento ao vendedor.
 
 13
 00:01:08,000 --> 00:01:14,000
-A tesouraria recebe 0,6468 USDf
-de spread e penalidade.
+O Transfer #13 confirma o pagamento.
+A tesouraria recebe 0,6468 USDf.
 
 14
 00:01:14,000 --> 00:01:20,000
@@ -75,33 +78,33 @@ e a troca inteira reverte.
 
 17
 00:01:29,000 --> 00:01:36,000
-O avaliador pode perguntar
-como a regra funciona e abrir a fonte.
+Em Políticas, comece pela intenção
+que será analisada.
 
 18
 00:01:36,000 --> 00:01:43,000
-Aqui a solicitação reduz
-o teto de EURf para 10%.
+Para EURf, proponha limitar a
+concentração total de cada grupo
 
 19
 00:01:43,000 --> 00:01:50,000
-O Copiloto traduz o pedido
-em um parâmetro.
+a 10%, sem modificar
+as demais regras.
 
 20
 00:01:50,000 --> 00:01:57,000
-A proposta tem fonte, parâmetros,
-revisão e registro verificável.
+A proposta passa de 25% para 10%.
+Confira e confirme a revisão.
 
 21
 00:01:57,000 --> 00:02:04,000
-O mesmo estudo segue para Políticas.
-O cenário de impacto é local.
+Abra a simulação local.
+A candidata segue sem publicação.
 
 22
 00:02:04,000 --> 00:02:10,000
-Uma publicação exigiria
-autorização separada.
+A operação histórica mantém
+a política original do recibo.
 
 23
 00:02:10,000 --> 00:02:16,000

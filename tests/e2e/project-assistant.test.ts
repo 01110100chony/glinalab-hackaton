@@ -18,6 +18,143 @@ const reference = {
 };
 const analysisId = "11331133-1133-4133-8133-113311331133";
 
+test("the three-step D09 walkthrough works in a fresh context without admission or sending", async ({ page, context }, testInfo) => {
+  const policyActions: string[] = [];
+  const transferReads: string[] = [];
+  const unexpected: string[] = [];
+  const exactPrompt = "Para EURf, proponha limitar a concentração total de cada grupo a 10%, sem modificar as demais regras.";
+  const candidate = { ...baseline, eur: { ...baseline.eur, capBps: "1000" } };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "GET" && url.pathname === "/api/public/transfer") {
+      transferReads.push(url.searchParams.get("recipientRole") ?? "");
+      return route.fulfill({ json: {
+        mode: "public-read", ...reference, chainId: "11155111", asset: "EURf",
+        recipientRole: "blocked-jurisdiction", amountAtoms: "30000000",
+        materialResult: { allowed: false, primaryReason: "JURISDICTION_BLOCKED" },
+        administrativeResult: { allowed: true },
+      } });
+    }
+    if (request.method() === "GET" && url.pathname === "/api/offers") {
+      return route.fulfill({ status: 401, json: { code: "NOT_AUTHORIZED" } });
+    }
+    if (request.method() === "POST" && url.pathname === "/api/policy-intent") {
+      const body = request.postDataJSON();
+      policyActions.push(body.action);
+      expect(request.headers().authorization).toBeUndefined();
+      if (body.action === "reference") {
+        return route.fulfill({ json: { schemaVersion: "1", reference, baseline } });
+      }
+      if (body.action === "analyze" || body.action === "review") {
+        const reviewed = body.action === "review";
+        if (reviewed) {
+          expect(body.candidateConfig).toEqual(candidate);
+        } else {
+          expect(body.text).toBe(exactPrompt);
+        }
+        return route.fulfill({ json: { schemaVersion: "1", reference, intent: {
+          version: "1", analysisId, revision: reviewed ? 1 : 0, baseline, humanReviewRequired: true,
+          stage: reviewed ? "reviewed" : "analysis",
+          candidate: { config: candidate, source: "suggested", fingerprint: "synthetic-fingerprint", diff: [], directions: [] },
+          generation: { status: "needs_review", provenance: {
+            provider: "azure-openai-policy-draft", requested_model: "gpt-6-luna",
+            returned_model: null, source_mode: "replay", latency_ms: 0,
+          } }, alerts: [],
+        } } });
+      }
+    }
+    unexpected.push(request.method() + " " + url.pathname);
+    return route.abort();
+  });
+
+  await page.goto("/");
+  const guide = page.getByRole("navigation", { name: "Roteiro da banca em três passos" });
+  await expect(guide.getByRole("link")).toHaveText([
+    "1. Transferir · ver o bloqueio", "2. Mercado · conferir a liquidação", "3. Políticas · testar uma mudança",
+  ]);
+  await guide.getByRole("link", { name: /^1\./ }).focus();
+  await expect(guide.getByRole("link", { name: /^1\./ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("public-recipient-select")).toHaveValue("blocked-jurisdiction");
+  await expect(page.getByText(/Consultar não envia uma transação nem consome vaga/)).toBeVisible();
+  expect(transferReads).toEqual([]);
+  await page.getByTestId("public-consult-btn").click();
+  await expect(page.getByTestId("verdict-title")).toHaveText("Rota de jurisdição bloqueada.");
+  await expect(page.getByText("Escolha um destinatário em jurisdição permitida (A ou B).", { exact: false })).toBeVisible();
+
+  await page.goto("/");
+  await guide.getByRole("link", { name: /^2\./ }).click();
+  await page.getByRole("link", { name: "Inspecionar a liquidação do lote 0712" }).click();
+  const flow = page.getByRole("region", { name: "Mapa da liquidação" });
+  await expect(flow.getByText("32,34 USDf", { exact: true })).toBeVisible();
+  await flow.getByRole("link", { name: /31,6932 USDf.*Transfer #13/ }).click();
+  await expect(page.locator("#passport-log-13")).toBeFocused();
+  await expect(page.locator("#passport-log-13")).toContainText("31693200 atoms · USDf");
+  const receipt = page.getByRole("link", { name: "Recibo confirmado", exact: true });
+  const receiptHref = await receipt.getAttribute("href");
+  await expect(receipt).toHaveAttribute("href", /0x63a04c30e41adee/);
+  await page.getByRole("tab", { name: "Política", exact: true }).click();
+  const historicPolicy = page.getByRole("tabpanel", { name: "Política", exact: true });
+  await expect(historicPolicy).toContainText("Época da política");
+  const policyText = await historicPolicy.innerText();
+
+  await page.goto("/");
+  await guide.getByRole("link", { name: /^3\./ }).click();
+  await expect(page).toHaveURL(/view=policies&fromPassport=g2-0712/);
+  const studyContext = page.getByTestId("passport-study-context");
+  await expect(studyContext).toContainText("sem publicação");
+  await expect(studyContext).toContainText("conserva sua política original");
+  await studyContext.getByRole("button", { name: "Usar sugestão de teto de 10%" }).click();
+  await expect(page.getByTestId("policy-intent-input")).toHaveValue(exactPrompt);
+  await page.getByTestId("policy-intent-analyze-btn").click();
+  const proposal = page.getByRole("article", { name: "Candidata de política" });
+  await expect(proposal).toContainText("25%");
+  await expect(proposal).toContainText("10%");
+  await proposal.getByRole("button", { name: "Revisar proposta", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar revisão" }).click();
+  await proposal.getByRole("button", { name: "Simulação local", exact: true }).click();
+  await expect(page.getByTestId("policy-provenance")).toContainText("Cenário local rotulado");
+  await expect(page.getByTestId("policy-case-2")).toContainText("30,00 EURf");
+  await expect(page.getByTestId("policy-case-2")).toContainText("Bloqueada");
+  await studyContext.getByRole("link", { name: "Voltar ao passaporte" }).click();
+  await expect(receipt).toHaveAttribute("href", receiptHref ?? "");
+  await page.getByRole("tab", { name: "Política", exact: true }).click();
+  expect(await historicPolicy.innerText()).toBe(policyText);
+  expect(transferReads).toEqual(["blocked-jurisdiction"]);
+  expect(policyActions.filter((action) => action !== "reference")).toEqual(["analyze", "review"]);
+  expect(unexpected).toEqual([]);
+  expect(await context.cookies()).toEqual([]);
+
+  for (const { width, height, english } of [
+    { width: 1440, height: 900, english: false },
+    { width: 390, height: 844, english: false },
+    { width: 320, height: 740, english: true },
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    if (english) {
+      await page.getByRole("button", { name: /Preferências de aparência/ }).click();
+      await page.getByRole("button", { name: /Tema Alabaster/ }).click();
+      await page.getByRole("button", { name: "Switch to English" }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "alabaster-mono");
+      await expect(page.getByRole("navigation", { name: "Three-step jury walkthrough" }).getByRole("link")).toHaveText([
+        "1. Transfer · inspect a block", "2. Market · verify settlement", "3. Policies · try a change",
+      ]);
+    } else {
+      await expect(guide.getByRole("link")).toHaveCount(3);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const menu = page.getByTestId("landing-menu-btn");
+    const menuBounds = await menu.boundingBox();
+    expect(menuBounds?.x).toBeGreaterThanOrEqual(0);
+    expect((menuBounds?.x ?? 0) + (menuBounds?.width ?? width + 1)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath(`landing-${width}.png`), animations: "disabled" });
+  }
+});
+
 test("Início explica com fontes e continua a mesma candidata até a revisão e a simulação", async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });

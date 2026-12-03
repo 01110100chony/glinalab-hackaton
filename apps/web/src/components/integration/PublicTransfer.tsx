@@ -52,6 +52,7 @@ import {
   type ParsedTransferRead,
   type PublicAttemptRecord,
 } from "./publicTransferClient";
+import { ERROR_CATALOG } from "./errorCatalog";
 import styles from "./PublicTransfer.module.css";
 
 const RECIPIENT_META: Record<
@@ -215,10 +216,12 @@ const PUBLIC_PENDING_RULES: ReadonlyArray<CompactRuleRow> = [
 export function PublicTransfer({
   operational,
   initialSection = "transfer",
+  initialRole = "approved",
   passportStudy,
 }: {
   operational: boolean;
   initialSection?: WorkspaceSection;
+  initialRole?: RecipientRole;
   passportStudy?: PassportId;
 }) {
   const { locale, t } = useLocale();
@@ -228,7 +231,7 @@ export function PublicTransfer({
   const [activeSection, setActiveSection] = useState<WorkspaceSection>(initialSection);
 
   const [asset, setAsset] = useState<Asset>("EURf");
-  const [role, setRole] = useState<RecipientRole>("approved");
+  const [role, setRole] = useState<RecipientRole>(initialRole);
   const [lease, setLease] = useState(false);
   const [assessmentCode, setAssessmentCode] = useState("");
   const [confirmation, setConfirmation] = useState(false);
@@ -1067,7 +1070,7 @@ export function PublicTransfer({
                   <div className={`${styles.amountHero} tabular-nums`} data-testid="public-demo-amount">
                     30,00<span className={styles.amountUnit}>{t(asset)}</span>
                   </div>
-                  <p className={styles.helperLine}>{t("Quantidade fixa da demonstração: 30") + " "}{t(asset)}{t(". A consulta em leitura não consome vaga.")}</p>
+                  <p className={styles.helperLine}>{t("Quantidade fixa da demonstração: 30") + " "}{t(asset)}{t(". Consultar não envia uma transação nem consome vaga.")}</p>
                 </div>
 
                 <div className={styles.recipientBlock}>
@@ -1177,6 +1180,8 @@ export function PublicTransfer({
                 headingRight={lease ? "Sessão Sepolia" : "Consulta pública"}
                 title={t(effectiveVerdictTitle)}
                 description={effectiveVerdictDesc}
+                guidance={!busy && !isStale && effectiveVerdictKind === "blocked" &&
+                  lastRead?.primaryReason === "JURISDICTION_BLOCKED" ? ERROR_CATALOG.JURISDICTION_BLOCKED.action : undefined}
                 statusMeta={busy ? undefined : statusMeta || undefined}
                 asStatusRegion={true}
                 primaryAction={

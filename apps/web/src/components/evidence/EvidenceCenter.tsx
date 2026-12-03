@@ -11,7 +11,7 @@ import type { ActivityRowItem } from "../transfer/SessionActivityTable";
 import { ArrowUpRightIcon } from "../ui/Icons";
 import {
   EVIDENCE_CATALOG,
-  RAILWAY_CANDIDATE_SHORT,
+  RAILWAY_HISTORICAL_CANDIDATE,
   type EvidenceCategory,
 } from "./evidenceCatalog";
 import styles from "./EvidenceCenter.module.css";
@@ -73,7 +73,7 @@ export function EvidenceCenter({
           <p className={styles.lead} data-build-layer="text">{t("Cada prova começa pelo que foi demonstrado e distingue claramente cenário ilustrativo, reprodução, execução local, consulta ao contrato e transação confirmada ou revertida.")}</p>
         </div>
 
-        <div className={styles.candidateMeta} data-build-layer="leaf">{t("Runtime Railway verificado ·") + " "}{t(RAILWAY_CANDIDATE_SHORT)}
+        <div className={styles.candidateMeta} data-build-layer="leaf">{t("Ensaio histórico Railway ·") + " "}{RAILWAY_HISTORICAL_CANDIDATE}
         </div>
       </div>
 

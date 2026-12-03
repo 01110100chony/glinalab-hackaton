@@ -22,8 +22,7 @@ export interface CatalogEvidenceItem {
 
 const REPO_BASE = "https://github.com/01110100chony/glinalab-hackaton/blob/main";
 
-export const RAILWAY_PUBLIC_URL = "https://glinalab-hackaton-production.up.railway.app/";
-export const RAILWAY_CANDIDATE_SHORT = "1a94ade";
+export const RAILWAY_HISTORICAL_CANDIDATE = "1a94ade";
 
 export const I20_SEPOLIA_EVIDENCE = {
   chainId: "11155111",
@@ -106,15 +105,15 @@ export const EVIDENCE_CATALOG: ReadonlyArray<CatalogEvidenceItem> = [
     id: "railway-public-candidate",
     category: "simulation",
     provenanceLabel: "Runtime público + eth_call",
-    title: "Demo pública publicada no Railway",
+    title: "Ensaio histórico da demo no Railway",
     demonstrated:
       "Acesso anônimo inicial, saúde da API (/api/health), leitura em consulta e persistência de estado em volume.",
-    executedWhere: `Ambiente público Railway · candidato ${RAILWAY_CANDIDATE_SHORT}`,
+    executedWhere: `Railway · candidato histórico ${RAILWAY_HISTORICAL_CANDIDATE}`,
     proofSummary: "HTTP 200 confirmado no domínio público e revisão física independente.",
     simulationBoundary:
       "Envios transacionais e sessões privadas permanecem bloqueados sem autorização do operador.",
-    href: RAILWAY_PUBLIC_URL,
-    linkLabel: "Abrir demo pública",
+    href: `${REPO_BASE}/docs/operations/RAILWAY.md#promoção-observada-de-1a94ade`,
+    linkLabel: "Abrir registro de promoção",
   },
   {
     id: "anvil-market-settlement",

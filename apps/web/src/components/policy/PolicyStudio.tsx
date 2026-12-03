@@ -62,7 +62,7 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
   }
 
   function preset() {
-    workspace.editCandidate({ ...baseline, eur: { ...baseline.eur, capBps: "1000", lockDurationSeconds: "604800" } });
+    workspace.editCandidate({ ...baseline, eur: { ...baseline.eur, capBps: "1000" } });
   }
 
   return (
@@ -84,7 +84,7 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
 
       {passportStudy && <aside className={styles.studyContext} data-testid="passport-study-context">
         <p><strong>{t("Estudo de política independente")}</strong> · {t(PASSPORT_CASE_LABELS[passportStudy])}</p>
-        <p>{t("Estudo posterior à operação original. O comparativo local é uma simulação contrafactual.")}</p>
+        <p>{t("A candidata fica em estudo, sem publicação. A simulação é local e a operação histórica conserva sua política original.")}</p>
         <div className={styles.presetRow}>
           <button type="button" className={styles.presetBtn} disabled={busy !== null} onClick={() => {
             workspace.setMode("intelligent");
