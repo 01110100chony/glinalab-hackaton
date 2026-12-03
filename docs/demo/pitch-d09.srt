@@ -1,0 +1,137 @@
+1
+00:00:00,000 --> 00:00:05,000
+Uma carteira pode ter saldo
+e ainda estar impedida de transferir.
+
+2
+00:00:05,000 --> 00:00:10,000
+Com regras em planilhas,
+quem negocia não sabe o que corrigir.
+
+3
+00:00:10,000 --> 00:00:15,000
+O LapLlace põe as regras
+no próprio ativo.
+
+4
+00:00:15,000 --> 00:00:20,000
+O motivo da decisão aparece
+antes da confirmação.
+
+5
+00:00:20,000 --> 00:00:26,000
+O ativo verifica carteira habilitada,
+carência e concentração por grupo.
+
+6
+00:00:26,000 --> 00:00:32,000
+A jurisdição é testada
+na direção da transferência.
+
+7
+00:00:32,000 --> 00:00:38,000
+A consulta explica uma negativa
+antes do envio.
+
+8
+00:00:38,000 --> 00:00:44,000
+O diário registrou uma transferência
+pública de 30 EURf.
+
+9
+00:00:44,000 --> 00:00:50,000
+O recibo confirma a entrega na Sepolia.
+
+10
+00:00:50,000 --> 00:00:56,000
+No mercado, um cliente oferece 30 EURf.
+
+11
+00:00:56,000 --> 00:01:02,000
+O comprador propõe pagar 32,34 USDf.
+
+12
+00:01:02,000 --> 00:01:08,000
+O vendedor recebe 31,6932 USDf.
+
+13
+00:01:08,000 --> 00:01:14,000
+A tesouraria recebe 0,6468 USDf
+de spread e penalidade.
+
+14
+00:01:14,000 --> 00:01:20,000
+As três transferências aparecem
+no mesmo recibo da Sepolia.
+
+15
+00:01:20,000 --> 00:01:25,000
+O aceite passa pelas regras de novo.
+
+16
+00:01:25,000 --> 00:01:29,000
+Em Anvil, uma perna falha
+e a troca inteira reverte.
+
+17
+00:01:29,000 --> 00:01:36,000
+O avaliador pode perguntar
+como a regra funciona e abrir a fonte.
+
+18
+00:01:36,000 --> 00:01:43,000
+Aqui a solicitação reduz
+o teto de EURf para 10%.
+
+19
+00:01:43,000 --> 00:01:50,000
+O Copiloto traduz o pedido
+em um parâmetro.
+
+20
+00:01:50,000 --> 00:01:57,000
+A proposta tem fonte, parâmetros,
+revisão e registro verificável.
+
+21
+00:01:57,000 --> 00:02:04,000
+O mesmo estudo segue para Políticas.
+O cenário de impacto é local.
+
+22
+00:02:04,000 --> 00:02:10,000
+Uma publicação exigiria
+autorização separada.
+
+23
+00:02:10,000 --> 00:02:16,000
+A Economia compara venda e resgate.
+
+24
+00:02:16,000 --> 00:02:21,000
+O piloto de lastro usa
+um ativo separado.
+
+25
+00:02:21,000 --> 00:02:26,000
+Em Anvil, déficit bloqueou emissão
+e preservou a quantidade emitida.
+
+26
+00:02:26,000 --> 00:02:33,000
+A banca pode consultar as regras
+e verificar os recibos.
+
+27
+00:02:33,000 --> 00:02:40,000
+A revisão pode ser feita
+em português ou inglês.
+
+28
+00:02:40,000 --> 00:02:50,000
+O LapLlace torna cada decisão
+explicável para quem negocia.
+
+29
+00:02:50,000 --> 00:02:55,000
+A demo e o código estão abertos.

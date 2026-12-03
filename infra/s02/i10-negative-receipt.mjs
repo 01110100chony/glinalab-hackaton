@@ -25,7 +25,7 @@ function decimal(value) {
 
 function matchesDecision(actual, expected) {
   return actual.primaryFailure === 3 && actual.failureMask === 2n && actual.activationEpoch === 1n &&
-    equalHex(actual.configHash, policyV1) && actual.availableAt === expected.availableAt &&
+    equalHex(actual.configHash, expected.configHash) && actual.availableAt === expected.availableAt &&
     actual.maxIncomingAtoms === expected.maxIncomingAtoms;
 }
 
@@ -49,43 +49,49 @@ export function reviewedNegativeScope(reviewBytes, reviewDigest, previewBytes) {
     equalHex(negative?.recipient, recipient) && equalHex(negative?.calldata, transferData) && negative.status === "0x0",
   "Prévia não corresponde à operação revisada.");
   const { decision, returnData } = negative;
-  const expected = { availableAt: decimal(decision?.availableAt), maxIncomingAtoms: decimal(decision?.maxIncomingAtoms) };
+  const expected = { availableAt: decimal(decision?.availableAt), maxIncomingAtoms: decimal(decision?.maxIncomingAtoms), configHash: policyV1 };
   const error = decodeErrorResult({ abi, data: returnData });
   const simulatedGas = decimal(negative.gasUsed);
   need(matchesDecision({ ...decision, activationEpoch: decimal(decision.activationEpoch),
-    failureMask: decimal(decision.failureMask), ...expected }, expected) && error.errorName === "TransferRestricted" &&
+    failureMask: decimal(decision.failureMask), availableAt: expected.availableAt, maxIncomingAtoms: expected.maxIncomingAtoms }, expected) && error.errorName === "TransferRestricted" &&
     error.args[0] === 3 && error.args[1] === 2n && error.args[2] === expected.availableAt &&
     error.args[3] === expected.maxIncomingAtoms && simulatedGas > 0n && (5n * simulatedGas + 3n) / 4n <= gasLimit,
   "Revert ABI ou gás da prévia diverge do I10 negativo.");
   return { reviewDigest, previewDigest, nonce, maxFee, simulatedGas, expected, returnData, tokenRuntime,
+    sender: deploy.buyer, token: deploy.eur, recipient, amount, transferData, gasLimit, tip, market: deploy.market, usd: deploy.usd,
     anchor: { number: toHex(BigInt(preview.blockNumber)), hash: preview.blockHash } };
 }
 
-async function tokenRead(rpc, block, functionName, args, to = deploy.eur) {
+async function tokenRead(rpc, block, functionName, args, to) {
   const data = encodeFunctionData({ abi, functionName, args });
   return decodeFunctionResult({ abi, functionName, data: await rpc("eth_call", [{ to, data }, atHash(block)]) });
 }
 
-async function checkDecision(rpc, block, { expected, tokenRuntime }) {
+async function checkDecision(rpc, block, { expected, tokenRuntime, sender, token, recipient, amount }) {
   const [code, decision] = await Promise.all([
-    rpc("eth_getCode", [deploy.eur, atHash(block)]), tokenRead(rpc, block, "previewTransfer", [deploy.buyer, recipient, amount]),
+    rpc("eth_getCode", [token, atHash(block)]), tokenRead(rpc, block, "previewTransfer", [sender, recipient, amount], token),
   ]);
   need(keccak256(code) === tokenRuntime && matchesDecision(decision, expected), "Runtime EURf ou decisão da prévia mudou.");
   return decision;
 }
 
-async function positions(rpc, block) {
-  const [senderEur, recipientEur, senderEurAllowance, senderUsdAllowance, senderNative, nonce] = await Promise.all([
-    tokenRead(rpc, block, "balanceOf", [deploy.buyer]), tokenRead(rpc, block, "balanceOf", [recipient]),
-    tokenRead(rpc, block, "allowance", [deploy.buyer, deploy.market]),
-    tokenRead(rpc, block, "allowance", [deploy.buyer, deploy.market], deploy.usd),
-    rpc("eth_getBalance", [deploy.buyer, atHash(block)]).then(rpcNumber),
-    rpc("eth_getTransactionCount", [deploy.buyer, atHash(block)]).then(rpcNumber),
+async function positions(rpc, block, { sender, token, recipient, market, usd, groups }) {
+  const [senderEur, recipientEur, senderNative, nonce, marketPositions, groupPositions] = await Promise.all([
+    tokenRead(rpc, block, "balanceOf", [sender], token), tokenRead(rpc, block, "balanceOf", [recipient], token),
+    rpc("eth_getBalance", [sender, atHash(block)]).then(rpcNumber),
+    rpc("eth_getTransactionCount", [sender, atHash(block)]).then(rpcNumber),
+    market ? Promise.all([tokenRead(rpc, block, "allowance", [sender, market], token),
+      tokenRead(rpc, block, "allowance", [sender, market], usd)]) : undefined,
+    groups ? Promise.all([...groups.map(group => tokenRead(rpc, block, "groupBalance", [group], token)),
+      tokenRead(rpc, block, "totalSupply", [], token)]) : undefined,
   ]);
-  return { senderEur, recipientEur, senderEurAllowance, senderUsdAllowance, senderNative, nonce };
+  return { senderEur, recipientEur, senderNative, nonce,
+    ...(marketPositions && { senderEurAllowance: marketPositions[0], senderUsdAllowance: marketPositions[1] }),
+    ...(groupPositions && { senderGroupEur: groupPositions[0], recipientGroupEur: groupPositions[1], totalSupply: groupPositions[2] }) };
 }
 
 export async function proveNegativeReceipt(rpc, scope, hash) {
+  const { sender, token, recipient, amount, transferData, gasLimit, tip, maxFee, nonce } = scope;
   need(hashPattern.test(hash), "Hash de transação inválido.");
   await chain(rpc);
   const [tx, receipt, head] = await Promise.all([
@@ -93,11 +99,11 @@ export async function proveNegativeReceipt(rpc, scope, hash) {
   ]);
   need(tx && receipt && head && hashPattern.test(receipt.blockHash) &&
     rpcNumber(head.number) > rpcNumber(receipt.blockNumber), "Recibo ausente ou sem duas confirmações.");
-  need(equalHex(tx.hash, hash) && equalHex(receipt.transactionHash, hash) && equalHex(tx.from, deploy.buyer) &&
-    equalHex(receipt.from, deploy.buyer) && equalHex(tx.to, deploy.eur) && equalHex(receipt.to, deploy.eur) &&
+  need(equalHex(tx.hash, hash) && equalHex(receipt.transactionHash, hash) && equalHex(tx.from, sender) &&
+    equalHex(receipt.from, sender) && equalHex(tx.to, token) && equalHex(receipt.to, token) &&
     equalHex(tx.input, transferData) && tx.type === "0x2" && receipt.type === "0x2" && emptyAccessList(tx.accessList) &&
-    rpcNumber(tx.chainId) === deploy.chainId && rpcNumber(tx.nonce) === scope.nonce && rpcNumber(tx.value) === 0n &&
-    rpcNumber(tx.gas) === gasLimit && rpcNumber(tx.maxFeePerGas) === scope.maxFee && rpcNumber(tx.maxPriorityFeePerGas) === tip &&
+    rpcNumber(tx.chainId) === deploy.chainId && rpcNumber(tx.nonce) === nonce && rpcNumber(tx.value) === 0n &&
+    rpcNumber(tx.gas) === gasLimit && rpcNumber(tx.maxFeePerGas) === maxFee && rpcNumber(tx.maxPriorityFeePerGas) === tip &&
     tx.blockNumber === receipt.blockNumber && equalHex(tx.blockHash, receipt.blockHash) &&
     tx.transactionIndex === receipt.transactionIndex, "Envelope minerado diverge do I10 revisado.");
   need(receipt.status === "0x0" && Array.isArray(receipt.logs) && receipt.logs.length === 0 &&
@@ -111,29 +117,32 @@ export async function proveNegativeReceipt(rpc, scope, hash) {
   need(rpcNumber(anchor.number) <= rpcNumber(parent.number) && Array.isArray(mined.transactions) &&
     index < BigInt(mined.transactions.length) && equalHex(mined.transactions[Number(index)], hash),
   "Prévia posterior à inclusão ou índice incompatível com o bloco canônico.");
+  if (scope.notAfter !== undefined) need(rpcNumber(mined.timestamp) < scope.notAfter, "Inclusão fora da janela do envelope revisado.");
   const baseFee = rpcNumber(mined.baseFeePerGas);
   const gasUsed = rpcNumber(receipt.gasUsed);
   const price = rpcNumber(receipt.effectiveGasPrice);
-  const expectedPrice = baseFee + tip < scope.maxFee ? baseFee + tip : scope.maxFee;
-  need(gasUsed > 0n && gasUsed < gasLimit && baseFee <= scope.maxFee && price === expectedPrice,
+  const expectedPrice = baseFee + tip < maxFee ? baseFee + tip : maxFee;
+  need(gasUsed > 0n && gasUsed < gasLimit && baseFee <= maxFee && price === expectedPrice,
     "Gás ou preço efetivo do recibo diverge do envelope.");
 
   const [before, after, decision, anchorNonce] = await Promise.all([
-    positions(rpc, parent), positions(rpc, mined), checkDecision(rpc, anchor, scope),
-    rpc("eth_getTransactionCount", [deploy.buyer, atHash(anchor)]).then(rpcNumber),
+    positions(rpc, parent, scope), positions(rpc, mined, scope), checkDecision(rpc, anchor, scope),
+    rpc("eth_getTransactionCount", [sender, atHash(anchor)]).then(rpcNumber),
     checkDecision(rpc, parent, scope), checkDecision(rpc, mined, scope),
   ]);
   const costWei = gasUsed * price;
-  need(anchorNonce === scope.nonce && before.nonce === scope.nonce && after.nonce === before.nonce + 1n &&
+  need(anchorNonce === nonce && before.nonce === nonce && after.nonce === before.nonce + 1n &&
     before.senderNative - after.senderNative === costWei,
     "Nonce no bloco ou débito nativo diferente do único envelope I10.");
   need(["senderEur", "recipientEur", "senderEurAllowance", "senderUsdAllowance"].every(key => before[key] === after[key]),
     "Saldos EURf ou allowances do sender mudaram entre os blocos.");
+  need(["senderGroupEur", "recipientGroupEur", "totalSupply"].every(key => before[key] === after[key]),
+    "Saldos de grupo ou supply EURf mudaram entre os blocos.");
   await Promise.all([anchor, parent, mined, head].map(block => canonical(rpc, block)));
   await chain(rpc);
-  return { status: "CONFIRMED_REVERT", chainId: deploy.chainId, sender: deploy.buyer, token: deploy.eur, recipient, amount,
-    reviewSha256: scope.reviewDigest, envelope: { nonce: scope.nonce, data: transferData, value: 0n, type: "eip1559",
-      gasLimit, maxFeePerGas: scope.maxFee, maxPriorityFeePerGas: tip, accessList: [] },
+  return { status: "CONFIRMED_REVERT", chainId: deploy.chainId, sender, token, recipient, amount,
+    reviewSha256: scope.reviewDigest, envelope: { nonce, data: transferData, value: 0n, type: "eip1559",
+      gasLimit, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip, accessList: [] },
     receipt: { hash, blockNumber: mined.number, blockHash: mined.hash, transactionIndex: index,
       status: receipt.status, logs: receipt.logs, gasUsed, effectiveGasPrice: price, costWei },
     positions: { parent: { number: parent.number, hash: parent.hash, ...before }, block: { number: mined.number, hash: mined.hash, ...after } },

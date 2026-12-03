@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1",
+  "chainId": "11155111",
+  "runtimeSha": "0510e6f901814f5eab38c10a2fb080d48871c69b",
+  "commonSnapshot": {
+    "block": "12259940",
+    "hash": "0x8711ed83e13a2e8dabbadde64eefdf92d51ecbeb859fc75a7b62dae5e070ac28"
+  },
+  "rpcObservationUtc": {
+    "PublicNode": "2026-12-03T00:37:03.472Z",
+    "thirdweb": "2026-12-03T00:40:30.526Z"
+  },
+  "unknown": {
+    "requestId": "f6e7aa8c-08ac-4ca5-a163-a7aa710bb66c",
+    "journalState": "UNKNOWN",
+    "sameLeaseKeyCount": 1,
+    "sameInstanceNonceCount": 1,
+    "sameHashCount": 1,
+    "bodyDigestMatches": true,
+    "leasePending": true,
+    "transactionLocatedByEitherRpc": false,
+    "receiptLocatedByEitherRpc": false,
+    "instanceId": "g1-0712-publico-1",
+    "txHash": "0xf865392d72f11a37257d660cfa4f2f48abf20319a92ed7a3739d1911f6d13a48",
+    "nonce": "0",
+    "amountAtoms": "30000000",
+    "sender": "0xfd6d3daafcd1f56e2a9a7d7ed50eee04858ae8aa",
+    "recipient": "0x4f4dba017fd3469875df3e526c14328560f84979",
+    "target": "0xb735cec5df2c6bb30c1b921301557ed3d1765a13",
+    "codeHash": "0xb6235971bcfdd983b7d7f9fbf8ce1eee702f0a65db884f2bfd847ec0ecd13d81",
+    "groups": [
+      "0x2209d8b8bd6a22a6059513ddc214b48507bbcaa40d2c2f4c303cdade2f73000a",
+      "0x4789d1cb207665867a03cbb3f92bf81922baade3d51ee17c64c7e9d092f16ae7"
+    ],
+    "status": "RECEIPT_UNAVAILABLE",
+    "latestNonce": "0",
+    "pendingNonce": "0",
+    "snapshotNonce": "0"
+  },
+  "confirmed": {
+    "requestId": "9deeb588-77b3-4b0b-98f7-52892c67aaf7",
+    "journalState": "MINED_SUCCESS",
+    "actionRoute": "/api/demo-actions",
+    "admissionPartition": "public",
+    "receiptSources": [
+      "PublicNode",
+      "thirdweb"
+    ],
+    "positionSource": "thirdweb",
+    "positionOrder": [
+      "senderAtoms",
+      "recipientAtoms",
+      "senderGroupAtoms",
+      "recipientGroupAtoms",
+      "supplyAtoms"
+    ],
+    "parentBlockHash": "0xd93ba088d485d2ef51a2ce03490f0a8a90e8f95931705708b3bf156168fa8afa",
+    "positionsBefore": [
+      "150000000",
+      "100000000",
+      "150000000",
+      "150000000",
+      "1000000000"
+    ],
+    "positionsAfter": [
+      "120000000",
+      "130000000",
+      "120000000",
+      "180000000",
+      "1000000000"
+    ],
+    "instanceId": "g1-0712-publico-3",
+    "txHash": "0xae36dd0c56fa02af17ae2c0c2ea435b6e334bf2679fed52a7e3b323b56ba0c0d",
+    "nonce": "0",
+    "amountAtoms": "30000000",
+    "sender": "0xc60bcb78baa2e21d2ad63e51958247782e077909",
+    "recipient": "0x65747ef8a4e7f7aceeb6dd7e976189fa169da54f",
+    "target": "0xf7cb9ea49fca332f6976eae5c5764f5f5af883c5",
+    "codeHash": "0x68f5912814025931ffba3a425b21ae8c897b954ee679e08cd598af5bdab41d99",
+    "groups": [
+      "0xf79d3fd956992960ce7cd151b469445f6a00afacebabf2733772281407c06c52",
+      "0x4b6ee58213ccbfb2272bb1384fa6e82e3a4e371d9511d52869c62cd6e1ff9d8e"
+    ],
+    "confirmed": {
+      "transactionHash": "0xae36dd0c56fa02af17ae2c0c2ea435b6e334bf2679fed52a7e3b323b56ba0c0d",
+      "blockHash": "0x94dc5ea606279651bfe5ee4a5010f0f3d79a05351eb43eb711df7fc5dfb64144",
+      "blockNumber": "12259730",
+      "status": "success"
+    },
+    "timeUtc": "2026-12-02T23:49:12.000Z",
+    "calldata": "0xa9059cbb00000000000000000000000065747ef8a4e7f7aceeb6dd7e976189fa169da54f0000000000000000000000000000000000000000000000000000000001c9c380",
+    "transactionIndex": "46",
+    "receiptStatus": "0x1",
+    "gasUsed": "118790",
+    "effectiveGasPriceWei": "10000008",
+    "nativeFeeWei": "1187900950320",
+    "event": {
+      "name": "Transfer",
+      "from": "0xc60bcB78BAa2E21D2ad63e51958247782E077909",
+      "to": "0x65747eF8A4E7F7ACEeB6dD7e976189fa169DA54F",
+      "value": "30000000"
+    },
+    "balanceReadUnavailable": "eth_call HTTP 403"
+  }
+}

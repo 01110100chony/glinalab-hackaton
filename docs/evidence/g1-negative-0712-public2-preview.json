@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1",
+  "status": "REVIEW_ONLY_UNSIGNED",
+  "chainId": "11155111",
+  "instance": "g1-0712-publico-2",
+  "manifestSha256": "aa8ffe382eeb7a86ecd45d47734e0585d16fbbf5ef7c60b7aa46ac8f9fdcae5b",
+  "observedAtBlock": "12260000",
+  "observedBlockHash": "0xe66bbf41332c4ed62d60f880a9305261b7ab0b3bc67e54d0b71267ccfbeff743",
+  "blockTimestamp": "1796259000",
+  "latestSuggestedCutoffUtc": "2026-12-05T02:59:00Z",
+  "expectedPolicy": {
+    "failureMask": "2",
+    "availableAt": "1795929600",
+    "maxIncomingAtoms": "210000000",
+    "configHash": "0x3debe10f423c14ab761d20c3db566ed0c0a60222e7ee86751e125f47f3a9feb9",
+    "activationEpoch": "1",
+    "primaryFailure": 3
+  },
+  "maxBaseFeeObserved": "8",
+  "transaction": {
+    "type": "EIP-1559",
+    "from": "0xc9485cd703045ba1d76016b41fb69b297e8539b4",
+    "to": "0x55fdf422c72cc755f2cc81497a8e0bb737449bf3",
+    "recipient": "0xd21bc9d884d5583f070bc054a38b17535efbb8bb",
+    "nonce": "0",
+    "amountAtoms": "30000000",
+    "data": "0xa9059cbb000000000000000000000000d21bc9d884d5583f070bc054a38b17535efbb8bb0000000000000000000000000000000000000000000000000000000001c9c380",
+    "valueWei": "0",
+    "gasLimit": "87717",
+    "maxFeePerGasWei": "10000016",
+    "maxPriorityFeePerGasWei": "10000000",
+    "maxTotalWei": "877171403472",
+    "accessList": []
+  },
+  "simulation": {
+    "negativeStatus": "0x0",
+    "negativeGasUsed": "70173",
+    "negativeReturnData": "0xafd12bd000000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000006b0bb600000000000000000000000000000000000000000000000000000000000c845880",
+    "negativeLogs": "0",
+    "controlStatus": "0x1",
+    "controlGasUsed": "118790"
+  },
+  "positions": {
+    "senderAtoms": "150000000",
+    "recipientAtoms": "40000000",
+    "senderGroupAtoms": "150000000",
+    "recipientGroupAtoms": "40000000",
+    "supply": "1000000000",
+    "senderNative": "299610000000000"
+  }
+}

@@ -96,4 +96,4 @@ Os cinco recibos de `g2-0712-publico-1` vieram de uma rodada pela interface Rail
 | [Aceite](https://sepolia.etherscan.io/tx/0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd) | 12.258.734 | 664.095 | 845.883 | 952.504 | 6.640.955.312.760 |
 | **Total** | | **4.792.274** | | | **47.922.778.338.192** |
 
-A transferência G1 de 30 EURf teve estimativa canônica de 119.844 unidades. O envio ficou `UNKNOWN` e o gás efetivamente usado continua sem confirmação. [Estado do G1](preview-07-12.md#g1--transferência)
+A tentativa original G1 de 30 EURf teve estimativa canônica de 119.844 unidades e segue `UNKNOWN`. Na instância pública distinta `g1-0712-publico-3`, o [recibo confirmado](https://sepolia.etherscan.io/tx/0xae36dd0c56fa02af17ae2c0c2ea435b6e334bf2679fed52a7e3b323b56ba0c0d) no bloco 12.259.730 mediu **118.790 gas** a **10.000.008 wei/gas**, com taxa de **1.187.900.950.320 wei**. O único evento de transferência registrou `30000000` atoms. [Saldos e diário G1](d09-closeout.md#g1--confirmação-e-reconciliação)

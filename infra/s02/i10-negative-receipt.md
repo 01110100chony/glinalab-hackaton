@@ -1,5 +1,22 @@
 # I10 · Reconciliação da negativa por recibo
 
+## Lote 0712 · Instância pública expirada
+
+O escopo atual usa `g1-0712-publico-2`, uma instância pública já consumida sem ação registrada. A prévia em dois RPCs demonstrou `TransferRestricted` com máscara `2` e limite de `87.717` gas. Use o [escopo 0712](../../docs/evidence/g1-negative-0712-public2-preview.json) para conferir a versão, o bloco, o calldata e o teto exato. O arquivo está marcado `REVIEW_ONLY_UNSIGNED`. A verificação de aprovação e exclusão da instância no diário precede qualquer assinatura local.
+
+Atualize a leitura quando o snapshot tiver mais de cinco minutos. O primeiro RPC fornece o bloco e o segundo usa seu número em hexadecimal. Confira a concordância e guarde o SHA-256 do JSON efetivamente aprovado. Esta ferramenta oferece somente prévia e conferência de um hash existente.
+
+```powershell
+node --use-system-ca infra/s02/i10-negative-0712.mjs preview
+node --use-system-ca infra/s02/i10-negative-0712.mjs preview $blocoHex
+node --use-system-ca infra/s02/i10-negative-0712.mjs check $escopoJson $sha256Aprovado $hashDaTransacao
+node --test --test-isolation=none infra/s02/i10-negative-receipt.test.mjs infra/s02/i10-negative.test.mjs
+```
+
+Configure `SEPOLIA_RPC_URL` para o RPC HTTPS autorizado usado em cada leitura. Para a verificação histórica, `SEPOLIA_ARCHIVE_RPC_URL` aceita um provedor de arquivo autorizado. O verificador confere o envelope, duas confirmações, `status=0`, zero logs, a decisão no bloco da prévia, no pai e no bloco do recibo, a conservação de posições e o débito de gás. A origem do motivo é a simulação validada com prévias históricas. O resultado de confirmação só existe quando os recibos canônicos estão disponíveis.
+
+## I10 histórico · Escopo original
+
 Use depois de uma autorização independente e da inclusão do `EURf.transfer(not-approved, 30000000)` fora da UI. Preserve a exclusão da carteira `sender` entre I10 e G2. Antes do envio autorizado, drene o runtime, preserve o lease até reconciliar os intentos abertos e mantenha uma única operação da carteira em curso. Refaça a [simulação I10](i10-negative.md) com o nonce efetivo após os recibos que a precedem. O verificador recebe apenas arquivos públicos e o hash da transação. O resultado mantém `i10BrowserStatus: NOT_ADJUDICATED`. A prova de navegador segue o gate I10.
 
 ## Entradas revisadas

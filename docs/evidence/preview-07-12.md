@@ -1,5 +1,7 @@
 # LapLlace · Prévia 07/12
 
+O [fechamento de 02/12](d09-closeout.md) registra a transferência G1 confirmada em sessão pública, a tentativa original em reconciliação e a capacidade atual. Os cortes abaixo registram a sequência de verificações durante a prévia.
+
 - [Aplicação Railway](https://glinalab-hackaton-production.up.railway.app/) · [Mercado](https://glinalab-hackaton-production.up.railway.app/mercado) · [Central de evidências](https://glinalab-hackaton-production.up.railway.app/?view=evidence)
 - Release Linux `b76deb21561ebaa1747786be2d7bc9ca6dc58c6d`, SHA-256 do tar `2a8229cf2d528fcb996dc360cd0827d8e27173ad4e114784bf8dc3b07749c8bb`. O deploy Railway `032f7412-5bbe-4341-ad3a-74209407bb78` apresentou os hashes do servidor e do build ID do tar verificado. [Bootstrap](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46836266868) · [Q10](https://github.com/01110100chony/glinalab-hackaton/actions/runs/46836267951)
 - O diário consolidado contém 300 recibos de sucesso com hashes distintos, nonces 29 a 328, ligados ao manifesto SHA-256 `af33e53ec671cf69a49a3fe73d9e105e9029fa9ddb3883301eadf1186290bbcf`. Foram `62.390.992.497.524.912` wei em taxas e `42.205.602.000.000.000` wei em créditos de uso, somando `104.596.594.497.524.912` wei Sepolia. [Primeira transação](https://sepolia.etherscan.io/tx/0x365587c91515a70f7cda3d48a35c4396215bc30ae24655230896ba8459d9fe10) · [Última transação](https://sepolia.etherscan.io/tx/0x666299a26e58ca6126a1a0bd3a31ccc21a017fc6143191e562914979561eeff1)
@@ -47,7 +49,7 @@ PublicNode (reth v2.11.0-b9abbcc) e thirdweb (1.0) consultaram a mesma cabeça 1
 
 A negativa separada foi simulada em Sepolia com `TransferRestricted(3, 2, 1795929600, 210000000)`, 70.173 gas e zero logs. O operador prevê vincular calldata, máscara e snapshots ao eventual recibo com `status=0`. Um revert minerado gasta gás nativo. A prova de efeitos de negócio exige comparar os saldos dos tokens, os agregados e os eventos. A simulação existente e a consulta preventiva permanecem acessíveis. [Preflight negativo](../../infra/s02/i10-negative.md) · [Verificador do recibo](../../infra/s02/i10-negative-receipt.md)
 
-No lote 0712, PublicNode e thirdweb reproduziram a máscara 2 e o erro primário 3, com 70.173 gas e zero logs no cenário negativo, no bloco 12.259.557. O controle permitido consumiu 118.790 gas simulados e devolveu um evento. O pedido de aprovação está preparado para uma única negativa de 30 EURf no signer local de contingência, nonce 0 observado, com teto referencial de **877.171.403.472 wei**. O arquivo `REVIEW_ONLY_UNSIGNED` tem SHA-256 `fa75acc3f0ee7944820b0a53e8dbec4d594b48325b9505879f92fc7b0f6adbf0`. A assinatura requer autorização específica, decisão de uso da contingência e novo preflight. [Escopo preparado, bytes e snapshot](g1-negative-0712-preview.json)
+No lote 0712, PublicNode e thirdweb reproduziram a máscara 2 e o erro primário 3, com 70.173 gas e zero logs no bloco 12.259.557. O controle permitido consumiu 118.790 gas simulados e devolveu um evento. Essa primeira prévia usou a instância de contingência somente em leitura. O [escopo atual](g1-negative-0712-public2-preview.json) usa a instância pública `g1-0712-publico-2`, já expirada. [Prévia histórica](g1-negative-0712-preview.json)
 
 ### G2 · Mercado
 
@@ -81,6 +83,6 @@ Em 02/12 às 20h15 BRT, o Railway serviu `0510e6f901814f5eab38c10a2fb080d48871c6
 
 | Operação | Prova e limite disponíveis | Condição mínima de execução |
 | --- | --- | --- |
-| Negativa G1 | [Preflight 0712](g1-negative-0712-preview.json), 87.717 gas de limite, zero valor nativo de envio, 877.171.403.472 wei de teto referencial. | Proprietário aprova escopo e uso da contingência. A1/A2 congela novo snapshot, nonce, teto e validade. A carteira de contingência assina localmente. Em seguida, verifique revert, causa e efeitos. |
+| Negativa G1 | [Preflight 0712 da instância pública expirada](g1-negative-0712-public2-preview.json), 87.717 gas de limite, zero valor nativo de envio, 877.171.403.472 wei de teto referencial. | Proprietário aprova escopo. A1/A2 atualiza snapshot, confere diário, nonce, teto, validade e custódia local. Com recibo, verifique revert, causa e efeitos. |
 | Binding P11 | [Criação isolada](../../infra/s02/lens-preflight.md#criação-isolada-para-o-pool-0712) comprovada por simulação. Um Lens tem teto referencial de 2.917.464.600.000.000 wei. | Proprietário aprova um Market específico e o envelope fresco. O operador administra o deploy localmente e vincula apenas o endereço verificado no recibo. |
 | Piloto Lastro | [Anvil](d09-delivery-evidence.md#evidências-locais-do-nível-difícil) mediu 3.968.913 unidades de gás para seu lote. | A2 prepara preflight Sepolia com contratos auxiliares, atestador/minter e custos efetivos da rede. Proprietário aprova o piloto isolado e a custódia. |

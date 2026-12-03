@@ -62,7 +62,7 @@ export function verifySimulatedTransfer(response, head, decision, expectedMask) 
   return { gasUsed, status: call.status, returnData: call.returnData };
 }
 
-function approvedRpc(endpoint, request = fetch) {
+export function approvedRpc(endpoint, request = fetch) {
   const url = new URL(endpoint);
   need(url.protocol === "https:" && !url.username && !url.password, "Use um RPC HTTPS público aprovado.");
   const methods = new Set(["eth_chainId", "eth_getBlockByNumber", "eth_getTransactionReceipt", "eth_getLogs", "eth_getCode",
