@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { passportHref } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
 import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AssessmentAccess } from "./AssessmentAccess";
@@ -1215,17 +1217,18 @@ export function PublicTransfer({
                 evidenceDisabled={!lastRead || isStale}
                 evidenceLabel="Ver evidência da consulta"
                 extraFooter={
-                  lastRead && !isStale ? (
-                    <button
-                      type="button"
-                      className={styles.subtleBtn}
-                      onClick={openPublicInspector}
-                      data-testid="open-inspector-btn"
-                    >
-                      <ActivityIcon size={14} />
-                      <span>{t("Inspecionar fluxo")}</span>
-                    </button>
-                  ) : null
+                  <>
+                    {lastRead && !isStale ? (
+                      <button type="button" className={styles.subtleBtn} onClick={openPublicInspector}
+                        data-testid="open-inspector-btn">
+                        <ActivityIcon size={14} />
+                        <span>{t("Inspecionar fluxo")}</span>
+                      </button>
+                    ) : null}
+                    <Link className={styles.proofLink} href={passportHref("g1-0712")} prefetch={false}>
+                      {t("G1 · Comprovante de transferência")}
+                    </Link>
+                  </>
                 }
                 buildLayers={true}
               />

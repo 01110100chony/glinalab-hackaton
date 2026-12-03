@@ -2,7 +2,7 @@
 
 O [edital E01](../../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/Edital_Hacklab_Glina_2026.pdf) prevalece sobre o [enunciado E02](../../LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md) e o guia E03. As fontes e os IDs seguem a [matriz V01–V17 original](../../LapLlace_Execucao_v2/06_VALIDACAO_E_PONTUACAO.md#2-matriz-requisito--evidência--teste--rubrica). A avaliação fecha em 07/12. A submissão fecha em 04/12/2026 às 23h59 BRT.
 
-**Cortes.** N1 é o deploy `efdceb2` de 02/12/2026, onde se observou o fluxo G2 completo. N2 é o corte bilíngue `effe0da`. N3 é o runtime congelado `0510e6f`, publicado em 02/12, com XML auditável e inferência real confirmada. O [fechamento](d09-closeout.md) vincula o N3 à prova G1, à capacidade e ao tar. O [registro da prévia](preview-07-12.md) guarda o histórico. Os estados abaixo se referem ao critério inteiro de cada linha.
+**Cortes.** N1 é o deploy `efdceb2` de 02/12/2026, com a observação do fluxo G2 completo. N2 é o corte bilíngue `effe0da`. N3 é o runtime histórico `0510e6f` de 02/12, com XML auditável e inferência real confirmada. N4 é o runtime publicado em 03/12, `33b7c5c`, com o Passport de leitura. Cada prova conserva seu ambiente de origem. [Fechamento e release](d09-closeout.md) · [Histórico da prévia](preview-07-12.md)
 
 | Requisito · fonte · nível | Estado | Implementação | Evidência · ambiente · SHA e data ou bloco | Reprodução | Limitação · responsável e próximo passo |
 | --- | --- | --- | --- | --- | --- |

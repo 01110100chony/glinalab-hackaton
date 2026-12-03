@@ -20,6 +20,42 @@ function makeTransferRead(overrides: Record<string, unknown> = {}) {
 }
 
 test.describe("LapLlace · Fluxo real I10 PublicTransfer (transporte HTTP interceptado)", () => {
+  test("a consulta bloqueada leva aos comprovantes G1 e G2 e ao evento do vendedor sem alocar vaga", async ({ page, context }) => {
+    const calls: string[] = [];
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/**", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      calls.push(route.request().method() + " " + path);
+      if (path !== "/api/public/transfer") return route.abort();
+      return route.fulfill({ json: makeTransferRead({
+        mode: "public-read", recipientRole: "blocked-jurisdiction",
+        materialResult: { allowed: false, primaryReason: "JURISDICTION_BLOCKED" },
+      }) });
+    });
+    await page.goto("/?surface=public&view=transfer");
+    await page.getByTestId("public-recipient-select").selectOption("blocked-jurisdiction");
+    await page.getByTestId("public-consult-btn").click();
+    await expect(page.getByTestId("verdict-title")).toHaveText("Rota de jurisdição bloqueada.");
+    await expect(page.getByTestId("verdict-description")).toContainText("A política vigente não autoriza transferências");
+    const rules = page.getByTestId("rules-disclosure");
+    await rules.locator("summary").click();
+    for (const rule of ["Participantes", "Jurisdição", "Carência", "Concentração"]) {
+      await expect(rules).toContainText(rule);
+    }
+    await page.getByRole("link", { name: "G1 · Comprovante de transferência" }).click();
+    await expect(page.getByTestId("compliance-passport")).toHaveAttribute("data-passport", "g1-0712");
+    await expect(page.getByRole("link", { name: "Recibo confirmado" })).toHaveAttribute("href", /0xae36dd0c56fa/);
+    await page.getByRole("link", { name: "G2 · Liquidação", exact: true }).click();
+    await expect(page.getByTestId("compliance-passport")).toHaveAttribute("data-passport", "g2-0712");
+    const flow = page.getByRole("region", { name: "Mapa da liquidação" });
+    await expect(flow).toContainText("31,6932 + 0,6468 USDf");
+    await flow.getByRole("button", { name: "Pagamento ao vendedor" }).click();
+    await flow.getByRole("link", { name: "Transfer #13" }).click();
+    await expect(page.locator("#passport-log-13")).toBeFocused();
+    expect(calls).toEqual(["GET /api/public/transfer"]);
+    expect(await context.cookies()).toEqual([]);
+  });
+
   test("montagem, refresh e replay do LapLaceAssembly não disparam chamadas HTTP nem criam cookies", async ({
     page,
     context,

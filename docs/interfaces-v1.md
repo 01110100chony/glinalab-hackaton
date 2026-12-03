@@ -17,6 +17,12 @@ Somente no clique para iniciar a experiência, o navegador faz `GET /api/demo-se
 
 `expiresAt` é expresso em segundos UTC. Repetir a aquisição com a mesma admissão ativa recupera a reserva original e a mesma expiração. Admissão inválida recebe 403, admissão consumida recebe 409, limite por janela recebe 429 e esgotamento do pool ou indisponibilidade recebe 503. Todas as respostas de admissão usam `no-store`. O modo offline explícito preserva a resposta de teste `source: "synthetic"`.
 
+## Consulta pública e regras de transferência
+
+Em Transferir, a consulta pública (`GET /api/public/transfer`) é uma leitura sem lease e sem envio. O preflight transacional (`POST /api/preflight`) exige lease e revalida a operação na instância da sessão antes de confirmar o envio.
+
+O teto de concentração compara o saldo agregado do grupo em um ativo com a oferta fixa desse mesmo ativo. Mudar o teto preserva a oferta emitida. O avaliador também verifica habilitação da carteira, carência e rota de jurisdição.
+
 ## Preflight HTTP de transferência
 
 Envie `POST /api/preflight` na mesma origem de `POST /api/demo-sessions`. O navegador transporta o cookie `HttpOnly` do lease. O body contém somente `action: "TRANSFER"` e `args` com `asset`, `recipientRole` e `amountAtoms`. A consulta exige um lease real ativo com a reserva e o manifesto conferidos no servidor. O ambiente sem configuração verificada retorna indisponibilidade e mantém as fixtures restritas a desenvolvimento e testes.

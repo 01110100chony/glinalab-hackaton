@@ -1,5 +1,5 @@
 {
-  "version": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
+  "version": "5f165b64f64a003332f726246982d72b651cb8f0",
   "sources": [
     {
       "id": "projeto",
@@ -21,9 +21,9 @@
       "source": {
         "path": "README.md",
         "section": "LapLlace",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/README.md#L3",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/README.md#L3",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -45,9 +45,9 @@
       "source": {
         "path": "LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md",
         "section": "Sua missão",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L16",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L16",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -70,9 +70,9 @@
       "source": {
         "path": "LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md",
         "section": "Níveis de solução",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L35",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/LapLlace_Execucao_v2/fontes/handoff/01_fontes_originais/D09_enunciado_integral_extraido.md#L35",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -92,14 +92,14 @@
         "carteira",
         "limite por grupo"
       ],
-      "summary": "O avaliador verifica carteira habilitada, carência do grupo para o ativo, concentração agregada do grupo sobre a oferta fixa e a rota direcional entre jurisdições. Uma consulta preventiva usa o avaliador do contrato para indicar o motivo e a ação corretiva. A consulta pode aprovar ou bloquear sem transmitir uma transação.",
-      "excerpt": "## Preflight HTTP de transferência\n\nEnvie `POST /api/preflight` na mesma origem de `POST /api/demo-sessions`. O navegador transporta o cookie `HttpOnly` do lease. O body contém somente `action: \"TRANSFER\"` e `args` com `asset`, `recipientRole` e `amountAtoms`. A consulta exige um lease real ativo com a reserva e o manifesto conferidos no servidor. O ambiente sem configuração verificada retorna indisponibilidade e mantém as fixtures restritas a desenvolvimento e testes.\n\nUma decisão consultada retorna HTTP 200 com `Cache-Control: no-store` e os…",
+      "summary": "A consulta pública em Transferir funciona sem sessão e não envia transações. O preflight da sessão transacional exige lease ativo e revalida antes da confirmação de envio. As quatro regras são carteira habilitada, carência por grupo e ativo, concentração e jurisdição direcional. O teto de concentração compara o saldo agregado do grupo no ativo com a oferta fixa desse mesmo ativo. Alterar o teto preserva a oferta emitida.",
+      "excerpt": "## Consulta pública e regras de transferência\n\nEm Transferir, a consulta pública (`GET /api/public/transfer`) é uma leitura sem lease e sem envio. O preflight transacional (`POST /api/preflight`) exige lease e revalida a operação na instância da sessão antes de confirmar o envio.\n\nO teto de concentração compara o saldo agregado do grupo em um ativo com a oferta fixa desse mesmo ativo. Mudar o teto preserva a oferta emitida. O avaliador também verifica habilitação da carteira, carência e rota de jurisdição.",
       "source": {
         "path": "docs/interfaces-v1.md",
-        "section": "Preflight HTTP de transferência",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/interfaces-v1.md#L20",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "section": "Consulta pública e regras de transferência",
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/interfaces-v1.md#L20",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -118,13 +118,13 @@
         "aprovacao"
       ],
       "summary": "O limite é imposto no contrato do ativo. Os dois caminhos ERC-20, transfer e transferFrom, aplicam o mesmo avaliador de transferência que a consulta. Allowance concede permissão para gastar, mas as verificações de elegibilidade continuam valendo. Os testes de TransferRoutes, Rules e GroupAccounting sustentam essa afirmação.",
-      "excerpt": "| V03 · E01 p.10/E03 · núcleo · transfer e transferFrom | `IMPLEMENTADO_SEM_PROVA_SUFICIENTE` | O mesmo avaliador protege `transfer` e `transferFrom`. Allowance permite gastar e mantém a exigência de elegibilidade. | [Testes TransferRoutes](../../contracts/test/unit/TransferRoutes.t.sol), Foundry local. O aceite delegado tem três pernas em N1, bloco 12.258.734. | `forge test --root contracts --match-contract TransferRoutes`. Confira eventos no recibo de aceite. | A1/A2, falta fechar o envio direto G1 pela interface. |\n| V04 · E01 p.10/E02 ·…",
+      "excerpt": "| V03 · E01 p.10/E03 · núcleo · transfer e transferFrom | `COMPROVADO` | O mesmo avaliador protege `transfer` e `transferFrom`. Allowance permite gastar e mantém a exigência de elegibilidade. | G1 direto no diário da sessão pública N3 e no bloco 12.259.730. O aceite delegado tem três pernas em N1, bloco 12.258.734. [Prova G1](d09-closeout.md#g1--confirmação-e-reconciliação) · [Testes TransferRoutes](../../contracts/test/unit/TransferRoutes.t.sol) | Confira os recibos e rode `forge test --root contracts --match-contract TransferRoutes`. | A1, a…",
       "source": {
         "path": "docs/evidence/d09-delivery-evidence.md",
         "section": "V03 · Dois caminhos ERC-20",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/d09-delivery-evidence.md#L11",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/d09-delivery-evidence.md#L11",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -148,9 +148,9 @@
       "source": {
         "path": "docs/interfaces-v1.md",
         "section": "Livro e ações",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/interfaces-v1.md#L68",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/interfaces-v1.md#L74",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -173,9 +173,9 @@
       "source": {
         "path": "docs/evidence/i20-anvil.md",
         "section": "Liquidação e reversão em Anvil",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/i20-anvil.md#L10",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/i20-anvil.md#L10",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -199,9 +199,9 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "Copiloto sem credencial de visitante",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L32",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/preview-07-12.md#L34",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -226,9 +226,9 @@
       "source": {
         "path": "packages/decision/README.md",
         "section": "Texto sintético digitado, edição e comparação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/packages/decision/README.md#L33",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/packages/decision/README.md#L33",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -252,9 +252,9 @@
       "source": {
         "path": "docs/evidence/i20-anvil.md",
         "section": "E10 · Sensibilidade da cotação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/i20-anvil.md#L23",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/i20-anvil.md#L23",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -278,9 +278,9 @@
       "source": {
         "path": "docs/evidence/d09-delivery-evidence.md",
         "section": "Evidências locais do nível difícil",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/d09-delivery-evidence.md#L31",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/d09-delivery-evidence.md#L31",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -304,9 +304,9 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "G2 · Mercado",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L54",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/preview-07-12.md#L58",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -329,9 +329,9 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "G1 · Transferência",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L42",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/preview-07-12.md#L44",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -352,9 +352,9 @@
       "source": {
         "path": "docs/evidence/market-sepolia.md",
         "section": "Rodada positiva I20 na Sepolia",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/market-sepolia.md#L34",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/market-sepolia.md#L34",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -379,9 +379,9 @@
       "source": {
         "path": "docs/evidence/preview-07-12.md",
         "section": "P11 no pool",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/evidence/preview-07-12.md#L68",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/evidence/preview-07-12.md#L72",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -405,9 +405,9 @@
       "source": {
         "path": "docs/operations/consultant-xml/README.md",
         "section": "Consultor · XML auditável v1",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/operations/consultant-xml/README.md#L3",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/operations/consultant-xml/README.md#L3",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -432,9 +432,9 @@
       "source": {
         "path": "docs/demo/submissao-d09.md",
         "section": "Detalhes do projeto",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/demo/submissao-d09.md#L41",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/demo/submissao-d09.md#L47",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     },
     {
@@ -455,13 +455,13 @@
         "disponibilidade"
       ],
       "summary": "A leitura pública, os recibos e os cenários de simulação ficam fora da reserva transacional. Uma sessão de mercado usa um contexto para cada papel. As vagas reservadas à banca têm código próprio. A análise consultiva da demonstração usa a conta da equipe.",
-      "excerpt": "A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código de demonstração fornecido pela equipe. Use o mesmo código em ambos os contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Encaminhe o código ao canal privado da avaliação se estiver disponível. Preserve os lugares reservados durante a gravação.\n\n## Roteiro e storyboard\n\nGrave em…",
+      "excerpt": "A entrada pública se dá pelos botões públicos com o campo de acesso vazio. Para usar capacidade reservada, expanda **Acesso reservado da banca** em Transferir ou Mercado e informe o código fornecido pela equipe. Use o mesmo código nos dois contextos de um par reservado G2. A janela vai até 07/12/2026 às 23h59 BRT, com sessões de até 20 minutos e vagas finitas. Confira a capacidade com a equipe, que fornece o código no canal reservado da banca. O percurso de consulta e recibos continua acessível durante o esgotamento de vagas. [Capacidade e…",
       "source": {
         "path": "docs/demo/submissao-d09.md",
         "section": "Guia rápido de avaliação",
-        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/7e481ffb45f3afeeb7bb6602a3132ebf1f435e94/docs/demo/submissao-d09.md#L70",
-        "commit": "7e481ffb45f3afeeb7bb6602a3132ebf1f435e94",
-        "revisionDate": "2026-12-02"
+        "url": "https://github.com/01110100chony/glinalab-hackaton/blob/5f165b64f64a003332f726246982d72b651cb8f0/docs/demo/submissao-d09.md#L81",
+        "commit": "5f165b64f64a003332f726246982d72b651cb8f0",
+        "revisionDate": "2026-12-03"
       }
     }
   ]

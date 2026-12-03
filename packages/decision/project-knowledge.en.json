@@ -16,7 +16,7 @@
   },
   "regras-transferencia": {
     "title": "Transfer rules",
-    "summary": "The evaluator checks wallet eligibility, the holding period for the group and asset, the group’s aggregate concentration as a share of fixed supply, and the directional jurisdiction route. Preflight calls the contract evaluator to explain a denial and suggest a corrective action without sending a transaction.",
+    "summary": "The public Transfer check works without a session and sends no transaction. Transactional preflight requires an active lease and rechecks before send confirmation. The four rules are wallet eligibility, a holding period per group and asset, concentration, and directional jurisdiction. The concentration cap compares the group's aggregate holdings of the asset with that asset's fixed supply. Changing the cap preserves issued supply.",
     "keywords": ["four rules", "transfer rules", "rules protect", "eligibility", "jurisdiction", "concentration", "holding period", "allowed transfer", "blocked transfer", "transfer", "preflight"]
   },
   "contrato-direto": {
