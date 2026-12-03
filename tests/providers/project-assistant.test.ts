@@ -55,6 +55,49 @@ test("pergunta explicativa não vira análise e direção e unidade ausentes ped
   assert.equal(resolveAssistantTurn("O que é EURf?", "Aumente a carência").kind, "question");
 });
 
+test("pedidos de política reconhecem contexto e cortesia sem converter perguntas em análise", () => {
+  const cases = [
+    ["Reduza a concentração de EURf para 10%.", "policy"],
+    ["Para EURf, proponha limitar a concentração total de cada grupo a 10%, sem modificar as demais regras.", "policy"],
+    ["Eu gostaria que, para USDf, limitasse a concentração a 8%.", "policy"],
+    ["Please, for EURf, suggest a concentration cap of 10%.", "policy"],
+    ["Set the EURf concentration cap to 10%.", "policy"],
+    ["Proponha uma mudança no limite.", "clarify"],
+    ["Could you propose a change to the cap?", "clarify"],
+    ["Quais são as regras de concentração?", "question"],
+    ["Para EURf, poderia explicar as regras de concentração?", "question"],
+    ["O que aconteceria se o teto fosse 10%?", "question"],
+    ["O que acontece se a concentração for 10%?", "question"],
+    ["Explain the concentration limit.", "question"],
+    ["For EURf, explain what happens at 10%.", "question"],
+    ["What would happen if the EURf concentration cap were 10%?", "question"],
+  ] as const;
+  for (const [message, kind] of cases) {
+    const turn = resolveAssistantTurn(message, null);
+    assert.equal(turn.kind, kind, message);
+    if (turn.kind === "policy") assert.equal(turn.intent, message);
+  }
+  assert.equal(resolveAssistantTurn("E se o teto fosse 10%?", "Reduza a concentração de EURf").kind, "question");
+  assert.equal(resolveAssistantTurn("EURf para 10%?", "Reduza a concentração").kind, "question");
+});
+
+test("o contexto recuperado separa consulta, envio e denominador da concentração", () => {
+  const docs = projectKnowledge.sources.find(({ id }) => id === "regras-transferencia");
+  assert.ok(docs);
+  assert.match(docs.excerpt, /GET \/api\/public\/transfer.*sem lease e sem envio/);
+  assert.match(docs.excerpt, /POST \/api\/preflight.*exige lease e revalida/);
+  assert.match(docs.excerpt, /saldo agregado do grupo em um ativo com a oferta fixa desse mesmo ativo/);
+  assert.match(docs.excerpt, /preserva a oferta emitida/);
+  for (const [question, language, expected] of [
+    ["A consulta pública de transferência precisa de sessão?", "pt-BR", /sem sessão.*não envia/],
+    ["Explain the concentration limit.", "en", /aggregate holdings.*fixed supply.*preserves issued supply/],
+  ] as const) {
+    const source = retrieveProjectSources(question, [], language).find(({ id }) => id === docs.id);
+    assert.ok(source, question);
+    assert.match(source.summary, expected);
+  }
+});
+
 test("o adapter Azure usa fluxo real de deltas, autenticação de servidor e referências permitidas", async () => {
   const seen: string[] = [];
   const provider = createProjectChatProvider(azure, "synthetic-key", async (url, init) => {

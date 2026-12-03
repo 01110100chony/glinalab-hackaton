@@ -216,6 +216,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
   const evaluationAllowance = role === "buyer" ? "32,34" : "30,00";
   const [unavailable, setUnavailable] = useState<{ code: string; message: string } | null>(null);
   const marketUnavailable = unavailable?.code === "SNAPSHOT_UNAVAILABLE";
+  const requiresRole = unavailable?.code === "NOT_AUTHORIZED" && !authorizedRole;
   const admissionUnavailable = marketUnavailable || admissionState.kind === "unavailable";
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
@@ -875,6 +876,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
         </div>
 
         <div className={styles.headerControls}>
+          <Link href={passportHref("g2-0712")} prefetch={false} className={styles.secondaryBtn}>
+            {t("Inspecionar a liquidação do lote 0712")}
+          </Link>
           {book ? (
             <div className={styles.roleSwitch} role="group" aria-label={t("Perspectiva no mercado")}>
               <button
@@ -896,7 +900,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             </div>
           ) : null}
 
-          <button
+          {!requiresRole && <button
             type="button"
             className={styles.refreshBtn}
             disabled={loading || busy}
@@ -905,7 +909,7 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           >
             <RotateCcwIcon size={14} />
             <span>{t("Atualizar livro")}</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -924,13 +928,14 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             data-build-connect="1"
           >
             <h2 className={styles.unavailableTitle} data-build-layer="text">
-              {unavailable?.code === "NOT_AUTHORIZED"
-                ? t("Entre com um papel para negociar.")
+              {requiresRole
+                ? t("Exploração pública")
                 : t("Mercado indisponível nesta sessão.")}
             </h2>
             <p className={styles.unavailableDesc} data-build-layer="text">
-              {t(unavailable?.message) ?? t("Não foi possível atualizar os dados sem sessão ativa.")}{" " + t("Nenhuma oferta, cotação ou liquidação fictícia é exibida sem resposta real de")}{" "}
-              <code>/api/offers</code>.
+              {requiresRole
+                ? t("Consulte a liquidação e os recibos. Para abrir o livro e negociar, entre como vendedor ou comprador.")
+                : <>{t(unavailable?.message) ?? t("Não foi possível atualizar os dados sem sessão ativa.")}{" " + t("Nenhuma oferta, cotação ou liquidação fictícia é exibida sem resposta real de")}{" "}<code>/api/offers</code>.</>}
             </p>
 
             <p><Link href="/?view=evidence">{t("Consultar recibos da Sepolia")}</Link></p>
@@ -977,13 +982,13 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
             </div>
 
             <div className={styles.unavailableActions}>
-              <button
+              {!requiresRole && <button
                 type="button"
                 className={styles.secondaryBtn}
                 disabled={busy}
                 onClick={() => void loadBook()}
                 data-testid="market-retry-btn"
-              >{t("Tentar novamente")}</button>
+              >{t("Tentar novamente")}</button>}
               {onBackToTransfer ? (
                 <button type="button" className={styles.secondaryBtn} onClick={onBackToTransfer}>{t("Voltar para Transferir")}</button>
               ) : null}
@@ -991,9 +996,6 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           </div>
 
           <SettlementVisualizer mode="historical" />
-          <Link href={passportHref("g2-0712")} prefetch={false} className={styles.secondaryBtn}>
-            {t("Inspecionar a liquidação do lote 0712")}
-          </Link>
         </div>
       ) : (
         <>

@@ -38,7 +38,7 @@ export function CompliancePassport({ passport }: { passport: PassportModel }) {
         <div>
           <p className={styles.eyebrow}>{t("Evidência de transação")}</p>
           <h1>Compliance Passport</h1>
-          <p className={styles.tagline}>{t("Uma transação. Cada regra. Cada prova.")}</p>
+          <p className={styles.tagline}>{t("Confira os movimentos e as evidências disponíveis.")}</p>
         </div>
         <button type="button" className={styles.shareAction} onClick={() => void copyLink()}>
           <CopyIcon size={15} aria-hidden="true" />{t(share === "copied" ? "Link copiado" : "Copiar link")}

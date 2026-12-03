@@ -34,7 +34,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
       return;
     }
     operations.push(body.action);
-    if (body.action === "analyze") expect(body.text).toMatch(/Reduza a concentração.*EURf.*10%/is);
+    if (body.action === "analyze") expect(body.text).toBe(juryRequest);
     if (body.action === "review") {
       expect(body.analysisId).toBe(analysisId);
       expect(body.revision).toBe(revision);
@@ -55,6 +55,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
     } } });
   });
 
+  const juryRequest = "Para EURf, proponha limitar a concentração total de cada grupo a 10%, sem modificar as demais regras.";
   await page.goto("/");
   await page.getByTestId("opening-enter-btn").click();
   await expect(page.getByRole("button", { name: "Início", exact: true })).toHaveAttribute("aria-current", "page");
@@ -81,7 +82,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
   await input.press("Enter");
   await expect(thread).toContainText("Qual ativo e qual deve ser o novo teto");
   expect(operations).toEqual([]);
-  await input.fill("EURf para 10%");
+  await input.fill(juryRequest);
   await input.press("Enter");
   await expect(thread.getByRole("article", { name: "Candidata de política" })).toContainText("Cada grupo poderá concentrar até 10%");
   await thread.getByRole("button", { name: "Revisar proposta", exact: true }).click();
@@ -92,7 +93,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
 
   await thread.getByRole("button", { name: "Abrir em Políticas" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Políticas");
-  await expect(page.getByTestId("policy-section")).toContainText("EURf para 10%");
+  await expect(page.getByTestId("policy-section")).toContainText(juryRequest);
   await page.getByTestId("policy-intent-study-meta").locator("summary").click();
   await expect(page.getByTestId("policy-intent-study-meta")).toContainText(analysisId);
   await expect(page.getByTestId("policy-study-revision")).toHaveText("1");

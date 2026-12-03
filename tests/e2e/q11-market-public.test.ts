@@ -38,6 +38,16 @@ for (const scenario of [
     });
     await page.goto("/mercado");
     await expect(page.getByTestId("market-unavailable")).toBeVisible();
+    const link = page.getByRole("link", { name: "Inspecionar a liquidação do lote 0712" });
+    await expect(link).toBeInViewport();
+    await expect(link).toHaveAttribute("href", "/?view=passport&operation=g2-0712");
+    if (scenario.status === 401) {
+      await expect(page.getByRole("heading", { name: "Exploração pública" })).toBeVisible();
+      await expect(page.getByTestId("market-retry-btn")).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("heading", { name: "Mercado indisponível nesta sessão." })).toBeVisible();
+      await expect(page.getByTestId("market-retry-btn")).toBeVisible();
+    }
     const evidence = page.getByTestId("settlement-visualizer");
     await expect(evidence).toHaveAttribute("data-settlement-mode", "historical");
     await expect(evidence.getByText("31,6932 USDf", { exact: true })).toBeVisible();
@@ -45,7 +55,9 @@ for (const scenario of [
     await expect(evidence.locator('a[href="' + historicalReceipt + '"]')).toBeVisible();
     await expect(page.getByTestId("market-admit-seller")).toBeEnabled({ enabled: scenario.admissionEnabled });
     await expect(page.getByTestId("market-admit-buyer")).toBeEnabled({ enabled: scenario.admissionEnabled });
+    await page.getByRole("button", { name: "Switch to English" }).click();
+    await expect(page.getByRole("heading", { name: scenario.status === 401 ? "Public exploration" : "Market unavailable in this session." })).toBeVisible();
     expect(admissionOrWrite).toEqual([]);
-    expect(await context.cookies()).toEqual([]);
+    expect((await context.cookies()).map(({ name }) => name)).toEqual(["lapllace-language"]);
   });
 }
