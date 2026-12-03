@@ -3,6 +3,7 @@ import type { WorkspaceSection } from "../shell/AppShell";
 import {
   BarChart3Icon,
   FileCheck2Icon,
+  FileSearchIcon,
   HistoryIcon,
   HomeIcon,
   LayoutDashboardIcon,
@@ -14,7 +15,7 @@ import {
   type IconProps,
 } from "./Icons";
 
-export type SectionIconKey = WorkspaceSection | "intelligent";
+export type SectionIconKey = WorkspaceSection | "passport" | "intelligent";
 
 export interface SectionIconMeta {
   Icon: ComponentType<IconProps>;
@@ -67,6 +68,11 @@ export const SECTION_ICON_MAP: Record<SectionIconKey, SectionIconMeta> = {
     Icon: FileCheck2Icon,
     label: "Evidências",
     meaning: "Prova e rastreabilidade",
+  },
+  passport: {
+    Icon: FileSearchIcon,
+    label: "Passaporte",
+    meaning: "Inspeção de operações históricas",
   },
   intelligent: {
     Icon: SparklesIcon,

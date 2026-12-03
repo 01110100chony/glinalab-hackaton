@@ -35,6 +35,7 @@ import { EconomicsLab } from "../economics/EconomicsLab";
 import { EvidenceCenter } from "../evidence/EvidenceCenter";
 import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
+import type { PassportId } from "../passport/passportLinks";
 import { PolicyWorkspaceProvider } from "../policy/PolicyWorkspace";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
@@ -54,6 +55,7 @@ import styles from "./TransferWorkbench.module.css";
 interface TransferWorkbenchProps {
   gateway?: TransferGateway;
   initialSection?: WorkspaceSection;
+  passportStudy?: PassportId;
   initialSnapshot?: {
     session: TransferSessionState;
     initialPreflight: PreflightResponse;
@@ -121,6 +123,7 @@ export function TransferWorkbench({
   gateway: providedGateway,
   initialSection = "transfer",
   initialSnapshot,
+  passportStudy,
 }: TransferWorkbenchProps) {
   const { locale, t } = useLocale();
   const gatewayRef = useRef<TransferGateway>(providedGateway ?? createFixtureTransferGateway());
@@ -977,6 +980,7 @@ export function TransferWorkbench({
       {activeSection === "policies" ? (
         <SectionAssemblyStage section="policies" quiet>
           <PolicyStudio
+            passportStudy={passportStudy}
             activationEpoch={session.policy.activationEpoch}
             configHash={session.policy.configHash}
             sourceLabel={t("Política v1 · Simulação local")}

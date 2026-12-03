@@ -20,6 +20,7 @@ import {
 } from "../inspector/ExecutionInspectorDrawer";
 import { MarketWorkspace } from "../market/MarketWorkspace";
 import { PolicyStudio } from "../policy/PolicyStudio";
+import type { PassportId } from "../passport/passportLinks";
 import { PolicyWorkspaceProvider } from "../policy/PolicyWorkspace";
 import { ReserveMonitor } from "../reserve/ReserveMonitor";
 import { AppShell, type WorkspaceSection } from "../shell/AppShell";
@@ -212,9 +213,11 @@ const PUBLIC_PENDING_RULES: ReadonlyArray<CompactRuleRow> = [
 export function PublicTransfer({
   operational,
   initialSection = "transfer",
+  passportStudy,
 }: {
   operational: boolean;
   initialSection?: WorkspaceSection;
+  passportStudy?: PassportId;
 }) {
   const { locale, t } = useLocale();
   const workspaceAssemblyRef = useRef<LapLaceAssemblyHandle | null>(null);
@@ -1276,6 +1279,7 @@ export function PublicTransfer({
             sourceLabel={t("Sepolia · Referência documentada no bloco 12.242.515")}
             footnote={t("As implantações acima são verificáveis diretamente na testnet Sepolia.")}
             deployedLinks={SEPOLIA_DEPLOY_LINKS}
+            passportStudy={passportStudy}
           />
         </SectionAssemblyStage>
       ) : null}

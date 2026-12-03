@@ -26,6 +26,7 @@ import { EvidenceDrawer, type EvidenceViewModel } from "../transfer/EvidenceDraw
 import { RuleVerdict, type VerdictKind } from "../transfer/RuleVerdict";
 import { FileSearchIcon, RotateCcwIcon } from "../ui/Icons";
 import { SettlementVisualizer } from "./SettlementVisualizer";
+import { passportHref } from "../passport/passportLinks";
 import {
   admitMarketRole,
   fetchFullMarketBook,
@@ -990,6 +991,9 @@ export function MarketWorkspace({ onBackToTransfer }: MarketWorkspaceProps) {
           </div>
 
           <SettlementVisualizer mode="historical" />
+          <Link href={passportHref("g2-0712")} prefetch={false} className={styles.secondaryBtn}>
+            {t("Inspecionar a liquidação do lote 0712")}
+          </Link>
         </div>
       ) : (
         <>
