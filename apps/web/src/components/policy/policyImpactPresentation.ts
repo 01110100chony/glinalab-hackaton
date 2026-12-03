@@ -18,6 +18,7 @@ const ruleReasons = [
 ] as const;
 const knownMask = ruleReasons.reduce((mask, [bit]) => mask | bit, 0);
 const uint256Max = (1n << 256n) - 1n;
+const partyLabels = new Map([["0", "Vendedor"], ["1", "Comprador"], ["2", "Tesouraria"]]);
 
 function failedStep(material: PolicySideOutcome["material"] | undefined): number | null {
   const step = material?.failedStep;
@@ -50,20 +51,31 @@ export function policyFailureReason(side: PolicySideOutcome): string | null {
   return unavailable;
 }
 
-export function policyConcentrationMargin(
+export function policyBlockedMovement(
   side: PolicySideOutcome,
   steps: readonly PolicyCaseLeg[],
-): { atoms: string; asset: "EURf" | "USDf" } | null {
+) {
   const material = side?.material;
   const index = failedStep(material);
-  if (index === null || primaryRule(material)?.[0] !== RULE_FAILURE.concentration) return null;
+  if (index === null || (material.code !== "TRANSFER_RESTRICTED" &&
+      material.code !== "BALANCE_TOO_LOW" && material.code !== "ALLOWANCE_TOO_LOW")) return null;
 
   const step = steps[index];
-  if (!step || (step.asset !== 0 && step.asset !== 1)) return null;
-  const { maxIncomingAtoms: atoms } = material;
-  if (typeof atoms !== "string" || !unsignedDecimal.test(atoms) ||
-      typeof step.amountAtoms !== "string" || !unsignedDecimal.test(step.amountAtoms)) return null;
-  const amount = BigInt(step.amountAtoms);
-  const margin = BigInt(atoms);
-  return amount <= uint256Max && margin < amount ? { atoms, asset: step.asset === 0 ? "EURf" : "USDf" } : null;
+  if (!step || (step.asset !== 0 && step.asset !== 1) || typeof step.amountAtoms !== "string" ||
+      !unsignedDecimal.test(step.amountAtoms) || BigInt(step.amountAtoms) > uint256Max) return null;
+  return {
+    number: index + 1,
+    atoms: step.amountAtoms,
+    asset: step.asset === 0 ? "EURf" as const : "USDf" as const,
+    from: partyLabels.get(step.from),
+    to: partyLabels.get(step.to),
+  };
+}
+
+export function policyConcentrationMargin(side: PolicySideOutcome, steps: readonly PolicyCaseLeg[]) {
+  const movement = policyBlockedMovement(side, steps);
+  if (!movement || primaryRule(side.material)?.[0] !== RULE_FAILURE.concentration) return null;
+  const { maxIncomingAtoms: atoms } = side.material;
+  return typeof atoms === "string" && unsignedDecimal.test(atoms) && BigInt(atoms) < BigInt(movement.atoms)
+    ? { atoms, asset: movement.asset } : null;
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { PASSPORT_CASE_LABELS, passportHref, type PassportId } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { UIntDec } from "@lapllace/contracts-api";
 import { resolveAssistantTurn } from "../assistant/assistantIntent";
 import { decodePairsMask, formatBpsPercent, formatDurationPtBr } from "../integration/atoms";
@@ -30,6 +30,7 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
   const { mode, entry, baseline, candidate, busy, impact, error, history, intent, studyText, canonical, setCanonical } = workspace;
   const [showPrompt, setShowPrompt] = useState(false);
   const [clarification, setClarification] = useState("");
+  const manualHeading = useRef<HTMLHeadingElement>(null);
   const fieldId = useId();
   const promptOpen = !entry || showPrompt || workspace.stale;
   const changes = policyChanges(baseline, candidate, locale);
@@ -70,14 +71,14 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
       <header className={styles.headerRow}>
         <div>
           <h1 className={styles.title} data-build-layer="text">{t("Políticas")}</h1>
-          <p className={styles.lead} data-build-layer="text">{t("Descreva uma mudança, revise a proposta e veja seu impacto.")}</p>
+          <p className={styles.lead} data-build-layer="text">{t("Antecipe o efeito de uma regra sobre as propostas. Descreva a mudança para a IA, revise a candidata e compare os resultados.")}</p>
         </div>
         <div className={styles.segmented} role="group" aria-label={t("Modo do Policy Studio")}>
           <button type="button" aria-pressed={mode === "intelligent"} data-testid="policy-mode-intelligent"
             className={styles.segBtn} onClick={() => workspace.setMode("intelligent")}>
-            <SparklesIcon size={15} />{t("Inteligente")}</button>
-          <button type="button" aria-pressed={mode === "manual"} data-testid="policy-mode-manual"
-            className={styles.segBtn} onClick={() => workspace.setMode("manual")}>
+            <SparklesIcon size={15} />{t("Assistida por IA")}</button>
+          <button type="button" aria-pressed={mode === "manual"} data-testid="policy-mode-manual" disabled={busy !== null}
+            className={styles.segBtn} onClick={workspace.openManualEditor}>
             <SlidersIcon size={15} />{t("Editar parâmetros")}</button>
         </div>
       </header>
@@ -153,6 +154,14 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
             {error && (error.operation === "analyze" || error.operation === "history") && (
               <p role="alert" className={styles.intentAlertBox} data-testid="policy-intent-error">{t(error.message)}</p>
             )}
+            {!entry?.intent.candidate && (error?.operation === "analyze" || entry?.intent.alerts.some(({ code }) => code === "GENERATION_UNAVAILABLE")) && (
+              <button type="button" className={styles.secondaryBtn} disabled={busy !== null} onClick={() => {
+                workspace.openManualEditor();
+                requestAnimationFrame(() => manualHeading.current?.focus());
+              }}>
+                {t("Continuar sem IA")}
+              </button>
+            )}
             {history && <div className={styles.history} data-testid="policy-intent-history-list">
               <strong>{t("Estudos deste navegador")}</strong>
               {!history.length ? <p>{t("Nenhum estudo registrado.")}</p> : <ul>
@@ -169,7 +178,7 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
       ) : (
         <div className={styles.manualPanel} data-build-layer="frame">
           <div className={styles.colHeading}>
-            <h2 className={styles.subTitle}>{t("Parâmetros da candidata")}</h2>
+            <h2 className={styles.subTitle} ref={manualHeading} tabIndex={-1}>{t("Parâmetros da candidata")}</h2>
             <div className={styles.presetRow}>
               <button type="button" className={styles.presetBtn} disabled={busy !== null} data-testid="policy-preset-mixed" onClick={preset}>{t("Exemplo · EURf a 10%")}</button>
               <button type="button" className={styles.textButton} disabled={busy !== null} data-testid="policy-reset-btn"
@@ -184,10 +193,10 @@ export function PolicyStudio({ activationEpoch, configHash, sourceLabel, footnot
               <button type="button" className={styles.primaryBtn} disabled={busy !== null}
                 onClick={() => { workspace.setMode("intelligent"); workspace.setEditing(!workspace.stale); }}>{t("Revisar proposta")}</button>
             ) : <>
-              <button type="button" className={styles.primaryBtn} data-testid="policy-run-impact-btn" disabled={busy !== null}
-                onClick={() => void workspace.compare()}>{busy === "compare" ? t("Consultando…") : t("Ver impacto")}</button>
-              <button type="button" className={styles.secondaryBtn} data-testid="policy-load-g3-local" disabled={busy !== null}
+              <button type="button" className={styles.primaryBtn} data-testid="policy-load-g3-local" disabled={busy !== null}
                 onClick={workspace.simulate}>{t("Simulação local")}</button>
+              <button type="button" className={styles.secondaryBtn} data-testid="policy-run-impact-btn" disabled={busy !== null}
+                onClick={() => void workspace.compare()}>{busy === "compare" ? t("Consultando…") : t("Comparar propostas da sessão")}</button>
             </>}
           </div>
           {error?.operation === "compare" && <p role="alert" className={styles.intentAlertBox} data-testid="policy-impact-unavailable">{t(error.message)}</p>}

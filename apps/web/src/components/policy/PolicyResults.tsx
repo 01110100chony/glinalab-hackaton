@@ -3,10 +3,11 @@
 import { useLocale } from "../i18n/LocaleProvider";
 import { useRef } from "react";
 import { SectionAssemblyStage } from "../assembly/SectionAssemblyStage";
-import { formatAtomsParts } from "../integration/atoms";
+import { formatAtomsParts, formatDurationPtBr } from "../integration/atoms";
 import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, GitCompareArrowsIcon, SlidersIcon } from "../ui/Icons";
 import { describePolicyAlert, type PolicyIntentProvenance, type PolicyIntentStudyEntry } from "./policyIntentClient";
-import type { PolicyImpactResult } from "./policyImpactClient";
+import { LOCAL_POLICY_ASSUMPTIONS, type PolicyImpactResult } from "./policyImpactClient";
+import { policyBlockedMovement, policyConcentrationMargin, policyFailureReason } from "./policyImpactPresentation";
 import { AuditRecordDetails } from "./AuditRecordDetails";
 import { PolicyParameters, policyChanges } from "./PolicyParameters";
 import { usePolicyWorkspace } from "./PolicyWorkspace";
@@ -49,6 +50,9 @@ export function PolicyChangeSummary({ changes, verified = true }: { changes: Ret
 export function PolicyImpactPanel({ result }: { result: PolicyImpactResult }) {
   const { locale, t } = useLocale();
   const local = result.sourceKind === "local-reference";
+  const offersWithEligibilityChange = new Set(result.cases
+    .filter(({ active, candidate }) => active.material.allowed !== candidate.material.allowed)
+    .map(({ offerId }) => offerId));
   return (
     <section className={styles.impactPanel} data-testid="policy-impact-panel" aria-label={t("Impacto sobre propostas")}>
       <div className={styles.impactHeader}>
@@ -59,33 +63,65 @@ export function PolicyImpactPanel({ result }: { result: PolicyImpactResult }) {
             t(` · Bloco ${result.snapshot.blockNumber} · ${result.cases.length} propostas consultadas`)}</p>
         </div>
       </div>
-      {local && <p className={styles.metricDesc}>{t("O exemplo considera concentração e carência de EURf e a rota A ↔ B. Alterações de USDf ou outras rotas ficam fora deste cálculo.")}</p>}
+      {local && (
+        <>
+          <p className={styles.metricDesc}>{t("O cenário avalia concentração e carência em EURf e a jurisdição da rota A ↔ B. Alterações de USDf ou outras rotas ficam fora deste cálculo.")}</p>
+          <details className={styles.disclosure}>
+            <summary>{t("Premissas do cenário local")}</summary>
+            <p className={styles.metricDesc}>{t("O cenário resume a cotação em um movimento ilustrativo em USDf.")}</p>
+            <dl className={styles.techList}>
+              <div><dt>{t("Oferta emitida de EURf")}</dt><dd>{formatAtomsParts(LOCAL_POLICY_ASSUMPTIONS.supplyAtoms, locale).compact} EURf</dd></div>
+              <div><dt>{t("Saldo inicial do grupo comprador")}</dt><dd>{formatAtomsParts(LOCAL_POLICY_ASSUMPTIONS.buyerGroupAtoms, locale).compact} EURf</dd></div>
+              <div><dt>{t("Tempo desde o início da carência")}</dt><dd>{formatDurationPtBr(LOCAL_POLICY_ASSUMPTIONS.holdingSeconds, locale)}</dd></div>
+            </dl>
+          </details>
+        </>
+      )}
       <dl className={styles.impactStats}>
-        <div><dt>{t("Perdem elegibilidade")}</dt><dd data-testid="policy-affected-count">{result.affectedOfferIds.length}</dd></div>
-        <div><dt>{t("Exigem novo consentimento")}</dt><dd data-testid="policy-reconsent-count">{result.reconsentOfferIds.length}</dd></div>
+        <div><dt>{t("Ofertas com mudança de elegibilidade")}</dt><dd data-testid="policy-affected-count">{offersWithEligibilityChange.size}</dd></div>
+        <div><dt>{t("Ofertas que exigiriam novo consentimento")}</dt><dd data-testid="policy-reconsent-count">{result.reconsentOfferIds.length}</dd></div>
       </dl>
       <ul className={styles.caseList}>
-        {result.cases.map((item) => {
-          const previouslyAllowed = item.active.material.allowed;
-          const allowed = item.candidate.material.allowed;
-          const outcome = !allowed ? (previouslyAllowed ? "Bloqueada na candidata" : "Bloqueada nas duas políticas") :
-            item.candidate.administrative.requiresReconsent ? "Elegível · exige reconsentimento" : "Elegível";
-          const margin = item.candidate.material.maxIncomingAtoms;
-          const failingAsset = item.steps[item.candidate.material.failedStep ?? 0]?.asset;
-          return (
-            <li className={styles.impactCase} key={`${item.offerId}:${item.proposalId}`} data-testid={`policy-case-${item.offerId}`}>
-              <div>
-                <strong>{t(item.label) ?? t(`Oferta #${item.offerId} · Proposta #${item.proposalId}`)}</strong>
-                <span>{previouslyAllowed ? t("Vigente: elegível") : t("Vigente: bloqueada")}</span>
-              </div>
-              <div>
-                <strong className={!allowed ? styles.statusDanger : styles.statusOk}>{t(outcome)}</strong>
-                <span>{failingAsset === 0 || failingAsset === 1 ?
-                  t(`Margem: ${formatAtomsParts(margin, locale).compact} ${failingAsset === 0 ? "EURf" : "USDf"} · `) : ""}{t("Máscara") + " "}{t(item.candidate.material.failureMask)}</span>
-              </div>
-            </li>
-          );
-        })}
+        {result.cases.map((item) => (
+          <li className={styles.impactCase} key={`${item.offerId}:${item.proposalId}`} data-testid={`policy-case-${item.offerId}`}>
+            <strong>{t(item.label) ?? t(`Oferta #${item.offerId} · Proposta #${item.proposalId}`)}</strong>
+            <dl className={styles.caseComparison}>
+              {([
+                ["Política de referência", item.active],
+                ["Política candidata", item.candidate],
+              ] as const).map(([label, side]) => {
+                const { allowed } = side.material;
+                const reason = policyFailureReason(side);
+                const movement = policyBlockedMovement(side, item.steps);
+                const margin = policyConcentrationMargin(side, item.steps);
+                return (
+                  <div key={label} className={styles.caseSide}>
+                    <dt>{t(label)}</dt>
+                    <dd className={allowed ? styles.statusOk : styles.statusDanger}>{t(allowed ? "Elegível" : "Bloqueada")}</dd>
+                    {reason && <dd className={styles.caseReason}>{t(reason)}</dd>}
+                    {movement && <dd className={styles.caseReason}>
+                      {t("Movimento bloqueado")} {movement.number} · {formatAtomsParts(movement.atoms, locale).compact} {movement.asset}
+                      {movement.from && movement.to && <> · {t(movement.from)} → {t(movement.to)}</>}
+                    </dd>}
+                    {margin && <dd className={styles.caseReason}>
+                      {t("Margem do grupo destinatário")} · {formatAtomsParts(margin.atoms, locale).compact} {margin.asset}
+                    </dd>}
+                  </div>
+                );
+              })}
+            </dl>
+            {item.candidate.administrative.requiresReconsent && (
+              <p className={styles.caseConsent}>{t("O consentimento anterior perderia a validade.")}</p>
+            )}
+            <details className={styles.disclosure}>
+              <summary>{t("Dados do avaliador")}</summary>
+              <dl className={styles.techList}>
+                <div><dt>{t("Máscara da referência")}</dt><dd>{item.active.material.failureMask}</dd></div>
+                <div><dt>{t("Máscara da candidata")}</dt><dd>{item.candidate.material.failureMask}</dd></div>
+              </dl>
+            </details>
+          </li>
+        ))}
       </ul>
       <p className={styles.metricDesc}>{t(result.postActivationNote)}</p>
     </section>
@@ -148,11 +184,11 @@ export function PolicyProposalCard({ location, onOpenPolicies, visible = true }:
             <button type="button" className={styles.textButton} onClick={() => workspace.setEditing(false)}>{t("Fechar edição")}</button>
           </> : hasImpactAction ? <>
             <button type="button" className={styles.primaryBtn} disabled={busy !== null}
-              data-testid="policy-intent-compare-btn" onClick={() => void workspace.compare()}>
-              <GitCompareArrowsIcon size={16} />{busy === "compare" ? t("Consultando impacto…") : t("Ver impacto")}
-            </button>
-            <button type="button" className={styles.secondaryBtn} disabled={busy !== null}
               data-testid="policy-load-g3-local" onClick={workspace.simulate}>{t("Simulação local")}</button>
+            <button type="button" className={styles.secondaryBtn} disabled={busy !== null}
+              data-testid="policy-intent-compare-btn" onClick={() => void workspace.compare()}>
+              <GitCompareArrowsIcon size={16} />{busy === "compare" ? t("Consultando impacto…") : t("Comparar propostas da sessão")}
+            </button>
             <button type="button" className={styles.textButton} onClick={openReview}>
               <SlidersIcon size={15} />{t("Editar parâmetros")}</button>
           </> :

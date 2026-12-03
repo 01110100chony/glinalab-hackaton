@@ -18,6 +18,104 @@ const reference = {
 };
 const analysisId = "11331133-1133-4133-8133-113311331133";
 
+test("the landing presents LapLlace and a direct G2 proof without an application API", async ({ browser, baseURL }) => {
+  const visitor = await browser.newContext({
+    baseURL, javaScriptEnabled: false, viewport: { width: 320, height: 760 },
+  });
+  try {
+    const page = await visitor.newPage();
+    const requests: string[] = [];
+    await page.route("**/api/**", (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("LapLlace");
+    await expect(page.getByText("Mercado permissionado com regras verificáveis.")).toBeVisible();
+    const proof = page.getByRole("link", { name: "Conferir Passaporte G2" });
+    await expect(proof).toBeVisible();
+    await proof.focus();
+    await expect(proof).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("compliance-passport")).toHaveAttribute("data-passport", "g2-0712");
+    expect(requests).toEqual([]);
+  } finally {
+    await visitor.close();
+  }
+});
+
+for (const failure of ["http-error", "no-candidate"] as const) {
+  test(`Policy Studio continues locally after AI ${failure}`, async ({ page, context }) => {
+    const actions: string[] = [];
+    const unexpected: string[] = [];
+    const localBaseline = { ...baseline, usd: { ...baseline.usd, capBps: "2200" } };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/**", (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST" && path === "/api/policy-intent") {
+        const { action } = request.postDataJSON();
+        actions.push(action);
+        if (action === "reference") {
+          return route.fulfill({ json: { schemaVersion: "1", reference, baseline: localBaseline } });
+        }
+        if (action === "analyze") {
+          if (failure === "http-error") {
+            return route.fulfill({ status: 503, json: { code: "SNAPSHOT_UNAVAILABLE" } });
+          }
+          return route.fulfill({ json: { schemaVersion: "1", reference, intent: {
+            version: "1", analysisId, revision: 0, baseline: localBaseline,
+            humanReviewRequired: true, stage: "analysis", candidate: null,
+            alerts: [{ code: "GENERATION_UNAVAILABLE" }],
+          } } });
+        }
+      }
+      unexpected.push(request.method() + " " + path);
+      return route.abort();
+    });
+
+    await page.goto("/?view=policies");
+    await expect(page.getByTestId("policy-technical-disclosure")).toContainText("USDf 22%");
+    await page.getByTestId("policy-intent-example-0").click();
+    await page.getByTestId("policy-intent-analyze-btn").click();
+    const continueLocally = page.getByRole("button", { name: "Continuar sem IA" });
+    await expect(continueLocally).toBeVisible();
+    await continueLocally.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Parâmetros da candidata" })).toBeFocused();
+    await page.getByTestId("policy-preset-mixed").click();
+    await expect(page.getByTestId("policy-technical-disclosure")).toContainText("USDf 22%");
+    await page.getByRole("button", { name: "Simulação local", exact: true }).click();
+    await expect(page.getByTestId("policy-provenance")).toContainText("Cenário local rotulado");
+    const smallProposal = page.getByTestId("policy-case-1");
+    const largeProposal = page.getByTestId("policy-case-2");
+    await expect(smallProposal).toContainText("O consentimento anterior perderia a validade.");
+    await expect(smallProposal).not.toContainText("Margem do grupo destinatário");
+    await expect(largeProposal).toContainText("Limite de concentração do grupo destinatário excedido");
+    await expect(largeProposal).toContainText("Margem do grupo destinatário · 10,00 EURf");
+    await expect(largeProposal.getByText("64", { exact: true })).toBeHidden();
+    await page.getByRole("button", { name: "Switch to English" }).click();
+    await expect(largeProposal).toContainText("Receiving group concentration limit exceeded");
+    await expect(largeProposal).toContainText("Receiving group headroom · 10.00 EURf");
+    await largeProposal.getByText("Evaluator details", { exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(largeProposal.getByText("64", { exact: true })).toBeVisible();
+    if (failure === "http-error") {
+      await page.getByTestId("jurisdiction-matrix").getByRole("button", { name: "Allow B to A" }).click();
+      await page.getByTestId("policy-load-g3-local").click();
+      await expect(smallProposal).toContainText("Blocked movement 2 · 5.39 USDf · Buyer → Seller");
+      await expect(smallProposal).not.toContainText("Receiving group headroom");
+      await expect(largeProposal).toContainText("Blocked movement 1 · 30.00 EURf · Seller → Buyer");
+      await expect(largeProposal).toContainText("Receiving group headroom · 10.00 EURf");
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(actions.filter((action) => action !== "reference")).toEqual(["analyze"]);
+    expect(unexpected).toEqual([]);
+    expect((await context.cookies()).map(({ name }) => name)).toEqual(["lapllace-language"]);
+  });
+}
+
 test("the three-step D09 walkthrough works in a fresh context without admission or sending", async ({ page, context }, testInfo) => {
   const policyActions: string[] = [];
   const transferReads: string[] = [];
@@ -226,7 +324,7 @@ test("Início explica com fontes e continua a mesma candidata até a revisão e 
   await page.getByTestId("policy-eur-cap-slider").fill("12");
   await page.getByRole("button", { name: "Confirmar revisão" }).click();
   await expect(thread).toContainText("12%");
-  await expect(thread.getByRole("button", { name: "Ver impacto", exact: true })).toBeEnabled();
+  await expect(thread.getByRole("button", { name: "Comparar propostas da sessão", exact: true })).toBeEnabled();
 
   await thread.getByRole("button", { name: "Abrir em Políticas" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Políticas");

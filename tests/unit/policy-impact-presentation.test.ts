@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { policyConcentrationMargin, policyFailureReason } from "../../apps/web/src/components/policy/policyImpactPresentation.ts";
-import { simulateLocalPolicyScenario } from "../../apps/web/src/components/policy/policyImpactClient.ts";
+import type { PolicyConfigJson } from "@lapllace/contracts-api";
+import { policyBlockedMovement, policyConcentrationMargin, policyFailureReason } from "../../apps/web/src/components/policy/policyImpactPresentation.ts";
+import { parsePolicyImpactResponse, simulateLocalPolicyScenario } from "../../apps/web/src/components/policy/policyImpactClient.ts";
 import type { PolicyCaseLeg, PolicySideOutcome } from "../../apps/web/src/components/policy/policyImpactClient.ts";
 
 const unavailable = "Motivo detalhado indisponível";
@@ -83,11 +84,11 @@ test("concentration margin belongs to the validated failed leg, including zero h
 });
 
 test("local outcomes use v1 reasons and identify the asset of the blocked route", () => {
-  const active = {
+  const active: PolicyConfigJson = {
     formatVersion: "1", eur: { capBps: "2500", lockDurationSeconds: "0" },
     usd: { capBps: "2500", lockDurationSeconds: "0" }, pairsMask: "576",
   };
-  const compare = (patch: Partial<typeof active>) => simulateLocalPolicyScenario(active, { ...active, ...patch }).cases[1];
+  const compare = (patch: Partial<PolicyConfigJson>) => simulateLocalPolicyScenario(active, { ...active, ...patch }).cases[1];
   const cap = compare({ eur: { ...active.eur, capBps: "1000" } });
   assert.equal(policyFailureReason(cap.candidate), "Limite de concentração do grupo destinatário excedido");
   assert.deepEqual(policyConcentrationMargin(cap.candidate, cap.steps), { atoms: "10000000", asset: "EURf" });
@@ -95,11 +96,60 @@ test("local outcomes use v1 reasons and identify the asset of the blocked route"
   assert.equal(policyFailureReason(lock.candidate), "Carência em vigor");
   assert.equal(policyConcentrationMargin(lock.candidate, lock.steps), null);
   for (const [pairsMask, step] of [["64", 1], ["512", 0], ["0", 0]] as const) {
-    const route = compare({ pairsMask, eur: { ...active.eur, capBps: "1000" } });
+    const route = compare({ pairsMask });
     assert.equal(policyFailureReason(route.candidate), "Rota de jurisdição bloqueada.");
     assert.equal(route.candidate.material.failedStep, step);
     assert.equal(route.steps[step].asset, step);
     assert.equal(route.candidate.material.requiredAtoms, route.steps[step].amountAtoms);
     assert.equal(policyConcentrationMargin(route.candidate, route.steps), null);
   }
+  const firstFailure = compare({ pairsMask: "64", eur: { ...active.eur, capBps: "1000" } });
+  assert.equal(firstFailure.candidate.material.failedStep, 0);
+  assert.equal(firstFailure.candidate.material.failureMask, "64");
+  assert.deepEqual(policyConcentrationMargin(firstFailure.candidate, firstFailure.steps), { atoms: "10000000", asset: "EURf" });
+  assert.deepEqual(policyBlockedMovement(firstFailure.candidate, firstFailure.steps), {
+    number: 1, asset: "EURf", atoms: "30000000", from: "Vendedor", to: "Comprador",
+  });
+});
+
+test("a local relaxation includes newly eligible offers in the exported impact", () => {
+  const restricted: PolicyConfigJson = {
+    formatVersion: "1", eur: { capBps: "1000", lockDurationSeconds: "0" },
+    usd: { capBps: "2500", lockDurationSeconds: "0" }, pairsMask: "576",
+  };
+  const relaxed = { ...restricted, eur: { ...restricted.eur, capBps: "2500" } };
+  const result = simulateLocalPolicyScenario(restricted, relaxed);
+  assert.equal(result.cases[1].active.material.allowed, false);
+  assert.equal(result.cases[1].candidate.material.allowed, true);
+  assert.deepEqual(result.affectedOfferIds, ["2"]);
+});
+
+test("the v1 comparison accepts numeric role IDs and can show the blocked treasury movement", () => {
+  const hash = `0x${"ab".repeat(32)}`;
+  const response = {
+    schemaVersion: "1", origin: "eth_call", chainId: "31337", humanReviewRequired: true, candidateHash: hash,
+    snapshot: { blockNumber: "1", blockHash: hash, manifestHash: hash, blockTimestamp: "0" },
+    policyRef: { configHash: hash, activationEpoch: "1" },
+    cases: [{
+      offerId: "1", proposalId: "1", materialChanged: true,
+      steps: [
+        { asset: 0, from: 0, to: 1, amountAtoms: "30000000" },
+        { asset: 1, from: 1, to: 0, amountAtoms: "31693200" },
+        { asset: 1, from: 1, to: 2, amountAtoms: "646800" },
+      ],
+      active: outcome({ allowed: true, code: null, failedStep: null }),
+      candidate: outcome({ code: "ALLOWANCE_TOO_LOW", failedStep: 2, requiredAtoms: "646800" }),
+    }],
+    affectedOfferIds: ["1"], reconsentOfferIds: ["1"],
+  };
+  const result = parsePolicyImpactResponse(response);
+  assert.ok(result);
+  const [item] = result.cases;
+  assert.equal(item.steps[2].to, "2");
+  assert.deepEqual(policyBlockedMovement(item.candidate, item.steps), {
+    number: 3, asset: "USDf", atoms: "646800", from: "Comprador", to: "Tesouraria",
+  });
+  assert.equal(policyBlockedMovement(item.active, item.steps), null);
+  response.cases[0].steps[2].to = 3;
+  assert.equal(parsePolicyImpactResponse(response), null);
 });

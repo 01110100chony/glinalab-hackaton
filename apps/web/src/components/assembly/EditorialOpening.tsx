@@ -2,6 +2,7 @@
 
 import { useLocale } from "../i18n/LocaleProvider";
 import { useEffect, useRef, useState } from "react";
+import { passportHref } from "../passport/passportLinks";
 import type { WorkspaceSection } from "../shell/AppShell";
 import { LanguageSwitcher } from "../shell/LanguageSwitcher";
 import { ThemeSwitcher } from "../shell/ThemeSwitcher";
@@ -186,22 +187,12 @@ export function EditorialOpening({
         ) : null}
       </div>
 
-      {/* Top-right editorial statement & live status */}
-      <aside className={styles.topRightCopy} aria-label={t("Resumo da proposta")} data-build-layer="text">
-        <p className={styles.statement}>{t("Transferências permissionadas, liquidação atômica e políticas verificáveis diretamente no ativo.")}</p>
-        <p className={`${styles.statusLine} mono-tech`}>
-          <span className={styles.statusDot} aria-hidden="true" />
-          <span>{t("EURf / USDf · COMPLIANCE DETERMINÍSTICO")}</span>
-        </p>
-      </aside>
-
-      {/* Bottom-left monumental Strata headline + pill actions */}
-      <div className={styles.bottomRow}>
+      <div className={styles.hero}>
         <div className={styles.heroCopy}>
-          <p className={`${styles.kicker} mono-tech`} data-build-layer="text">{t("INFRAESTRUTURA PERMISSIONADA — HACKLAB GLINA")}</p>
-          <h1 className={styles.headline} data-build-layer="text" data-build-connect="1">{t("Ativos sob rigor.")}<br />
-            <em>{t("Regras à vista.")}</em>
-          </h1>
+          <p className={`${styles.kicker} mono-tech`} data-build-layer="text">{t("Hacklab Glina · Desafio 09")}</p>
+          <h1 className={styles.headline} data-build-layer="text" data-build-connect="1">LapLlace</h1>
+          <p className={styles.positioning} data-build-layer="text">{t("Mercado permissionado com regras verificáveis.")}</p>
+          <p className={styles.summary} data-build-layer="text">{t("Consulte por que uma transferência seria bloqueada, estude mudanças de política com IA e confira a liquidação na Sepolia.")}</p>
 
           <div className={styles.actions} data-build-connect="2">
             <button
@@ -224,6 +215,7 @@ export function EditorialOpening({
               <span>{t("Rever montagem")}</span>
             </button>
           </div>
+          <p className={styles.environment}>{t(environmentFootNote)}</p>
           <nav className={styles.demoGuide} aria-label={t("Roteiro da banca em três passos")}>
             <p>{t("Roteiro da banca")}</p>
             <ol className={styles.demoSteps} role="list">
@@ -238,10 +230,13 @@ export function EditorialOpening({
           </nav>
         </div>
 
-        <div className={`${styles.bottomRightHint} mono-tech`} data-build-layer="text">
-          <span>{t("MOVA O CURSOR · CLIQUE NOS BLOCOS")}</span>
-          <span className={styles.envHint}>{t(environmentFootNote)}</span>
-        </div>
+        <aside aria-label={t("Evidência de liquidação")} data-build-layer="frame">
+          <a href={passportHref("g2-0712")} className={styles.heroEvidence} aria-label={t("Conferir Passaporte G2")}>
+            <span className={`${styles.kicker} mono-tech`}>Sepolia · {t("Lote 0712")}</span>
+            <span className={styles.evidenceHeadline}>{t("Três transferências no mesmo recibo")}</span>
+            <span className={styles.evidenceLink}>{t("Conferir Passaporte G2")} <ArrowUpRightIcon size={15} aria-hidden="true" /></span>
+          </a>
+        </aside>
       </div>
 
       <D09ChecklistPanel

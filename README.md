@@ -1,6 +1,8 @@
 # LapLlace
 
-Mercado permissionado para EURf e USDf fictícios, criado para o Desafio 09 do Hacklab Glina 2026. A interface explica as quatro regras de transferência, decompõe o preço de uma proposta e mostra as três parcelas da liquidação atômica. O Policy Studio permite comparar políticas e revisar candidatas elaboradas com assistência do Copiloto.
+LapLlace é um protótipo de mercado permissionado para equipes que operam com carteiras verificadas. Quem transfere consegue entender um bloqueio e saber o que corrigir. Quem avalia uma mudança de regra pode revisar a candidata proposta pelo Copiloto e comparar quais ofertas mudariam de elegibilidade. Quem audita a negociação pode verificar o preço e conferir as três pernas da liquidação no mesmo recibo.
+
+O protótipo foi criado para o Desafio 09 do Hacklab Glina 2026 com EURf e USDf fictícios. As provas de liquidação vêm da Sepolia. A simulação local de políticas é consultiva e preserva os recibos históricos.
 
 [Abrir demonstração](https://glinalab-hackaton-production.up.railway.app/) · [Guia de continuidade](docs/operations/GUIA-DE-CONTINUIDADE.md) · [Guia de avaliação e pitch](docs/demo/submissao-d09.md) · [Evidências D09](docs/evidence/d09-delivery-evidence.md) · [Estado da prévia](docs/evidence/preview-07-12.md)
 

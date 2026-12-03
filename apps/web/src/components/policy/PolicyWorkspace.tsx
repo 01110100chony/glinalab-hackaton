@@ -68,6 +68,19 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
     setError(null);
   }
 
+  function openManualEditor() {
+    if (request.current) return;
+    if (entry && !original) {
+      setCanonical({ reference: entry.reference, baseline: entry.intent.baseline });
+      setEntry(null);
+      setStudyText("");
+      setEditing(false);
+      setStale(false);
+      setError(null);
+    }
+    setMode("manual");
+  }
+
   async function run<T>(operation: Operation, action: (signal: AbortSignal) => Promise<T>, cancel?: AbortSignal) {
     if (request.current) return;
     const controller = new AbortController();
@@ -209,7 +222,7 @@ function usePolicyState(fallback: PolicyConfigJson, fixtureCases?: readonly Witn
   }
 
   return {
-    mode, setMode, intent, setIntent, studyText, entry, selectStudy, baseline, candidate, editCandidate, canonical, setCanonical,
+    mode, setMode, intent, setIntent, studyText, entry, selectStudy, baseline, candidate, editCandidate, openManualEditor, canonical, setCanonical,
     editing, setEditing, edited, reviewed, stale, error, busy, impact, history,
     analyze, stopAnalysis, review, compare, simulate, loadHistory, audit,
   };
