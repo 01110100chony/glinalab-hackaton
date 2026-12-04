@@ -140,7 +140,7 @@ test.describe("LapLlace · Jornada editorial de transferência (simulação loca
 
     const opening = page.getByTestId("editorial-opening");
     await expect(opening).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Regras à vista.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("LapLlace");
 
     // Link do GitHub e aba infográfica de competências do Desafio 09
     await expect(page.getByTestId("landing-github-link")).toHaveAttribute(

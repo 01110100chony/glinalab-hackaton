@@ -195,7 +195,7 @@ test.describe("LapLlace v2 · Cursores em todas as abas, Inspetor, Liquidação 
                   administrative: { code: null, requiresReconsent: false },
                 },
                 candidate: {
-                  material: { allowed: false, code: "TRANSFER_RESTRICTED", failedStep: 0, availableAtoms: "10000000", requiredAtoms: "30000000", failureMask: "64", primaryFailure: 6, availableAt: "0", maxIncomingAtoms: "10000000" },
+                  material: { allowed: false, code: "TRANSFER_RESTRICTED", failedStep: 0, availableAtoms: "10000000", requiredAtoms: "30000000", failureMask: "64", primaryFailure: 7, availableAt: "0", maxIncomingAtoms: "10000000" },
                   administrative: { code: "POLICY_CHANGED", requiresReconsent: true },
                 },
                 materialChanged: true,

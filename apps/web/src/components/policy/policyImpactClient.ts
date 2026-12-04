@@ -1,3 +1,4 @@
+import { RULE_FAILURE } from "@lapllace/contracts-api";
 import type { PolicyConfigJson, PolicyRefJson, SnapshotRefJson, UIntDec } from "@lapllace/contracts-api";
 import { isCanonicalUintDec } from "../integration/atoms.ts";
 import { isValidHexHash } from "../integration/publicTransferClient.ts";
@@ -65,6 +66,11 @@ function readDec(value: unknown): UIntDec | null {
   if (typeof value === "string" && isCanonicalUintDec(value)) return value;
   if (typeof value === "number" && Number.isInteger(value) && value >= 0) return String(value);
   return null;
+}
+
+function readParty(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  return value === 0 || value === 1 || value === 2 ? String(value) : null;
 }
 
 function parseSideOutcome(raw: unknown): PolicySideOutcome | null {
@@ -147,15 +153,17 @@ export function parsePolicyImpactResponse(raw: unknown): PolicyImpactResult | nu
     for (const s of item.steps) {
       if (!isRecord(s)) return null;
       const amountAtoms = readDec(s.amountAtoms);
+      const from = readParty(s.from);
+      const to = readParty(s.to);
       if (
         typeof s.asset !== "number" ||
-        typeof s.from !== "string" ||
-        typeof s.to !== "string" ||
+        from === null ||
+        to === null ||
         !amountAtoms
       ) {
         return null;
       }
-      steps.push({ asset: s.asset, from: s.from, to: s.to, amountAtoms });
+      steps.push({ asset: s.asset, from, to, amountAtoms });
     }
     parsedCases.push({
       offerId,
@@ -236,13 +244,19 @@ export async function postPolicyImpact(
   }
 }
 
+export const LOCAL_POLICY_ASSUMPTIONS = {
+  supplyAtoms: "200000000",
+  buyerGroupAtoms: "10000000",
+  holdingSeconds: "604800",
+} as const;
+
 export function simulateLocalPolicyScenario(
   activePolicy: PolicyConfigJson,
   candidateConfig: PolicyConfigJson,
 ): PolicyImpactResult {
-  // Fixed local witnesses: EURf supply 200, buyer holds 10 and the sender has waited 7 days.
-  const refSupplyAtoms = 200_000_000n;
-  const buyerHeldAtoms = 10_000_000n;
+  const refSupplyAtoms = BigInt(LOCAL_POLICY_ASSUMPTIONS.supplyAtoms);
+  const buyerHeldAtoms = BigInt(LOCAL_POLICY_ASSUMPTIONS.buyerGroupAtoms);
+  const holdingSeconds = BigInt(LOCAL_POLICY_ASSUMPTIONS.holdingSeconds);
 
   const activeHash = `0x${"1a".repeat(32)}` as `0x${string}`;
   const candBytesChanged =
@@ -258,38 +272,42 @@ export function simulateLocalPolicyScenario(
     { offerId: "2", proposalId: "2", amountAtoms: 30_000_000n, amountLabel: "30,00 EURf", quoteAtoms: "32340000" },
   ] as const;
 
-  function evaluate(policy: PolicyConfigJson, amount: bigint, requiresReconsent: boolean): PolicySideOutcome {
+  function evaluate(policy: PolicyConfigJson, amount: bigint, quoteAtoms: UIntDec, requiresReconsent: boolean): PolicySideOutcome {
     const limit = refSupplyAtoms * BigInt(policy.eur.capBps) / 10_000n;
     const margin = limit > buyerHeldAtoms ? limit - buyerHeldAtoms : 0n;
-    const routeBits = 1n << 6n | 1n << 9n;
-    const pairABAllowed = (BigInt(policy.pairsMask) & routeBits) === routeBits;
-    const lock = BigInt(policy.eur.lockDurationSeconds) > 604_800n;
+    const maskNum = BigInt(policy.pairsMask);
+    const baseRouteAllowed = (maskNum & (1n << 6n)) !== 0n;
+    const quoteRouteAllowed = (maskNum & (1n << 9n)) !== 0n;
+    const lock = BigInt(policy.eur.lockDurationSeconds) > holdingSeconds;
     const exceedsConcentration = buyerHeldAtoms + amount > limit;
-    const mask =
-      (pairABAllowed ? 0 : 16) +
-      (lock ? 32 : 0) +
-      (exceedsConcentration ? 64 : 0);
+    const baseMask =
+      (baseRouteAllowed ? 0 : RULE_FAILURE.jurisdiction) |
+      (lock ? RULE_FAILURE.lockup : 0) |
+      (exceedsConcentration ? RULE_FAILURE.concentration : 0);
+    const quoteRouteBlocked = baseMask === 0 && !quoteRouteAllowed;
+    const mask = quoteRouteBlocked ? RULE_FAILURE.jurisdiction : baseMask;
     const allowed = mask === 0;
-    const primaryFailure = !pairABAllowed ? 4 : lock ? 5 : exceedsConcentration ? 6 : 0;
+    const primaryFailure = !baseRouteAllowed || quoteRouteBlocked ? 5 : lock ? 6 : exceedsConcentration ? 7 : 0;
     return {
-      material: { allowed, code: allowed ? null : "TRANSFER_RESTRICTED", failedStep: allowed ? null : 0,
-        availableAtoms: margin.toString(), requiredAtoms: amount.toString(), failureMask: String(mask), primaryFailure,
-        availableAt: lock ? (1796016000n - 604_800n + BigInt(policy.eur.lockDurationSeconds)).toString() : "0",
-        maxIncomingAtoms: margin.toString() },
+      material: { allowed, code: allowed ? null : "TRANSFER_RESTRICTED", failedStep: allowed ? null : quoteRouteBlocked ? 1 : 0,
+        availableAtoms: quoteRouteBlocked ? "0" : margin.toString(),
+        requiredAtoms: quoteRouteBlocked ? quoteAtoms : amount.toString(), failureMask: String(mask), primaryFailure,
+        availableAt: !quoteRouteBlocked && lock ? (1796016000n - holdingSeconds + BigInt(policy.eur.lockDurationSeconds)).toString() : "0",
+        maxIncomingAtoms: quoteRouteBlocked ? "0" : margin.toString() },
       administrative: { code: requiresReconsent ? "POLICY_CHANGED" : null, requiresReconsent },
     };
   }
   const cases: PolicyImpactCaseResult[] = witnessOffers.map((item) => {
-    const active = evaluate(activePolicy, item.amountAtoms, false);
-    const candidate = evaluate(candidateConfig, item.amountAtoms, candBytesChanged);
+    const active = evaluate(activePolicy, item.amountAtoms, item.quoteAtoms, false);
+    const candidate = evaluate(candidateConfig, item.amountAtoms, item.quoteAtoms, candBytesChanged);
     return {
       offerId: item.offerId,
       proposalId: item.proposalId,
       label: `Oferta #${item.offerId} · Proposta #${item.proposalId} (${item.amountLabel})`,
       amountEurLabel: item.amountLabel,
       steps: [
-        { asset: 0, from: "0x1111...vendedor", to: "0x2222...comprador", amountAtoms: item.amountAtoms.toString() },
-        { asset: 1, from: "0x2222...comprador", to: "0x1111...vendedor", amountAtoms: item.quoteAtoms },
+        { asset: 0, from: "0", to: "1", amountAtoms: item.amountAtoms.toString() },
+        { asset: 1, from: "1", to: "0", amountAtoms: item.quoteAtoms },
       ],
       active,
       candidate,
@@ -314,7 +332,7 @@ export function simulateLocalPolicyScenario(
     },
     candidateHash: `0x${candHexSuffix}`,
     cases,
-    affectedOfferIds: cases.filter((c) => c.active.material.allowed && !c.candidate.material.allowed).map((c) => c.offerId),
+    affectedOfferIds: cases.filter(({ materialChanged }) => materialChanged).map(({ offerId }) => offerId),
     reconsentOfferIds: cases
       .filter((c) => c.candidate.administrative.requiresReconsent)
       .map((c) => c.offerId),

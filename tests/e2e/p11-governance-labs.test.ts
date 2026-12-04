@@ -97,7 +97,7 @@ test.describe("LapLlace · Policy Studio, Reserve Monitor, Economics Lab e Evide
                   availableAtoms: "10000000",
                   requiredAtoms: "30000000",
                   failureMask: "64",
-                  primaryFailure: 6,
+                  primaryFailure: 7,
                   availableAt: "0",
                   maxIncomingAtoms: "10000000",
                 },
@@ -125,9 +125,15 @@ test.describe("LapLlace · Policy Studio, Reserve Monitor, Economics Lab e Evide
 
     await expect(page.getByTestId("policy-affected-count")).toHaveText("1");
     await expect(page.getByTestId("policy-reconsent-count")).toHaveText("2");
-    await expect(page.getByTestId("policy-case-1")).toContainText("exige reconsentimento");
-    await expect(page.getByTestId("policy-case-2")).toContainText("Bloqueada na candidata");
-    await expect(page.getByTestId("policy-case-2")).toContainText("Máscara 64");
+    const smallProposal = page.getByTestId("policy-case-1");
+    await expect(smallProposal).toContainText("O consentimento anterior perderia a validade.");
+    await expect(smallProposal).not.toContainText("Margem do grupo destinatário");
+    const largerProposal = page.getByTestId("policy-case-2");
+    await expect(largerProposal).toContainText("Bloqueada");
+    await expect(largerProposal).toContainText("Limite de concentração do grupo destinatário excedido");
+    await expect(largerProposal.getByText("64", { exact: true })).toBeHidden();
+    await largerProposal.locator("summary").click();
+    await expect(largerProposal.getByText("64", { exact: true })).toBeVisible();
   });
 
   test("Reserve Monitor distingue recusa automática de pausa manual e cobre Economics Lab e Evidências", async ({
