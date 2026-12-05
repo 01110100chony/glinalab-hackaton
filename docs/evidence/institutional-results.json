@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "environment": {
+    "observedAtUtc": "2026-12-05T00:02:01.202Z",
+    "node": "v24.14.1",
+    "os": "win32",
+    "arch": "x64"
+  },
+  "conventional": {
+    "origin": "controlled-local-experiment",
+    "journal": "SQLite WAL / synchronous FULL",
+    "audit": "Ed25519, generated operator key",
+    "warmupsPerCase": 20,
+    "measuredPerCase": 200,
+    "acceptancesPerSettlement": 1,
+    "movementsPerSettlement": 3,
+    "operationalInterventionsWithinTrial": 0,
+    "cases": {
+      "settled": {
+        "matched": 200,
+        "latency": {
+          "samples": 200,
+          "p50Ms": 4.121,
+          "p95Ms": 5.517
+        }
+      },
+      "jurisdiction-blocked": {
+        "matched": 200,
+        "latency": {
+          "samples": 200,
+          "p50Ms": 0.02,
+          "p95Ms": 0.033
+        }
+      },
+      "consent-stale": {
+        "matched": 200,
+        "latency": {
+          "samples": 200,
+          "p50Ms": 0.019,
+          "p95Ms": 0.041
+        }
+      },
+      "rolled-back": {
+        "matched": 200,
+        "latency": {
+          "samples": 200,
+          "p50Ms": 0.19,
+          "p95Ms": 0.355
+        }
+      }
+    },
+    "duplicateSettlementPrevented": true,
+    "alteredSignedArtifactRejected": true
+  },
+  "lapllace": {
+    "origin": "archived-sepolia-receipt",
+    "source": "apps/web/src/components/passport/passport-0712.snapshot.json",
+    "chainId": "11155111",
+    "blockNumber": "12258734",
+    "blockHash": "0x76d63b3b8d836b7fea92c1fe2e41fdb899969694aeef0d3e368005e9447ceea2",
+    "transactionHash": "0x63a04c30e41adee92a1eecb6e9efdefde5eff4c768982fdc23e6c803d6cabfdd",
+    "gasUsed": "664095",
+    "grossUsdAtoms": "32340000",
+    "receiptsInFlow": 5,
+    "settlementLogIndex": 15,
+    "movementsInAcceptance": [
+      {
+        "asset": "EURf",
+        "from": "seller",
+        "to": "buyer",
+        "atoms": "30000000",
+        "logIndex": 12
+      },
+      {
+        "asset": "USDf",
+        "from": "buyer",
+        "to": "seller",
+        "atoms": "31693200",
+        "logIndex": 13
+      },
+      {
+        "asset": "USDf",
+        "from": "buyer",
+        "to": "treasury",
+        "atoms": "646800",
+        "logIndex": 14
+      }
+    ]
+  },
+  "contractChecks": {
+    "origin": "foundry-local",
+    "passed": 5,
+    "tests": [
+      "testCanonicalQuoteAndTermsHash",
+      "testSettlesAllLegsAndInvalidatesCompetitor",
+      "testJurisdictionDirectionIsTheSameForBothExecutionRoutes",
+      "testTreasuryGroupRevocationAndRestorationRequireFreshConsent",
+      "testRevertAfterAllThreeRealTransfersRestoresEntireSettlement"
+    ]
+  }
+}

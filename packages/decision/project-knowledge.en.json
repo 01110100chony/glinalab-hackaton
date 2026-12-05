@@ -34,6 +34,11 @@
     "summary": "If the buyer loses eligibility before acceptance, revalidation blocks the trade. Failure prevents every settlement leg and preserves state and allowances. In the local Anvil rollback case, revoking the treasury produced zero logs and preserved balances, allowances and state.",
     "keywords": ["loses eligibility", "lose eligibility", "before acceptance", "revoked", "revoke", "rollback", "revert", "revalidation", "anvil"]
   },
+  "integracao-institucional": {
+    "title": "Institutional benchmark and integration",
+    "summary": "The signed-audit SQLite reference and the Solidity suite both verified atomicity in the lab. In LapLlace, the asset enforces the rule and participants can query settlement events independently of the operator's export. The benchmark measures local SQLite latency and gas from a Sepolia receipt. An institutional sandbox can integrate the public read API and inspect block, policy and reason. Commercial impact and real-system integration require a pilot.",
+    "keywords": ["central ledger", "centralized ledger", "database", "transactional database", "institutional benchmark", "institutional integration", "institutional pilot", "institutional adoption"]
+  },
   "copiloto": {
     "title": "Copilot in a private browsing session",
     "summary": "The advisory Copilot extracts a draft configuration with GPT-6 Luna and uses Microsoft Decision 1.1 for semantic assessment. The documented hosted interface completed generation and review in a private browser session. A person reviews the draft and the contracts enforce the rules. Analysis and review leave the current policy unchanged.",

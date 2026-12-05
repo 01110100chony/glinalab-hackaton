@@ -4,6 +4,7 @@ import Link from "next/link";
 import { passportHref } from "../passport/passportLinks";
 import { useLocale } from "../i18n/LocaleProvider";
 import { useState } from "react";
+import institutionalResults from "../../../../../docs/evidence/institutional-results.json";
 import { formatAtomsParts } from "../integration/atoms";
 import { SEPOLIA_EXPLORER_TX_BASE } from "../integration/publicTransferClient";
 import type { EvidenceViewModel } from "../transfer/EvidenceDrawer";
@@ -15,6 +16,8 @@ import {
   type EvidenceCategory,
 } from "./evidenceCatalog";
 import styles from "./EvidenceCenter.module.css";
+
+const institutionalDocs = "https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/evidence/";
 
 interface EvidenceCenterProps {
   sessionRows?: ReadonlyArray<ActivityRowItem>;
@@ -82,6 +85,27 @@ export function EvidenceCenter({
         <Link href={passportHref("g1-0712")} prefetch={false} className={styles.filterBtn}>{t("G1 · Comprovante de transferência")}</Link>
         <Link href={passportHref("blocked-0712")} prefetch={false} className={styles.filterBtn}>{t("G1 · Bloqueio simulado")}</Link>
       </nav>
+
+      <details className={styles.study} data-testid="institutional-study">
+        <summary>{t("Comparar a liquidação com um ledger central")}</summary>
+        <div className={styles.studyBody}>
+          <p>
+            {t("A referência SQLite com trilha assinada e os contratos em laboratório preservaram o estado após uma falha controlada nas três pernas.")}
+          </p>
+          <p>
+            <strong>{new Intl.NumberFormat(locale).format(Number(institutionalResults.lapllace.gasUsed))} gas</strong>
+            {" "}{t("medidos no aceite histórico da Sepolia.")}
+          </p>
+          <div className={styles.filterRow}>
+            <a className={styles.filterBtn} href={institutionalDocs + "institutional-benchmark.md"}>
+              {t("Metodologia e roteiro de integração")}
+            </a>
+            <a className={styles.filterBtn} href={institutionalDocs + "institutional-results.json"}>
+              {t("Resultados do experimento")}
+            </a>
+          </div>
+        </div>
+      </details>
 
       <div className={styles.legendGrid} aria-label={t("Níveis de proveniência dos dados")} data-build-layer="frame">
         {PROVENANCE_LEVELS.map((level) => (

@@ -6,7 +6,7 @@
     "kind": "produto",
     "path": "README.md",
     "section": "LapLlace",
-    "start": "Mercado permissionado para EURf",
+    "start": "**Mercado permissionado com regras verificáveis",
     "keywords": ["lapllace", "projeto", "30 segundos", "quem usaria", "cliente", "gestor", "proposta de valor", "ficticio"],
     "summary": "O LapLlace é um mercado permissionado de EURf e USDf fictícios, na rede de teste Sepolia. Clientes com carteiras habilitadas podem consultar regras e negociar entre si. O gestor pode estudar mudanças de política. A interface explica bloqueios em português e permite verificar a liquidação em recibos."
   },
@@ -75,6 +75,17 @@
     "start": "O primeiro recibo confirmou",
     "keywords": ["perder habilitacao", "revogar", "antes do aceite", "revalidacao", "rollback", "revert", "atomicidade", "bloqueia a troca"],
     "summary": "Se a habilitação do comprador mudar antes do aceite, a revalidação impede a troca. Uma falha impede todas as pernas, inclusive a mudança de estado e de allowances. O ensaio local de reversão revogou a tesouraria e observou zero logs, saldos, allowances e estados preservados. Esse caso negativo foi demonstrado em Anvil."
+  },
+  {
+    "id": "integracao-institucional",
+    "topic": "funcionamento",
+    "title": "Benchmark e integração institucional",
+    "kind": "teste local",
+    "path": "docs/evidence/institutional-benchmark.md",
+    "section": "Onde a arquitetura faz diferença",
+    "start": "As duas implementações locais preservam atomicidade",
+    "keywords": ["ledger central", "banco de dados", "sqlite convencional", "benchmark institucional", "integracao institucional", "piloto institucional", "adocao institucional"],
+    "summary": "A referência SQLite com trilha assinada e a suíte Solidity verificaram atomicidade no laboratório. No LapLlace, o ativo impõe a regra e os participantes podem consultar os eventos de liquidação sem depender da exportação do operador. O benchmark mede latência no SQLite local e gas de um recibo da Sepolia. Um sandbox institucional pode integrar a consulta pública e conferir bloco, política e motivo. Benefícios comerciais e integração com sistemas reais dependem de um piloto."
   },
   {
     "id": "copiloto",

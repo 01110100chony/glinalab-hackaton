@@ -40,6 +40,8 @@ Em **Políticas**, abra o exemplo manual de **25% → 10%** para o teto de conce
 
 ## Engenharia e evidências
 
+[Experimento de liquidação e integração institucional](docs/evidence/institutional-benchmark.md) · [Cliente de consulta em Node](examples/institutional/consult-transfer.mjs)
+
 - **Contratos e liquidação.** O avaliador cobre aprovação, jurisdição, carência e concentração por grupo. O mercado revalida consentimento e executa as transferências atomicamente. Há recibos de G1 e G2 na Sepolia e testes locais de reversão. [Contratos e interfaces](docs/interfaces-v1.md) · [Recibo G1](https://sepolia.etherscan.io/tx/0xae36dd0c56fa02af17ae2c0c2ea435b6e334bf2679fed52a7e3b323b56ba0c0d)
 - **Aplicação.** Next.js, React e TypeScript apresentam o fluxo. Viem faz a ponte com a rede. SQLite mantém isolamento de sessão, idempotência e reconciliação. [Guia de continuidade](docs/operations/GUIA-DE-CONTINUIDADE.md) · [Schemas v1](packages/contracts-api/schemas)
 - **IA e escopo da demo.** A assistência depende do perfil e da referência disponíveis. A interpretação e a revisão geram um registro XML verificável. A simulação manual fica disponível na interface. Escritas na Sepolia dependem das vagas, e o comparativo público usa o cenário local enquanto faltar o vínculo com o MarketLens. [Guia XML v1](docs/operations/consultant-xml/README.md) · [Matriz D09](docs/evidence/d09-delivery-evidence.md) · [Veredito do release](https://github.com/01110100chony/glinalab-hackaton/releases/download/v1.0.0-hackathon/FINAL_RELEASE_VERDICT.md)

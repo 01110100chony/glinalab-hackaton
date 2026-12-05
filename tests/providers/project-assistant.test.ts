@@ -215,3 +215,16 @@ test("English questions and policy intents reuse verified sources and the struct
   assert.match(live.answer.text, /live policy read is unavailable/);
   assert.equal((await send("What is LapLlace?", "other")).status, 400);
 });
+
+test("institutional questions recover the scoped benchmark in both languages", () => {
+  for (const [language, question] of [
+    ["pt-BR", "O benchmark institucional compara o LapLlace com um banco de dados ou um ledger central?"],
+    ["en", "How does the institutional benchmark compare with a central ledger and transactional database?"],
+  ] as const) {
+    const reference = retrieveProjectSources(question, [], language)[0];
+    assert.equal(reference.id, "integracao-institucional");
+    assert.match(reference.source.url, /\/docs\/evidence\/institutional-benchmark\.md#L[0-9]+$/);
+    assert.match(reference.summary, /SQLite/);
+    assert.match(reference.summary, /Sepolia/);
+  }
+});
