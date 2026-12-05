@@ -17,7 +17,7 @@ import {
 } from "./evidenceCatalog";
 import styles from "./EvidenceCenter.module.css";
 
-const institutionalDocs = "https://github.com/01110100chony/glinalab-hackaton/blob/main/docs/evidence/";
+const institutionalDocs = "https://github.com/01110100chony/glinalab-hackaton/blob/beb0c319a1709850110958697c90f300f44fda6b/docs/evidence/";
 
 interface EvidenceCenterProps {
   sessionRows?: ReadonlyArray<ActivityRowItem>;
