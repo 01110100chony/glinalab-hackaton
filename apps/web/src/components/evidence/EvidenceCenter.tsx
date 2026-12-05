@@ -90,7 +90,7 @@ export function EvidenceCenter({
         <summary>{t("Comparar a liquidação com um ledger central")}</summary>
         <div className={styles.studyBody}>
           <p>
-            {t("A referência SQLite com trilha assinada e os contratos em laboratório preservaram o estado após uma falha controlada nas três pernas.")}
+            {t("Uma exceção antes da gravação final no SQLite e um revert depois das três transferências em Foundry preservaram o estado em testes separados.")}
           </p>
           <p>
             <strong>{new Intl.NumberFormat(locale).format(Number(institutionalResults.lapllace.gasUsed))} gas</strong>

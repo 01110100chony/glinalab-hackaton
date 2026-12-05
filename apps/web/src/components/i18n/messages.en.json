@@ -1579,7 +1579,7 @@
   "Saldo inicial do grupo comprador": "Buying group’s starting balance",
   "Tempo desde o início da carência": "Time elapsed since the holding period began",
   "Comparar a liquidação com um ledger central": "Compare settlement with a central ledger",
-  "A referência SQLite com trilha assinada e os contratos em laboratório preservaram o estado após uma falha controlada nas três pernas.": "The SQLite reference with a signed audit trail and the local contracts preserved state after a controlled failure across the three legs.",
+  "Uma exceção antes da gravação final no SQLite e um revert depois das três transferências em Foundry preservaram o estado em testes separados.": "An exception before SQLite commit and a revert after three transfers in Foundry preserved state in separate tests.",
   "medidos no aceite histórico da Sepolia.": "measured in the historical Sepolia acceptance.",
   "Metodologia e roteiro de integração": "Methodology and integration plan",
   "Resultados do experimento": "Experiment results",

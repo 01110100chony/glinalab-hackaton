@@ -33,6 +33,7 @@ const start: readonly [Party, Asset, bigint][] = [
   ["treasury", "USDf", 15_000_000n], ["other", "USDf", 80_000_000n],
 ];
 const journalLegs = legs.map((leg) => ({ ...leg, atoms: leg.atoms.toString() }));
+assert.equal(new Set(legs.map(({ asset, to }) => asset + ":" + to)).size, legs.length);
 const limitBps = 2_500n;
 const supply = 200_000_000n;
 const warmups = 20;
@@ -50,10 +51,14 @@ function replayReceipt() {
     JSON.parse(readFileSync(new URL("../" + source, import.meta.url), "utf8"));
   const { g2, offer, proposal, approvalEur, approvalUsd } = snapshot.receipts;
   assert.equal(String(snapshot.chainId), "11155111");
-  assert.equal(g2.status, "0x1");
+  const sequence = [offer, proposal, approvalEur, approvalUsd, g2];
+  assert.equal(new Set(sequence.map(({ transactionHash }) => transactionHash.toLowerCase())).size, sequence.length);
+  for (const [index, receipt] of sequence.entries()) {
+    assert.equal(receipt.status, "0x1");
+    if (index > 0) assert(BigInt(receipt.blockNumber) > BigInt(sequence[index - 1].blockNumber));
+  }
   assert.equal(offer.to.toLowerCase(), g2.to.toLowerCase());
   assert.equal(proposal.to.toLowerCase(), g2.to.toLowerCase());
-  assert([offer, proposal, approvalEur, approvalUsd].every(({ status }) => status === "0x1"));
 
   const transfers = g2.logs.filter(({ topics }) => topics[0]?.toLowerCase() === transferTopic);
   assert.equal(transfers.length, legs.length);
@@ -87,7 +92,7 @@ function replayReceipt() {
     transactionHash: g2.transactionHash,
     gasUsed: BigInt(g2.gasUsed).toString(),
     grossUsdAtoms: (BigInt(sellerNet.data) + BigInt(treasury.data)).toString(),
-    receiptsInFlow: 5,
+    receiptsInFlow: sequence.length,
     settlementLogIndex: Number(settlement.logIndex),
     movementsInAcceptance: transfers.map((log, index) => ({ ...journalLegs[index], logIndex: Number(log.logIndex) })),
   };

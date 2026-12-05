@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "environment": {
-    "observedAtUtc": "2026-12-05T00:02:01.202Z",
+    "observedAtUtc": "2026-12-05T00:05:04.572Z",
     "node": "v24.14.1",
     "os": "win32",
     "arch": "x64"
@@ -20,8 +20,8 @@
         "matched": 200,
         "latency": {
           "samples": 200,
-          "p50Ms": 4.121,
-          "p95Ms": 5.517
+          "p50Ms": 4.399,
+          "p95Ms": 7.422
         }
       },
       "jurisdiction-blocked": {
@@ -29,15 +29,15 @@
         "latency": {
           "samples": 200,
           "p50Ms": 0.02,
-          "p95Ms": 0.033
+          "p95Ms": 0.037
         }
       },
       "consent-stale": {
         "matched": 200,
         "latency": {
           "samples": 200,
-          "p50Ms": 0.019,
-          "p95Ms": 0.041
+          "p50Ms": 0.018,
+          "p95Ms": 0.035
         }
       },
       "rolled-back": {
@@ -45,7 +45,7 @@
         "latency": {
           "samples": 200,
           "p50Ms": 0.19,
-          "p95Ms": 0.355
+          "p95Ms": 0.328
         }
       }
     },
